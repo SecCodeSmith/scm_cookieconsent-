@@ -40,7 +40,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '1.9.1';
+        $this->version       = '1.9.2';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -160,6 +160,43 @@ class Scm_Cookieconsent extends Module
         $l = 0.2126 * $lin(hexdec(substr($hex, 0, 2))) + 0.7152 * $lin(hexdec(substr($hex, 2, 2))) + 0.0722 * $lin(hexdec(substr($hex, 4, 2)));
 
         return (1.05 / ($l + 0.05)) >= 4.5 ? '#ffffff' : '#1a1a1a';
+    }
+
+    /**
+     * The text to show for one banner text: the stored value, or the default of the language when
+     * nothing (or only whitespace) is stored. A language without defaults gets the English text.
+     */
+    public static function textOrDefault($stored, $textKey, $iso)
+    {
+        if (trim((string) $stored) !== '') {
+            return (string) $stored;
+        }
+        $defaults = self::getDefaultTexts($iso);
+
+        return $defaults[$textKey];
+    }
+
+    /**
+     * Writes the default of each shop language for every banner text that is missing or empty.
+     * Never touches a text that has a value. $textKeys limits it to some TXT_* suffixes (default: all).
+     */
+    public static function seedMissingTexts(array $textKeys = null)
+    {
+        $languages = Language::getLanguages(false);
+        foreach ($textKeys === null ? self::getTextKeys() : $textKeys as $textKey) {
+            $name = self::CONFIG_PREFIX . 'TXT_' . $textKey;
+            $values = [];
+            $missing = false;
+            foreach ($languages as $lang) {
+                $idLang = (int) $lang['id_lang'];
+                $stored = Configuration::get($name, $idLang);
+                $values[$idLang] = self::textOrDefault($stored, $textKey, $lang['iso_code']);
+                $missing = $missing || trim((string) $stored) === '';
+            }
+            if ($missing) {
+                Configuration::updateValue($name, $values, true);
+            }
+        }
     }
 
     /** All TXT_* configuration suffixes (stored per language). */
@@ -589,8 +626,11 @@ class Scm_Cookieconsent extends Module
         $texts     = [];
         foreach ($languages as $lang) {
             foreach (self::getTextKeys() as $textKey) {
-                $texts[(int) $lang['id_lang']]['TXT_' . $textKey] =
-                    Configuration::get(self::CONFIG_PREFIX . 'TXT_' . $textKey, (int) $lang['id_lang']);
+                $texts[(int) $lang['id_lang']]['TXT_' . $textKey] = self::textOrDefault(
+                    Configuration::get(self::CONFIG_PREFIX . 'TXT_' . $textKey, (int) $lang['id_lang']),
+                    $textKey,
+                    $lang['iso_code']
+                );
             }
         }
 
@@ -793,7 +833,11 @@ class Scm_Cookieconsent extends Module
             $values = [];
             foreach ($languages as $lang) {
                 $idLang = (int) $lang['id_lang'];
-                $values[$idLang] = Tools::getValue(self::CONFIG_PREFIX . 'TXT_' . $textKey . '_' . $idLang, '');
+                $values[$idLang] = self::textOrDefault(
+                    Tools::getValue(self::CONFIG_PREFIX . 'TXT_' . $textKey . '_' . $idLang, ''),
+                    $textKey,
+                    $lang['iso_code']
+                );
             }
             Configuration::updateValue(self::CONFIG_PREFIX . 'TXT_' . $textKey, $values, true);
         }
@@ -1110,8 +1154,13 @@ class Scm_Cookieconsent extends Module
         foreach ($keys as $k) {
             $out[$k] = Configuration::get(self::CONFIG_PREFIX . $k);
         }
+        $iso = Language::getIsoById((int) $idLang) ?: 'en';
         foreach (self::getTextKeys() as $textKey) {
-            $out['TXT_' . $textKey] = Configuration::get(self::CONFIG_PREFIX . 'TXT_' . $textKey, $idLang);
+            $out['TXT_' . $textKey] = self::textOrDefault(
+                Configuration::get(self::CONFIG_PREFIX . 'TXT_' . $textKey, $idLang),
+                $textKey,
+                $iso
+            );
         }
         return $out;
     }

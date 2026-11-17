@@ -327,6 +327,16 @@ pwsh ./build.ps1 && pwsh ./tools/verify-package.ps1 -Zip dist/<built zip> -Expec
 
 The e2e suite runs against Docker inside WSL on Windows (see `tests/e2e/README.md`). With `SCM_E2E_NATIVE=1` (or on Linux) it calls `stack.sh` directly, and `SCM_E2E_CHANNEL=bundled` selects the Chromium installed by `npx playwright install chromium`; the e2e workflow uses both.
 
+## Fix in 1.9.2: empty banner texts
+
+A shop that installed an early 1.9.0 build before the settings texts existed kept the settings button, the back button and the settings title and intro empty, because PrestaShop does not run the 1.9.0 upgrade script again for the same version. 1.9.2 fixes it in three places:
+
+- The banner and the Texts tab show the default of the shop language for any text that is stored empty or only whitespace (a language without defaults gets the English text). A text the owner has set is shown as set.
+- Saving the Texts tab stores the default for a blank field instead of an empty value.
+- `upgrade/upgrade-1.9.2.php` writes the default of every shop language for each text that is missing or empty and never changes a text that has a value. It can run twice with the same result.
+
+A category without a description (no value in the language row and none in the base row) is shown without an expand arrow, not as an empty panel.
+
 ## Security fixes in 1.9.1
 
 Found by a red-team review, each fixed with a regression test:

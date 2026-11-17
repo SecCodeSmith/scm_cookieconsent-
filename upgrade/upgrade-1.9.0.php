@@ -32,19 +32,9 @@ function upgrade_module_1_9_0($module)
         Configuration::updateValue('SCM_COOKIE_SHOW_FOOTER_LINK', 1, true);
     }
 
-    // Texts of the two-screen banner: only the ones that do not exist yet, in every shop language.
-    foreach (['BTN_SETTINGS', 'BTN_BACK', 'SETTINGS_TITLE', 'SETTINGS_INTRO'] as $textKey) {
-        $name = 'SCM_COOKIE_TXT_' . $textKey;
-        if (Configuration::hasKey($name)) {
-            continue;
-        }
-        $values = [];
-        foreach (Language::getLanguages(false) as $lang) {
-            $defaults = Scm_Cookieconsent::getDefaultTexts($lang['iso_code']);
-            $values[(int) $lang['id_lang']] = $defaults[$textKey];
-        }
-        Configuration::updateValue($name, $values, true);
-    }
+    // Texts of the two-screen banner: only the missing or empty ones (Configuration::hasKey() without a
+    // language never sees a multilingual key, so it cannot tell whether a text exists).
+    Scm_Cookieconsent::seedMissingTexts(['BTN_SETTINGS', 'BTN_BACK', 'SETTINGS_TITLE', 'SETTINGS_INTRO']);
 
     return true;
 }

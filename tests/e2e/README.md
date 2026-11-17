@@ -24,7 +24,7 @@ wsl -d Debian -e bash -lc 'cd /mnt/<drive>/<path to the clone>/tests/e2e && ./st
 | command | effect |
 | --- | --- |
 | `up` | start PrestaShop + MariaDB, wait until the shop answers |
-| `reset` | up + sync working tree + (re)install module - a clean starting point (module 1.9.1) |
+| `reset` | up + sync working tree + (re)install module - a clean starting point (module 1.9.2) |
 | `sync [git-ref]` | copy the module into the shop (working tree, or a git ref such as `HEAD`) |
 | `install` / `uninstall` / `upgrade` | module lifecycle through the PrestaShop console |
 | `config KEY VALUE` | set `SCM_COOKIE_<KEY>` |
@@ -43,7 +43,7 @@ npx playwright test 03              # one spec
 
 Specs run in numeric order on one worker (one shared shop). Each spec sets the Google tag mode it needs
 (`setMode('gtag'|'gtm')`) and only requires the module to be installed. `01-upgrade` uninstalls and
-reinstalls the module and runs `stack.sh reset` afterwards, so later specs find 1.9.1 installed.
+reinstalls the module and runs `stack.sh reset` afterwards, so later specs find 1.9.2 installed.
 Whole suite takes about 4 minutes. `SCM_E2E_TEST_TIMEOUT` (ms) shortens the checkout journey timeout when debugging.
 
 Failures keep a trace in `test-results/` (`npx playwright show-trace <trace.zip>`).

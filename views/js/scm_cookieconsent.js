@@ -44,6 +44,11 @@
         return match ? decodeURIComponent(match[1]) : null;
     }
 
+    // A Secure cookie is dropped by the browser on plain HTTP, so the flag follows the page protocol.
+    function secureFlag() {
+        return location.protocol === 'https:' ? '; Secure' : '';
+    }
+
     function writeCookie(name, value, days) {
         var expires = '';
         if (days) {
@@ -51,12 +56,12 @@
             d.setTime(d.getTime() + days * 86400000);
             expires = '; expires=' + d.toUTCString();
         }
-        document.cookie = name + '=' + encodeURIComponent(value) + expires + '; path=/; SameSite=Lax';
+        document.cookie = name + '=' + encodeURIComponent(value) + expires + '; path=/; SameSite=Lax' + secureFlag();
     }
 
     function deleteCookie(name) {
         var host = location.hostname;
-        var base = name + '=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Lax';
+        var base = name + '=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Lax' + secureFlag();
         document.cookie = base;
         document.cookie = base + '; domain=' + host;
         if (host.indexOf('www.') === 0) {

@@ -5,7 +5,7 @@ name: scmcc-e2e
 
 services:
   db:
-    image: mariadb:11
+    image: mariadb:11@sha256:d36f18d65a0459510b8b0f643b226a6d299e3206486e2b64ff20754a6d291707
     environment:
       MARIADB_ROOT_PASSWORD: root
       MARIADB_DATABASE: prestashop

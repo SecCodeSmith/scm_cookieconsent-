@@ -206,11 +206,21 @@ async function fillAddress(page) {
   await page.locator('button[name="confirm-addresses"]').click();
 }
 
-/** Choose a carrier by its visible name and continue to payment. */
+/**
+ * Choose a carrier by its visible name and continue to payment.
+ * Checking an option saves it with an AJAX call (selectDeliveryOption). Confirming before that call has
+ * answered lets the server see the old carrier, and PrestaShop reopens the delivery step instead of
+ * payment, so wait for the save first, then for the payment step.
+ */
 async function chooseCarrier(page, name) {
-  const row = page.locator('.delivery-option', { hasText: name }).first();
-  await row.locator('input[name^="delivery_option"]').check();
+  const option = page.locator('.delivery-option', { hasText: name }).first().locator('input[name^="delivery_option"]');
+  if (!(await option.isChecked())) {
+    const saved = page.waitForResponse((r) => r.url().includes('action=selectDeliveryOption') && r.ok());
+    await option.check();
+    await saved;
+  }
   await page.locator('button[name="confirmDeliveryOption"]').click();
+  await page.locator('#checkout-payment-step.-current').waitFor();
 }
 
 module.exports = { test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier };

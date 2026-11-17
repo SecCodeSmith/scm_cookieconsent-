@@ -76,6 +76,22 @@ test('Integrations tab: basic-mode notice about scripts printed by other modules
   expect(text).toMatch(/Require additional consent/);
 });
 
+// The Settings tab save writes every general setting; put them back so no later spec sees a changed shop.
+const GENERAL_SETTINGS = ['SHOW_REOPEN', 'SHOW_FOOTER_LINK', 'POSITION', 'EXPIRY_DAYS', 'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL'];
+let settingsBefore = [];
+test.beforeAll(() => {
+  settingsBefore = sql(
+    "SELECT name, value FROM ps_configuration WHERE name IN (" + GENERAL_SETTINGS.map((k) => "'SCM_COOKIE_" + k + "'").join(',') + ')'
+  );
+});
+test.afterAll(() => {
+  settingsBefore.forEach(([name, value]) => {
+    sql(value === 'NULL'
+      ? `UPDATE ps_configuration SET value=NULL WHERE name='${name}'`
+      : `UPDATE ps_configuration SET value='${value.replace(/'/g, "''")}' WHERE name='${name}'`);
+  });
+});
+
 test('Settings tab: a lifetime of 400 days is refused, 365 is accepted; footer link switch is present', async () => {
   await openTab('settings');
   const input = page.locator('input[name="SCM_COOKIE_EXPIRY_DAYS"]');

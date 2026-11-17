@@ -25,6 +25,11 @@ const setAllTexts = (value) => stack(
   `SET cl.value='${value}' WHERE ${ALL_TEXTS}`
 );
 
+/** Puts every text back as it was, including a language row a test deleted. */
+function restoreTexts() {
+  stack('sql', `REPLACE INTO ps_configuration_lang (id_configuration, id_lang, value) SELECT id_configuration, id_lang, value FROM ${BACKUP}`);
+}
+
 test.beforeAll(() => {
   stack('sql', `DROP TABLE IF EXISTS ${BACKUP}`);
   stack('sql',
@@ -33,16 +38,12 @@ test.beforeAll(() => {
   stack('config', 'COMPANY_NAME', 'E2E Company');
 });
 test.afterAll(() => {
-  stack('sql',
-    `UPDATE ps_configuration_lang cl JOIN ${BACKUP} b ON b.id_configuration=cl.id_configuration AND b.id_lang=cl.id_lang ` +
-    `SET cl.value=b.value`);
+  restoreTexts();
   stack('sql', `DROP TABLE IF EXISTS ${BACKUP}`);
   stack('config', 'COMPANY_NAME', '');
 });
 test.beforeEach(() => {
-  stack('sql',
-    `UPDATE ps_configuration_lang cl JOIN ${BACKUP} b ON b.id_configuration=cl.id_configuration AND b.id_lang=cl.id_lang ` +
-    `SET cl.value=b.value`);
+  restoreTexts();
 });
 
 /** Every label of the banner, on both screens, read from the DOM (hidden screen included). */

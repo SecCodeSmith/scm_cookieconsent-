@@ -16,6 +16,7 @@ const MODES = ['gtag', 'gtm'];
 
 test.beforeAll(() => {
   // Ads settings on for the whole file: every direct-mode case then also proves what the Ads tag does.
+  stack('config', 'SHOW_FOOTER_LINK', '1'); // group 6 checks the footer link on the confirmation page
   stack('config', 'ADS_ID', ADS);
   stack('config', 'ADS_CONVERSION_LABEL', 'E2ELABEL');
   // A navy brand look (primary navy, accent green): module settings Colors.

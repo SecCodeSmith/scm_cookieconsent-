@@ -211,14 +211,20 @@ async function fillAddress(page) {
  * Checking an option saves it with an AJAX call (selectDeliveryOption). Confirming before that call has
  * answered lets the server see the old carrier, and PrestaShop reopens the delivery step instead of
  * payment, so wait for the save first, then for the payment step.
+ * The request listener is registered BEFORE check(): when the theme has already preselected the only
+ * carrier, check() changes nothing and sends no request, so "no request, option checked" is accepted
+ * instead of waiting for a response that never comes (reading isChecked() first and then acting on it raced).
  */
 async function chooseCarrier(page, name) {
   const option = page.locator('.delivery-option', { hasText: name }).first().locator('input[name^="delivery_option"]');
-  if (!(await option.isChecked())) {
-    const saved = page.waitForResponse((r) => r.url().includes('action=selectDeliveryOption') && r.ok());
-    await option.check();
-    await saved;
+  const requested = page.waitForRequest((r) => r.url().includes('action=selectDeliveryOption'), { timeout: 5000 }).catch(() => null);
+  await option.check();
+  const request = await requested;
+  if (request) {
+    const response = await request.response();
+    expect(response && response.ok(), 'selectDeliveryOption answered').toBeTruthy();
   }
+  await expect(option).toBeChecked();
   await page.locator('button[name="confirmDeliveryOption"]').click();
   await page.locator('#checkout-payment-step.-current').waitFor();
 }

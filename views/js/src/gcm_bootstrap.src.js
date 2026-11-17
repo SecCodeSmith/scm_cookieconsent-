@@ -19,8 +19,16 @@
     // order key, a reset token or an order reference. Google's page_location and Meta's dl are read from
     // window.location, so the query and fragment are dropped before any tag can load. A reload of such
     // a page then opens it without them; the confirmation e-mail carries the link.
+    // Without friendly URLs the page is chosen by the query (index.php?controller=...), so those
+    // parameters stay; everything else goes.
     if (GCM.scrubUrl && (window.location.search || window.location.hash)) {
-        try { window.history.replaceState(window.history.state, '', window.location.pathname); } catch (e) {}
+        var kept = window.location.search.replace(/^\?/, '').split('&').filter(function (part) {
+            return /^(controller|id_lang)=/.test(part);
+        });
+        var clean = window.location.pathname + (kept.length ? '?' + kept.join('&') : '');
+        if (clean !== window.location.pathname + window.location.search || window.location.hash) {
+            try { window.history.replaceState(window.history.state, '', clean); } catch (e) {}
+        }
     }
 
     // === 1. dataLayer + gtag() shim BEFORE GTM/gtag.js loads ===

@@ -30,10 +30,10 @@ class Scm_Cookieconsent extends Module
     /** Context-cookie key holding a pending GA4 account event (login / sign_up). */
     const GA4_PENDING_COOKIE = 'scm_ga4_evt';
 
-    /** Listing controllers (php_self) that emit view_item_list. */
     /** Front controllers (php_self) whose query string holds a secret: order key, reset token, order reference. */
     private static $PAGES_WITH_SECRETS_IN_URL = ['order-confirmation', 'password', 'guest-tracking', 'order-detail'];
 
+    /** Listing controllers (php_self) that emit view_item_list. */
     private static $GA4_LIST_PAGES = ['category', 'search', 'manufacturer', 'supplier', 'new-products', 'best-sales', 'prices-drop'];
 
     public function __construct()
@@ -1529,13 +1529,6 @@ class Scm_Cookieconsent extends Module
         return $this->ga4Cache['variant'][$cacheKey];
     }
 
-    /**
-     * Build the window.SCM_EC payload for the current page: shop currency,
-     * the product-page view_item, the listing-page item list, checkout data
-     * (coupon, completed shipping step), a pending account event and the
-     * search term. Cart/add/remove events are derived client-side in
-     * scm_ecommerce.js from the live `prestashop.cart`.
-     */
     /** True on the pages whose query string holds a secret; the tags must not see it (bootstrap, step 0). */
     private function currentPageCarriesSecretsInUrl()
     {
@@ -1545,6 +1538,13 @@ class Scm_Cookieconsent extends Module
         return in_array($pageName, self::$PAGES_WITH_SECRETS_IN_URL, true);
     }
 
+    /**
+     * Build the window.SCM_EC payload for the current page: shop currency,
+     * the product-page view_item, the listing-page item list, checkout data
+     * (coupon, completed shipping step), a pending account event and the
+     * search term. Cart/add/remove events are derived client-side in
+     * scm_ecommerce.js from the live `prestashop.cart`.
+     */
     private function buildEcommercePageData()
     {
         $iso = '';

@@ -80,7 +80,8 @@ function boot(opts) {
         location: { href: parsedUrl.href, pathname: parsedUrl.pathname, search: parsedUrl.search, hash: parsedUrl.hash },
         history: { state: null, replaceState: function (st, title, to) {
             replaced.push({ url: to, scriptsBefore: scripts.length });
-            win.location.pathname = to; win.location.search = ''; win.location.hash = '';
+            var cut = to.indexOf('?');
+            win.location.pathname = cut < 0 ? to : to.slice(0, cut); win.location.search = cut < 0 ? '' : to.slice(cut); win.location.hash = '';
             win.location.href = parsedUrl.origin + to;
         } },
         dataLayer: dataLayer,
@@ -335,6 +336,11 @@ var META = { metaPixelId: '123456789012345' };
     check('P1: ordinary pages keep their address untouched', other.replaced.length === 0);
     var clean = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/guest-tracking' });
     check('P1: a secret page without a query is left alone', clean.replaced.length === 0);
+    var plain = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/index.php?controller=order-confirmation&id_cart=7&key=SECRETKEY&id_lang=1' });
+    check('P1: without friendly URLs the controller and language stay, the secrets go',
+        plain.replaced.length === 1 && plain.replaced[0].url === '/index.php?controller=order-confirmation&id_lang=1' && plain.win.location.href.indexOf('SECRETKEY') === -1, json(plain.replaced));
+    var onlyHash = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/password-recovery#x' });
+    check('P1: a fragment alone is removed too', onlyHash.replaced.length === 1 && onlyHash.replaced[0].url === '/password-recovery', json(onlyHash.replaced));
 })();
 
 // P2: Meta automatic advanced matching off, before init

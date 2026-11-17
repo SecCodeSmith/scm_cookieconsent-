@@ -199,6 +199,8 @@ The `fbevents.js` script is **not loaded** until the user accepts the marketing 
 
 **Secrets in the page address.** On order confirmation, password reset, guest tracking and order detail pages the query string holds the order key, a reset token or an order reference. The head bootstrap removes the query string and fragment from the address (`history.replaceState`) before any Google or Meta tag can load, so `page_location` and Meta's `dl` never contain them. A reload of such a page opens it without the query.
 
+Two limits remain. The guest-account form on the order confirmation page keeps the full address in its `action` (PrestaShop needs it to turn the guest into a customer), so switch off *Form interactions* in the GA4 enhanced measurement settings, otherwise GA4 can receive it as `form_destination`. Modules with their own confirmation links (for example newsletter verification) are not scrubbed.
+
 After every consent change the module publishes a `dataLayer` event:
 
 ```js

@@ -211,3 +211,12 @@ test.describe('Z4: privacy policy URL validation', () => {
     });
   }
 });
+
+test('Z3: a wrong token, or a valid token sent with GET, changes nothing', () => {
+  const before = adminRequest(adminId, { method: 'GET' }).CATEGORY_ACTIVE;
+  const form = { submitScmToggleActive: '1', scm_toggle_active: String(categoryId) };
+  const wrong = adminRequest(adminId, { method: 'POST', post: { ...form, scm_csrf: 'wrong-token' } });
+  expect(wrong.CATEGORY_ACTIVE).toBe(before);
+  const viaGet = adminRequest(adminId, { method: 'GET', get: form, csrf: true });
+  expect(viaGet.CATEGORY_ACTIVE).toBe(before);
+});

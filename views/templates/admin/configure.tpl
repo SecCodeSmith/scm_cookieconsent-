@@ -63,6 +63,7 @@
     {* ========================================================== *}
     {if $scm_active_tab == 'settings'}
     <form method="post" action="{$scm_form_action}&scm_tab=settings" class="scm-form panel">
+        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
         <div class="panel-heading"><i class="icon-cogs"></i> {l s='Ustawienia ogólne' mod='scm_cookieconsent'}</div>
 
         <fieldset class="scm-fieldset">
@@ -178,6 +179,7 @@
     {/function}
 
     <form method="post" action="{$scm_form_action}&scm_tab=texts" class="scm-form panel">
+        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
         <div class="panel-heading"><i class="icon-font"></i> {l s='Teksty wyświetlane w banerze' mod='scm_cookieconsent'}</div>
 
         <div class="alert alert-info">
@@ -303,23 +305,32 @@
 
             <div class="scm-table-toolbar">
                 <div class="scm-toolbar-group">
-                    <a href="{$scm_form_action}&scm_tab=categories&scm_bulk_enable=1"
-                       class="btn btn-success btn-sm"
-                       onclick="return confirm('{l s='Włączyć wszystkie kategorie?' mod='scm_cookieconsent' js=1}');">
-                        <i class="icon-check"></i> {l s='Włącz wszystkie' mod='scm_cookieconsent'}
-                    </a>
-                    <a href="{$scm_form_action}&scm_tab=categories&scm_bulk_disable=1"
-                       class="btn btn-warning btn-sm"
-                       onclick="return confirm('{l s='Wyłączyć wszystkie kategorie opcjonalne? Kategorie wymagane pozostaną aktywne.' mod='scm_cookieconsent' js=1}');">
-                        <i class="icon-ban"></i> {l s='Wyłącz wszystkie (oprócz wymaganych)' mod='scm_cookieconsent'}
-                    </a>
+                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form">
+                        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
+                        <button type="submit" name="submitScmBulkEnable" value="1"
+                                class="btn btn-success btn-sm"
+                                onclick="return confirm('{l s='Włączyć wszystkie kategorie?' mod='scm_cookieconsent' js=1}');">
+                            <i class="icon-check"></i> {l s='Włącz wszystkie' mod='scm_cookieconsent'}
+                        </button>
+                    </form>
+                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form">
+                        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
+                        <button type="submit" name="submitScmBulkDisable" value="1"
+                                class="btn btn-warning btn-sm"
+                                onclick="return confirm('{l s='Wyłączyć wszystkie kategorie opcjonalne? Kategorie wymagane pozostaną aktywne.' mod='scm_cookieconsent' js=1}');">
+                            <i class="icon-ban"></i> {l s='Wyłącz wszystkie (oprócz wymaganych)' mod='scm_cookieconsent'}
+                        </button>
+                    </form>
                 </div>
                 <div class="scm-toolbar-group">
-                    <a href="{$scm_form_action}&scm_tab=categories&scm_reseed_defaults=1"
-                       class="btn btn-default btn-sm"
-                       onclick="return confirm('{l s='Załadować brakujące kategorie domyślne (Niezbędne, Funkcjonalne, Analityczne, Marketingowe, Personalizacja)? Twoje istniejące kategorie nie zostaną zmienione.' mod='scm_cookieconsent' js=1}');">
-                        <i class="icon-magic"></i> {l s='Załaduj typowe cookies' mod='scm_cookieconsent'}
-                    </a>
+                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form">
+                        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
+                        <button type="submit" name="submitScmReseed" value="1"
+                                class="btn btn-default btn-sm"
+                                onclick="return confirm('{l s='Załadować brakujące kategorie domyślne (Niezbędne, Funkcjonalne, Analityczne, Marketingowe, Personalizacja)? Twoje istniejące kategorie nie zostaną zmienione.' mod='scm_cookieconsent' js=1}');">
+                            <i class="icon-magic"></i> {l s='Załaduj typowe cookies' mod='scm_cookieconsent'}
+                        </button>
+                    </form>
                     <a href="#scm-add-category-form" class="btn btn-primary btn-sm">
                         <i class="icon-plus"></i> {l s='Nowa kategoria' mod='scm_cookieconsent'}
                     </a>
@@ -359,25 +370,33 @@
                                     {/if}
                                 </td>
                                 <td>
-                                    <a href="{$scm_form_action}&scm_tab=categories&scm_toggle_active={$cat.id_category|intval}" class="scm-active-toggle">
-                                        {if $cat.active}
-                                            <span class="scm-badge scm-badge-success"><i class="icon-check"></i> {l s='Aktywna' mod='scm_cookieconsent'}</span>
-                                        {else}
-                                            <span class="scm-badge scm-badge-default"><i class="icon-times"></i> {l s='Wyłączona' mod='scm_cookieconsent'}</span>
-                                        {/if}
-                                    </a>
+                                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form">
+                                        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
+                                        <input type="hidden" name="scm_toggle_active" value="{$cat.id_category|intval}">
+                                        <button type="submit" name="submitScmToggleActive" value="1" class="scm-active-toggle">
+                                            {if $cat.active}
+                                                <span class="scm-badge scm-badge-success"><i class="icon-check"></i> {l s='Aktywna' mod='scm_cookieconsent'}</span>
+                                            {else}
+                                                <span class="scm-badge scm-badge-default"><i class="icon-times"></i> {l s='Wyłączona' mod='scm_cookieconsent'}</span>
+                                            {/if}
+                                        </button>
+                                    </form>
                                 </td>
                                 <td>
                                     <a href="{$scm_form_action}&scm_tab=categories&scm_edit_category={$cat.id_category|intval}" class="btn btn-default btn-xs" title="{l s='Edytuj' mod='scm_cookieconsent'}">
                                         <i class="icon-pencil"></i>
                                     </a>
                                     {if !$cat.is_required}
-                                        <a href="{$scm_form_action}&scm_tab=categories&scm_delete_category={$cat.id_category|intval}"
-                                           class="btn btn-danger btn-xs"
-                                           title="{l s='Usuń' mod='scm_cookieconsent'}"
-                                           onclick="return confirm('{l s='Czy na pewno usunąć tę kategorię?' mod='scm_cookieconsent' js=1}');">
-                                            <i class="icon-trash"></i>
-                                        </a>
+                                        <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form">
+                                            <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
+                                            <input type="hidden" name="scm_delete_category" value="{$cat.id_category|intval}">
+                                            <button type="submit" name="submitScmDeleteCategory" value="1"
+                                                    class="btn btn-danger btn-xs"
+                                                    title="{l s='Usuń' mod='scm_cookieconsent'}"
+                                                    onclick="return confirm('{l s='Czy na pewno usunąć tę kategorię?' mod='scm_cookieconsent' js=1}');">
+                                                <i class="icon-trash"></i>
+                                            </button>
+                                        </form>
                                     {else}
                                         <span class="btn btn-default btn-xs disabled" title="{l s='Nie można usunąć kategorii wymaganej' mod='scm_cookieconsent'}">
                                             <i class="icon-trash"></i>
@@ -401,6 +420,7 @@
         {/if}
 
         <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-form panel" id="scm-add-category-form">
+        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
             <div class="panel-heading">
                 {if $editing}
                     <i class="icon-pencil"></i> {l s='Edytuj kategorię' mod='scm_cookieconsent'} #{$scm_edit_id|intval}
@@ -607,6 +627,7 @@
     </div>
 
     <form method="post" action="{$scm_form_action}&scm_tab=integrations" class="scm-form panel">
+        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
         <div class="panel-heading"><i class="icon-plug"></i> {l s='Konfiguracja tagów' mod='scm_cookieconsent'}</div>
 
         <div class="alert alert-info">
@@ -707,6 +728,7 @@
     {* ========================================================== *}
     {if $scm_active_tab == 'gcm'}
     <form method="post" action="{$scm_form_action}&scm_tab=gcm" class="scm-form panel">
+        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
         <div class="panel-heading"><i class="icon-google"></i> {l s='Google Consent Mode v2' mod='scm_cookieconsent'}</div>
 
         <div class="alert alert-info">
@@ -855,6 +877,7 @@
     {* ========================================================== *}
     {if $scm_active_tab == 'appearance'}
     <form method="post" action="{$scm_form_action}&scm_tab=appearance" class="scm-form panel">
+        <input type="hidden" name="scm_csrf" value="{$scm_csrf|escape:'html':'UTF-8'}">
         <div class="panel-heading"><i class="icon-paint-brush"></i> {l s='Kolory marki' mod='scm_cookieconsent'}</div>
 
         <div class="form-group">

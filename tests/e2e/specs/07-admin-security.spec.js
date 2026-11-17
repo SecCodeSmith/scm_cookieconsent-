@@ -1,7 +1,7 @@
 // Back-office security of the module page (red-team findings Z2, Z3).
 //  Z2: an employee who may only READ the module must not change settings or categories. PrestaShop 8.1 already refuses the
 //      page for them, so getContent() is called directly (php/admin_request.php) to prove the module's own gate.
-
+//  Z3: state changes are POST + token; a GET link never changes anything.
 const { test, expect, sql, stack } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
@@ -85,6 +85,7 @@ const SETTINGS_FORM = {
 
 let categoryId;
 let adminId;
+let companyNameBefore;
 
 test.beforeAll(() => {
   adminId = sql(`SELECT id_employee FROM ps_employee WHERE email='${ADMIN_EMAIL}'`)[0][0];
@@ -92,13 +93,14 @@ test.beforeAll(() => {
   categoryId = sql('SELECT id_category FROM ps_scm_cookie_categories WHERE is_required=0 ORDER BY id_category LIMIT 1')[0][0];
   seedEmployee(PROFILE_MODULE_READ_ONLY, EMPLOYEE_MODULE_READ_ONLY, 'e2e-mod-read@example.com',
     [...BASE_ROLES, ...['CREATE', 'UPDATE', 'DELETE'].map((r) => `ROLE_MOD_TAB_ADMINMODULESSF_${r}`), 'ROLE_MOD_MODULE_SCM_COOKIECONSENT_READ']);
+  companyNameBefore = q('SCM_COOKIE_COMPANY_NAME');
   sql("UPDATE ps_configuration SET value='ORIGINAL-NAME' WHERE name='SCM_COOKIE_COMPANY_NAME'");
 });
 
 test.afterAll(() => {
   dropEmployee(PROFILE_TAB_READ_ONLY, EMPLOYEE_TAB_READ_ONLY);
   dropEmployee(PROFILE_MODULE_READ_ONLY, EMPLOYEE_MODULE_READ_ONLY);
-  sql("UPDATE ps_configuration SET value='' WHERE name='SCM_COOKIE_COMPANY_NAME'");
+  sql(`UPDATE ps_configuration SET value='${companyNameBefore}' WHERE name='SCM_COOKIE_COMPANY_NAME'`); // leave the shop as found
 });
 
 /** getContent() as employee `employee` with a crafted request; returns the facts printed by php/admin_request.php. */
@@ -131,3 +133,43 @@ test('Z2: an employee with every right on the module can still save settings', (
   sql("UPDATE ps_configuration SET value='ORIGINAL-NAME' WHERE name='SCM_COOKIE_COMPANY_NAME'");
 });
 
+test.describe('Z3: GET never changes state, POST needs the token', () => {
+  let page; let context; let configureUrl;
+
+  test.beforeAll(async ({ browser }) => {
+    ({ context, page, configureUrl } = await openConfigureAs(browser, ADMIN_EMAIL));
+  });
+  test.afterAll(async () => { await context.close(); });
+
+  const categoryState = () => sql(`SELECT active, is_required FROM ps_scm_cookie_categories WHERE id_category=${categoryId}`)[0].join('/');
+  const categoryCount = () => sql('SELECT COUNT(*) FROM ps_scm_cookie_categories')[0][0];
+
+  test('GET toggle, delete, bulk and reseed links change nothing', async () => {
+    const state = categoryState();
+    const count = categoryCount();
+    for (const extra of [`&scm_toggle_active=${categoryId}`, `&scm_delete_category=${categoryId}`, '&scm_bulk_disable=1', '&scm_bulk_enable=1', '&scm_reseed_defaults=1']) {
+      await page.request.get(withTab(configureUrl, 'categories', extra));
+    }
+    expect(categoryState()).toBe(state);
+    expect(categoryCount()).toBe(count);
+  });
+
+  test('POST without the form token changes nothing', async () => {
+    const state = categoryState();
+    await page.request.post(withTab(configureUrl, 'categories'), { form: { submitScmToggleActive: categoryId, scm_toggle_active: categoryId } });
+    await page.request.post(withTab(configureUrl, 'settings'), { form: SETTINGS_FORM });
+    expect(categoryState()).toBe(state);
+    expect(q('SCM_COOKIE_COMPANY_NAME')).toBe('ORIGINAL-NAME');
+  });
+
+  test('the toggle button on the page (POST with token) still works', async () => {
+    await page.goto(withTab(configureUrl, 'categories'));
+    const before = categoryState();
+    await page.locator(`form:has(input[name="scm_toggle_active"][value="${categoryId}"]) button`).first().click();
+    await page.waitForLoadState('load');
+    expect(categoryState()).not.toBe(before);
+    await page.locator(`form:has(input[name="scm_toggle_active"][value="${categoryId}"]) button`).first().click();
+    await page.waitForLoadState('load');
+    expect(categoryState()).toBe(before);
+  });
+});

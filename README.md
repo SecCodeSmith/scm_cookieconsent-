@@ -195,6 +195,10 @@ The external module's tags are still governed by this module's Consent Mode v2 (
 
 The `fbevents.js` script is **not loaded** until the user accepts the marketing category (`ad_storage` signal) — no request reaches Meta's servers before consent (UODO / EDPB Guidelines 5/2020 requirement). After consent the pixel starts immediately (no page reload): `fbq('consent', 'grant')` → `init` → `PageView`. After consent withdrawal `fbq('consent', 'revoke')` is called and the `_fbp` / `_fbc` cookies are actively removed.
 
+**What Meta receives (privacy by design, not a setting).** The module itself sends Meta the `PageView` only. Product names and categories are never sent to Meta: the shop sells medical devices, and a product name together with a Meta identifier is data about health (GDPR art. 9). Any Meta product event must carry `content_ids`, `value`, `currency` and `num_items` only. GA4 items keep their names. **Automatic advanced matching is switched off** (`fbq('set','autoConfig',false,<id>)` before `init`), so the pixel does not read e-mail, phone or address from forms; also switch it off in Meta Events Manager.
+
+**Secrets in the page address.** On order confirmation, password reset, guest tracking and order detail pages the query string holds the order key, a reset token or an order reference. The head bootstrap removes the query string and fragment from the address (`history.replaceState`) before any Google or Meta tag can load, so `page_location` and Meta's `dl` never contain them. A reload of such a page opens it without the query.
+
 After every consent change the module publishes a `dataLayer` event:
 
 ```js

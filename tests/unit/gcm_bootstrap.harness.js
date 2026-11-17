@@ -347,5 +347,17 @@ var META = { metaPixelId: '123456789012345' };
     check('P2: autoConfig is switched off for the pixel id before init', iAuto > -1 && iInit > -1 && iAuto < iInit, json(calls));
 })();
 
+// P3: Meta never receives product names
+(function () {
+    var h = boot({ tags: Object.assign({}, DIRECT, META), stored: ALL });
+    h.fireDomReady();
+    h.gcm.purchase({ transaction_id: 'REF9', value: 99, currency: 'PLN', items: [{ item_id: '5', item_name: 'SECRET-PRODUCT-NAME', item_category: 'SECRET-CAT', quantity: 1, price: 99 }] });
+    h.gcm.track('add_to_cart', { currency: 'PLN', value: 99, items: [{ item_id: '5', item_name: 'SECRET-PRODUCT-NAME', quantity: 1 }] });
+    h.gcm.track('view_item', { currency: 'PLN', value: 99, items: [{ item_id: '5', item_name: 'SECRET-PRODUCT-NAME' }] });
+    var meta = json(h.fbqCalls());
+    check('P3: no product name or category reaches Meta', meta.indexOf('SECRET-PRODUCT-NAME') === -1 && meta.indexOf('SECRET-CAT') === -1, meta);
+    check('P3: GA4 items keep their names', json(eventsNamed(h.log, 'purchase')).indexOf('SECRET-PRODUCT-NAME') > -1);
+})();
+
 console.log('\n' + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

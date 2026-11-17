@@ -107,6 +107,9 @@
             s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
         }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
         window.fbq('consent', 'grant');
+        // Automatic advanced matching would read e-mail, phone and address from form fields and send
+        // them (hashed) to Meta: off, and it must be set before init.
+        window.fbq('set', 'autoConfig', false, TAGS.metaPixelId);
         window.fbq('init', TAGS.metaPixelId);
         window.fbq('track', 'PageView');
     }

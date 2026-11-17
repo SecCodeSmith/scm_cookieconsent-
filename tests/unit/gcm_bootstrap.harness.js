@@ -337,5 +337,15 @@ var META = { metaPixelId: '123456789012345' };
     check('P1: a secret page without a query is left alone', clean.replaced.length === 0);
 })();
 
+// P2: Meta automatic advanced matching off, before init
+(function () {
+    var h = boot({ tags: Object.assign({}, META), stored: ALL });
+    h.fireDomReady();
+    var calls = h.fbqCalls();
+    var iAuto = idx(calls, function (c) { return c[0] === 'set' && c[1] === 'autoConfig' && c[2] === false && c[3] === META.metaPixelId; });
+    var iInit = idx(calls, function (c) { return c[0] === 'init'; });
+    check('P2: autoConfig is switched off for the pixel id before init', iAuto > -1 && iInit > -1 && iAuto < iInit, json(calls));
+})();
+
 console.log('\n' + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

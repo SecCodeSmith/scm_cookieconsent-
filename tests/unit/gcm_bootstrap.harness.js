@@ -77,7 +77,7 @@ function boot(opts) {
     var parsedUrl = new URL(opts.url || 'https://shop.example/');
     var replaced = [];
     var win = {
-        location: { href: parsedUrl.href, pathname: parsedUrl.pathname, search: parsedUrl.search, hash: parsedUrl.hash },
+        location: { href: parsedUrl.href, protocol: parsedUrl.protocol, host: parsedUrl.host, pathname: parsedUrl.pathname, search: parsedUrl.search, hash: parsedUrl.hash },
         history: { state: null, replaceState: function (st, title, to) {
             replaced.push({ url: to, scriptsBefore: scripts.length });
             var cut = to.indexOf('?');
@@ -324,23 +324,29 @@ var PURCHASE = { transaction_id: 'REF1', value: 10, currency: 'EUR', items: [{ i
 // ---------- red-team 2026-11 fixes ----------
 var META = { metaPixelId: '123456789012345' };
 
-// P1: secrets in the address bar must not reach the tags (page_location / dl)
+// P1: secrets in the address must not reach the tags (page_location / dl); the address bar itself is untouched
 (function () {
-    var h = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/order-confirmation?id_cart=7&id_order=12&key=SECRETKEY#frag' });
+    var secretUrl = 'https://shop.example/order-confirmation?id_cart=7&id_order=12&key=SECRETKEY#frag';
+    var setLoc = function (h) { return h.log.filter(function (e) { return e && e.gtag && e.gtag[0] === 'set' && e.gtag[1] && e.gtag[1].page_location; }); };
+    var h = boot({ tags: Object.assign({}, DIRECT, META), stored: ALL, gcm: { scrubUrl: true }, url: secretUrl });
     h.fireDomReady();
-    check('P1: on a secret page the query and fragment are removed before any script is requested',
-        h.replaced.length === 1 && h.replaced[0].url === '/order-confirmation' && h.replaced[0].scriptsBefore === 0 && h.win.location.href.indexOf('SECRETKEY') === -1,
-        json(h.replaced));
-    var other = boot({ tags: DIRECT, stored: ALL, url: 'https://shop.example/search?s=knee&utm_source=x' });
+    var sets = setLoc(h);
+    check('P1: on a secret page page_location is set to the address without query and fragment, before any script',
+        sets.length === 1 && sets[0].gtag[1].page_location === 'https://shop.example/order-confirmation'
+        && idx(h.log, function (e) { return e === sets[0]; }) < idx(h.log, isScript), json(sets));
+    check('P1: the address bar is left alone (a reload must keep working)', h.replaced.length === 0 && h.win.location.href.indexOf('SECRETKEY') > -1);
+    check('P1: the Meta Pixel is not loaded on a secret page (it would send the address as dl)',
+        h.fbqCalls().length === 0 && h.scripts.every(function (src) { return src.indexOf('facebook') === -1; }), json(h.scripts));
+    var allLog = json(h.log);
+    check('P1: the secret appears nowhere in what is pushed to the dataLayer', allLog.indexOf('SECRETKEY') === -1, allLog);
+
+    var other = boot({ tags: Object.assign({}, DIRECT, META), stored: ALL, url: 'https://shop.example/search?s=knee&utm_source=x' });
     other.fireDomReady();
-    check('P1: ordinary pages keep their address untouched', other.replaced.length === 0);
-    var clean = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/guest-tracking' });
-    check('P1: a secret page without a query is left alone', clean.replaced.length === 0);
+    check('P1: ordinary pages get no page_location override and keep the Meta Pixel', setLoc(other).length === 0 && other.fbqCalls().length > 0);
+
     var plain = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/index.php?controller=order-confirmation&id_cart=7&key=SECRETKEY&id_lang=1' });
     check('P1: without friendly URLs the controller and language stay, the secrets go',
-        plain.replaced.length === 1 && plain.replaced[0].url === '/index.php?controller=order-confirmation&id_lang=1' && plain.win.location.href.indexOf('SECRETKEY') === -1, json(plain.replaced));
-    var onlyHash = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/password-recovery#x' });
-    check('P1: a fragment alone is removed too', onlyHash.replaced.length === 1 && onlyHash.replaced[0].url === '/password-recovery', json(onlyHash.replaced));
+        setLoc(plain).length === 1 && setLoc(plain)[0].gtag[1].page_location === 'https://shop.example/index.php?controller=order-confirmation&id_lang=1', json(setLoc(plain)));
 })();
 
 // P2: Meta automatic advanced matching off, before init

@@ -36,19 +36,26 @@ test('I3: banner labels are printed HEX-escaped, never as raw markup inside the 
   }
 });
 
-// P1: tags read the page address (GA4 page_location, Meta dl); pages with secrets in the query lose it first.
-for (const [name, url] of [
-  ['password reset', '/password-recovery?token=SECRETTOKEN&id_customer=1&reset_token=SECRETRESET'],
-  ['guest tracking', '/guest-tracking?order_reference=ABCDEFGHI&email=buyer%40example.com'],
+// P1: Google tags report the page address as page_location; on pages with secrets in the query it is overridden,
+// and the address bar stays as it is so that a reload keeps working.
+for (const [name, url, secret] of [
+  ['password reset', '/password-recovery?token=SECRETTOKEN&id_customer=1&reset_token=SECRETRESET', 'SECRET'],
+  ['guest tracking', '/guest-tracking?order_reference=ABCDEFGHI&email=buyer%40example.com', 'ABCDEFGHI'],
 ]) {
-  test(`P1: ${name} page address has no query string once the page has loaded`, async ({ page }) => {
+  test(`P1: ${name} page tells the tags an address without its query string`, async ({ page, ga }) => {
     await page.goto(url);
     await page.waitForLoadState('load');
-    expect(await page.evaluate(() => location.search + location.hash)).toBe('');
+    const entries = ga.entries();
+    const set = entries.find((e) => e && e.gtag && e.gtag[0] === 'set' && e.gtag[1] && e.gtag[1].page_location);
+    expect(set, 'gtag set page_location').toBeTruthy();
+    expect(set.gtag[1].page_location).toMatch(/\/(password-recovery|guest-tracking)$/);
+    expect(JSON.stringify(entries)).not.toContain(secret);
+    expect(await page.evaluate(() => location.search), 'the address bar keeps its query').toContain('=');
   });
 }
 
-test('P1: an ordinary page keeps its query string', async ({ page }) => {
+test('P1: an ordinary page gets no page_location override', async ({ page, ga }) => {
   await page.goto('/search?controller=search&s=test');
-  expect(await page.evaluate(() => location.search)).toContain('s=test');
+  await page.waitForLoadState('load');
+  expect(ga.entries().some((e) => e && e.gtag && e.gtag[0] === 'set' && e.gtag[1] && e.gtag[1].page_location)).toBe(false);
 });

@@ -197,9 +197,9 @@ The `fbevents.js` script is **not loaded** until the user accepts the marketing 
 
 **What Meta receives (privacy by design, not a setting).** The module itself sends Meta the `PageView` only. Product names and categories are never sent to Meta: the shop sells medical devices, and a product name together with a Meta identifier is data about health (GDPR art. 9). Any Meta product event must carry `content_ids`, `value`, `currency` and `num_items` only. GA4 items keep their names. **Automatic advanced matching is switched off** (`fbq('set','autoConfig',false,<id>)` before `init`), so the pixel does not read e-mail, phone or address from forms; also switch it off in Meta Events Manager.
 
-**Secrets in the page address.** On order confirmation, password reset, guest tracking and order detail pages the query string holds the order key, a reset token or an order reference. The head bootstrap removes the query string and fragment from the address (`history.replaceState`) before any Google or Meta tag can load, so `page_location` and Meta's `dl` never contain them. A reload of such a page opens it without the query.
+**Secrets in the page address.** On order confirmation, password reset, guest tracking and order detail pages the query string holds the order key, a reset token or an order reference. On those pages the head bootstrap sets the Google tags' `page_location` to the address without query and fragment (`gtag('set', {page_location: ...})`, read by gtag.js and by GTM's Google tag), and the Meta Pixel is not loaded at all, because it reads the address itself and cannot be told otherwise (so Meta gets no PageView on those pages). The address bar is left as it is, so a reload keeps working.
 
-Two limits remain. The guest-account form on the order confirmation page keeps the full address in its `action` (PrestaShop needs it to turn the guest into a customer), so switch off *Form interactions* in the GA4 enhanced measurement settings, otherwise GA4 can receive it as `form_destination`. Modules with their own confirmation links (for example newsletter verification) are not scrubbed.
+Limits: the guest-account form on the order confirmation page keeps the full address in its `action` (PrestaShop needs it to turn the guest into a customer), so switch off *Form interactions* in the GA4 enhanced measurement settings, otherwise GA4 can receive it as `form_destination`. Modules with their own confirmation links (for example newsletter verification) are not covered.
 
 After every consent change the module publishes a `dataLayer` event:
 
@@ -336,7 +336,7 @@ Found by a red-team review, each fixed with a regression test:
 | Back office | Saving settings, adding, editing, deleting and switching categories needs UPDATE on the Module Manager tab and on this module. Delete, switch, bulk and reseed are POST forms with a per-session token; a GET link changes nothing. |
 | Privacy policy URL | Only an absolute http(s) URL or a path starting with a single `/` is accepted (no `javascript:`, no `//host`); checked again when the banner is printed. |
 | Banner script | Labels and position are printed with the HEX-escaping JSON encoder. |
-| Tracking | Query string and fragment are removed from order-confirmation, password-reset, guest-tracking and order-detail addresses before any tag loads; Meta automatic advanced matching is off; Meta never receives product names (see Meta Pixel integration). |
+| Tracking | On order-confirmation, password-reset, guest-tracking and order-detail pages the Google tags get an address without query string and fragment and the Meta Pixel is not loaded; Meta automatic advanced matching is off; Meta never receives product names (see Meta Pixel integration). |
 | Consent cookie | `Secure` is set on HTTPS pages (SameSite=Lax kept). |
 | Repository | `graphify-out/` is no longer tracked; GitHub actions are pinned to commit SHAs; MariaDB and gitleaks images to digests. |
 

@@ -16,25 +16,27 @@
 
     // === 0. Secrets in the address bar must not reach the tags ===
     // On order confirmation, password reset, guest tracking and order detail the query string holds the
-    // order key, a reset token or an order reference. Google's page_location and Meta's dl are read from
-    // window.location, so the query and fragment are dropped before any tag can load. A reload of such
-    // a page then opens it without them; the confirmation e-mail carries the link.
-    // Without friendly URLs the page is chosen by the query (index.php?controller=...), so those
-    // parameters stay; everything else goes.
-    if (GCM.scrubUrl && (window.location.search || window.location.hash)) {
+    // order key, a reset token or an order reference. Google tags report it as page_location, so on those
+    // pages page_location is set to the address without query and fragment (step 1b), and the Meta Pixel,
+    // which reads the address itself and cannot be told otherwise, is not loaded (step 5).
+    // The address bar is left alone: a reload must keep working. Without friendly URLs the page is chosen
+    // by the query (index.php?controller=...), so those parameters stay.
+    var scrubbedLocation = '';
+    if (GCM.scrubUrl) {
         var kept = window.location.search.replace(/^\?/, '').split('&').filter(function (part) {
             return /^(controller|id_lang)=/.test(part);
         });
-        var clean = window.location.pathname + (kept.length ? '?' + kept.join('&') : '');
-        if (clean !== window.location.pathname + window.location.search || window.location.hash) {
-            try { window.history.replaceState(window.history.state, '', clean); } catch (e) {}
-        }
+        scrubbedLocation = window.location.protocol + '//' + window.location.host + window.location.pathname
+            + (kept.length ? '?' + kept.join('&') : '');
     }
 
     // === 1. dataLayer + gtag() shim BEFORE GTM/gtag.js loads ===
     window.dataLayer = window.dataLayer || [];
     function gtag() { window.dataLayer.push(arguments); }
     if (typeof window.gtag !== 'function') { window.gtag = gtag; }
+
+    // === 1b. Scrubbed page_location, read by gtag.js and by GTM's Google tag in order ===
+    if (scrubbedLocation) { gtag('set', { page_location: scrubbedLocation }); }
 
     // === 2. Read previously stored consent (cookie, then localStorage mirror) ===
     var stored = null;
@@ -102,7 +104,7 @@
     var metaLoaded = false;
 
     function loadMetaPixel() {
-        if (metaLoaded || !TAGS.metaPixelId) { return; }
+        if (metaLoaded || !TAGS.metaPixelId || scrubbedLocation) { return; }
         metaLoaded = true;
         !function (f, b, e, v, n, t, s) {
             if (f.fbq) { return; }

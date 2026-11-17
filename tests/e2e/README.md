@@ -71,7 +71,7 @@ Failures keep a trace in `test-results/` (`npx playwright show-trace <trace.zip>
 | `05-admin.spec.js` | 3.5 | back-office config page, Integrations tab ("Jak to dziala" lists `add_shipping_info`), Consent Mode tab (GTM how-to "Krok 4" with the new trigger names) and GDPR help tab render without Smarty/PHP errors; Integrations tab basic-mode notice and GTM checklist; a lifetime of 400 days is refused, 365 accepted |
 | `06-consent-basic.spec.js` | consent-mode-basic 1.2-3.2 | request log, no Google host before a grant or after a reject / close; late grant order (tag, `update`, `scm_consent_update`, events); full journey in direct and GTM mode; analytics-only (no Ads config or conversion) and marketing added later; withdrawal; purchase guard at delivery, `begin_checkout` once, single preselected payment option; equal buttons at 390x844 and 1366x768, footer link, no overlap of add-to-cart, 365-day lifetime |
 | `07-admin-security.spec.js` | red-team 2026-11 (Z2, Z3, Z4) | read-only employees cannot save or change categories (getContent() called directly), GET links change nothing, POST needs the token, privacy URL validation |
-| `08-front-security.spec.js` | red-team 2026-11 (Z4, I3, P1) | no `javascript:` privacy link, HEX-escaped labels, secret query strings removed on password-reset / guest-tracking pages |
+| `08-front-security.spec.js` | red-team 2026-11 (Z4, I3, P1) | no `javascript:` privacy link, HEX-escaped labels, secret query strings overridden on password-reset / guest-tracking pages |
 
 ## Notes
 

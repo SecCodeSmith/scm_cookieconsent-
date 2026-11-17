@@ -102,3 +102,27 @@ test('Settings tab: a lifetime of 400 days is refused, 365 is accepted; footer l
   expect(sql("SELECT value FROM ps_configuration WHERE name='SCM_COOKIE_EXPIRY_DAYS'")[0][0]).toBe('365');
   sql("UPDATE ps_configuration SET value='' WHERE name='SCM_COOKIE_PRIVACY_URL'"); // leave the shop as found
 });
+
+test('Texts tab: an empty stored text shows its default, and a blank field is saved as the default, never as empty', async () => {
+  const stored = () => sql(
+    "SELECT cl.value FROM ps_configuration_lang cl JOIN ps_configuration c ON c.id_configuration=cl.id_configuration " +
+    "WHERE c.name='SCM_COOKIE_TXT_BTN_BACK' ORDER BY cl.id_lang"
+  ).map((r) => r[0]);
+  sql("UPDATE ps_configuration_lang cl JOIN ps_configuration c ON c.id_configuration=cl.id_configuration SET cl.value='' WHERE c.name='SCM_COOKIE_TXT_BTN_BACK'");
+  await openTab('texts');
+  const field = page.locator('[name^="SCM_COOKIE_TXT_BTN_BACK_"]').first();
+  expect(await field.inputValue()).toBe('Back');
+
+  await field.fill('   ');
+  await page.locator('button[name="submitScmTexts"]').click();
+  await page.waitForLoadState('load');
+  await expect(page.locator('.alert-success').first()).toBeVisible();
+  expect(stored()).toEqual(['Back']);
+
+  await openTab('texts');
+  await page.locator('[name^="SCM_COOKIE_TXT_BTN_BACK_"]').first().fill('Wstecz');
+  await page.locator('button[name="submitScmTexts"]').click();
+  await page.waitForLoadState('load');
+  expect(stored()).toEqual(['Wstecz']);
+  sql("UPDATE ps_configuration_lang cl JOIN ps_configuration c ON c.id_configuration=cl.id_configuration SET cl.value='Back' WHERE c.name='SCM_COOKIE_TXT_BTN_BACK'"); // leave the shop as found
+});

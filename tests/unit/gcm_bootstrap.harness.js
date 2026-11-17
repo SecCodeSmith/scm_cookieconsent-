@@ -74,7 +74,15 @@ function boot(opts) {
             } } }];
         }
     };
+    var parsedUrl = new URL(opts.url || 'https://shop.example/');
+    var replaced = [];
     var win = {
+        location: { href: parsedUrl.href, pathname: parsedUrl.pathname, search: parsedUrl.search, hash: parsedUrl.hash },
+        history: { state: null, replaceState: function (st, title, to) {
+            replaced.push({ url: to, scriptsBefore: scripts.length });
+            win.location.pathname = to; win.location.search = ''; win.location.hash = '';
+            win.location.href = parsedUrl.origin + to;
+        } },
         dataLayer: dataLayer,
         localStorage: makeStorage(),
         sessionStorage: makeStorage(opts.session),
@@ -91,6 +99,8 @@ function boot(opts) {
     // eslint-disable-next-line no-new-func
     new Function('window', 'document', source)(win, doc);
     return {
+        replaced: replaced,
+        fbqCalls: function () { return (win.fbq && win.fbq.queue ? win.fbq.queue : []).map(function (a) { return Array.prototype.slice.call(a); }); },
         win: win, doc: doc, log: log, scripts: scripts, dataLayer: dataLayer,
         fireDomReady: function () { doc.readyState = 'interactive'; listeners.forEach(function (fn) { fn(); }); },
         gcm: win.SCM_GCM
@@ -308,6 +318,23 @@ var PURCHASE = { transaction_id: 'REF1', value: 10, currency: 'EUR', items: [{ i
     h4.gcm.track('add_shipping_info', {}, 'scm_ship_K');
     h4.gcm.track('add_shipping_info', {}, 'scm_ship_K');
     check('the guard also stops a duplicate on the same page', eventsNamed(h4.log, 'add_shipping_info').length === 1);
+})();
+
+// ---------- red-team 2026-11 fixes ----------
+var META = { metaPixelId: '123456789012345' };
+
+// P1: secrets in the address bar must not reach the tags (page_location / dl)
+(function () {
+    var h = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/order-confirmation?id_cart=7&id_order=12&key=SECRETKEY#frag' });
+    h.fireDomReady();
+    check('P1: on a secret page the query and fragment are removed before any script is requested',
+        h.replaced.length === 1 && h.replaced[0].url === '/order-confirmation' && h.replaced[0].scriptsBefore === 0 && h.win.location.href.indexOf('SECRETKEY') === -1,
+        json(h.replaced));
+    var other = boot({ tags: DIRECT, stored: ALL, url: 'https://shop.example/search?s=knee&utm_source=x' });
+    other.fireDomReady();
+    check('P1: ordinary pages keep their address untouched', other.replaced.length === 0);
+    var clean = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/guest-tracking' });
+    check('P1: a secret page without a query is left alone', clean.replaced.length === 0);
 })();
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed');

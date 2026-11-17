@@ -35,3 +35,20 @@ test('I3: banner labels are printed HEX-escaped, never as raw markup inside the 
     sql("UPDATE ps_configuration_lang SET value='' WHERE id_configuration IN (SELECT id_configuration FROM ps_configuration WHERE name IN ('SCM_COOKIE_TXT_ENABLED','SCM_COOKIE_TXT_DISABLED'))");
   }
 });
+
+// P1: tags read the page address (GA4 page_location, Meta dl); pages with secrets in the query lose it first.
+for (const [name, url] of [
+  ['password reset', '/password-recovery?token=SECRETTOKEN&id_customer=1&reset_token=SECRETRESET'],
+  ['guest tracking', '/guest-tracking?order_reference=ABCDEFGHI&email=buyer%40example.com'],
+]) {
+  test(`P1: ${name} page address has no query string once the page has loaded`, async ({ page }) => {
+    await page.goto(url);
+    await page.waitForLoadState('load');
+    expect(await page.evaluate(() => location.search + location.hash)).toBe('');
+  });
+}
+
+test('P1: an ordinary page keeps its query string', async ({ page }) => {
+  await page.goto('/search?controller=search&s=test');
+  expect(await page.evaluate(() => location.search)).toContain('s=test');
+});

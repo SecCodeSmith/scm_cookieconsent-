@@ -14,6 +14,15 @@
     var CATS = window.SCM_GCM_DATA.categories;
     var TAGS = window.SCM_GCM_DATA.tags;
 
+    // === 0. Secrets in the address bar must not reach the tags ===
+    // On order confirmation, password reset, guest tracking and order detail the query string holds the
+    // order key, a reset token or an order reference. Google's page_location and Meta's dl are read from
+    // window.location, so the query and fragment are dropped before any tag can load. A reload of such
+    // a page then opens it without them; the confirmation e-mail carries the link.
+    if (GCM.scrubUrl && (window.location.search || window.location.hash)) {
+        try { window.history.replaceState(window.history.state, '', window.location.pathname); } catch (e) {}
+    }
+
     // === 1. dataLayer + gtag() shim BEFORE GTM/gtag.js loads ===
     window.dataLayer = window.dataLayer || [];
     function gtag() { window.dataLayer.push(arguments); }

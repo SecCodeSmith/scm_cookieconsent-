@@ -31,6 +31,9 @@ class Scm_Cookieconsent extends Module
     const GA4_PENDING_COOKIE = 'scm_ga4_evt';
 
     /** Listing controllers (php_self) that emit view_item_list. */
+    /** Front controllers (php_self) whose query string holds a secret: order key, reset token, order reference. */
+    private static $PAGES_WITH_SECRETS_IN_URL = ['order-confirmation', 'password', 'guest-tracking', 'order-detail'];
+
     private static $GA4_LIST_PAGES = ['category', 'search', 'manufacturer', 'supplier', 'new-products', 'best-sales', 'prices-drop'];
 
     public function __construct()
@@ -1253,6 +1256,7 @@ class Scm_Cookieconsent extends Module
             'urlPassthrough'  => (bool) $cfg['GCM_URL_PASSTHROUGH'],
             'adsRedaction'    => (bool) $cfg['GCM_ADS_REDACTION'],
             'securityGranted' => (bool) $cfg['GCM_SECURITY_GRANTED'],
+            'scrubUrl'        => $this->currentPageCarriesSecretsInUrl(),
             'region'          => array_values(array_filter(array_map('trim', explode(',', (string) $cfg['GCM_REGION'])))),
         ];
 
@@ -1532,6 +1536,15 @@ class Scm_Cookieconsent extends Module
      * search term. Cart/add/remove events are derived client-side in
      * scm_ecommerce.js from the live `prestashop.cart`.
      */
+    /** True on the pages whose query string holds a secret; the tags must not see it (bootstrap, step 0). */
+    private function currentPageCarriesSecretsInUrl()
+    {
+        $controller = $this->context->controller;
+        $pageName   = isset($controller->php_self) ? (string) $controller->php_self : '';
+
+        return in_array($pageName, self::$PAGES_WITH_SECRETS_IN_URL, true);
+    }
+
     private function buildEcommercePageData()
     {
         $iso = '';

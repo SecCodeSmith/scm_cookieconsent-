@@ -541,7 +541,7 @@
     }
 
     window.SCM_Consent = {
-        version: '1.9.0',
+        version: '1.9.1',
         status:  getStatus,
         reopen:  function () { showBanner('main'); },
         screen:  function () { return banner && !banner.hidden ? currentScreen : null; },

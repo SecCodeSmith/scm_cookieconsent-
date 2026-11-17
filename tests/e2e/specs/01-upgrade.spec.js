@@ -1,5 +1,5 @@
 // Task 6.1 / consent-mode-basic 4.1 - install the 1.7.0 module (pinned commit), upgrade to the working
-// tree (1.9.0) and check the hooks added in 1.8.0, the 365-day lifetime clamp and the footer-link key.
+// tree (1.9.1) and check the hooks added in 1.8.0, the 365-day lifetime clamp and the footer-link key.
 const { test, expect, stack, sql } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
@@ -43,12 +43,12 @@ test('fresh install of 1.7.0 has no 1.8.0 hooks and no footer-link key', () => {
   expect(config('SCM_COOKIE_SHOW_FOOTER_LINK')).toBeNull();
 });
 
-test('upgrade to 1.9.0 registers the 1.8.0 hooks, clamps a 730-day lifetime to 365 and seeds the footer link', () => {
+test('upgrade to 1.9.1 registers the 1.8.0 hooks, clamps a 730-day lifetime to 365 and seeds the footer link', () => {
   stack('sql', "UPDATE ps_configuration SET value='730' WHERE name='SCM_COOKIE_EXPIRY_DAYS'");
   expect(config('SCM_COOKIE_EXPIRY_DAYS')).toBe('730');
   stack('sync');
   stack('upgrade');
-  expect(version()).toBe('1.9.0');
+  expect(version()).toBe('1.9.1');
   const h = hooks();
   NEW_HOOKS.forEach((name) => expect(h).toContain(name));
   // previously registered hooks are kept
@@ -62,7 +62,7 @@ test('upgrade keeps a valid lifetime (300) and an existing footer-link choice (0
   stack('config', 'SHOW_FOOTER_LINK', '0');
   stack('sql', "UPDATE ps_module SET version='1.8.0' WHERE name='scm_cookieconsent'");
   stack('upgrade');
-  expect(version()).toBe('1.9.0');
+  expect(version()).toBe('1.9.1');
   expect(config('SCM_COOKIE_EXPIRY_DAYS')).toBe('300');
   expect(config('SCM_COOKIE_SHOW_FOOTER_LINK')).toBe('0');
 });

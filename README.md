@@ -318,11 +318,27 @@ Run the quick checks locally:
 ```
 node tools/check-license-headers.js
 node tests/unit/gcm_bootstrap.harness.js
+node tests/unit/consent_cookie.harness.js
 node tests/unit/check-bootstrap-min.js
 pwsh ./build.ps1 && pwsh ./tools/verify-package.ps1 -Zip dist/<built zip> -ExpectedVersion <version>
 ```
 
 The e2e suite runs against Docker inside WSL on Windows (see `tests/e2e/README.md`). With `SCM_E2E_NATIVE=1` (or on Linux) it calls `stack.sh` directly, and `SCM_E2E_CHANNEL=bundled` selects the Chromium installed by `npx playwright install chromium`; the e2e workflow uses both.
+
+## Security fixes in 1.9.1
+
+Found by a red-team review, each fixed with a regression test:
+
+| Area | Fix |
+| --- | --- |
+| Back office | Saving settings, adding, editing, deleting and switching categories needs UPDATE on the Module Manager tab and on this module. Delete, switch, bulk and reseed are POST forms with a per-session token; a GET link changes nothing. |
+| Privacy policy URL | Only an absolute http(s) URL or a path starting with a single `/` is accepted (no `javascript:`, no `//host`); checked again when the banner is printed. |
+| Banner script | Labels and position are printed with the HEX-escaping JSON encoder. |
+| Tracking | Query string and fragment are removed from order-confirmation, password-reset, guest-tracking and order-detail addresses before any tag loads; Meta automatic advanced matching is off; Meta never receives product names (see Meta Pixel integration). |
+| Consent cookie | `Secure` is set on HTTPS pages (SameSite=Lax kept). |
+| Repository | `graphify-out/` is no longer tracked; GitHub actions are pinned to commit SHAs; MariaDB and gitleaks images to digests. |
+
+The default cleanup patterns already contain `_ga`, `_ga_*`, `_gcl_*`, `_fbp` and `_fbc`, so rejecting or withdrawing consent deletes them. No upgrade script is needed: no table, hook or configuration key changed.
 
 ## Disclaimer
 

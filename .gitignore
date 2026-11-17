@@ -24,3 +24,6 @@ config_*.inc.php
 # E2E test output
 test-results/
 playwright-report/
+
+# Local knowledge-graph cache (holds local paths)
+/graphify-out/

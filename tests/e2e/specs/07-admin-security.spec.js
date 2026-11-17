@@ -173,3 +173,41 @@ test.describe('Z3: GET never changes state, POST needs the token', () => {
     expect(categoryState()).toBe(before);
   });
 });
+
+// Z4 / I2: the privacy policy URL is printed as an href on every page, so only http(s) URLs and site paths may be stored.
+test.describe('Z4: privacy policy URL validation', () => {
+  const REFUSED = [
+    'javascript:alert(document.domain)',
+    'JaVaScRiPt:alert(1)',
+    '  javascript:alert(1)',
+    'vbscript:msgbox(1)',
+    'data:text/html,<script>alert(1)</script>',
+    '//evil.example/policy',
+    '/\\evil.example/policy',
+    'https://',
+    'https://exa mple.com/x',
+    'ftp://example.com/policy',
+  ];
+  const ACCEPTED = ['https://example.com/privacy', 'http://example.com/privacy?lang=pl#section', '/polityka-prywatnosci', '/privacy?x=1#a'];
+
+  const saveWith = (url) => adminRequest(adminId, { method: 'POST', post: { ...SETTINGS_FORM, SCM_COOKIE_PRIVACY_URL: url }, csrf: true });
+
+  test.beforeEach(() => { sql("UPDATE ps_configuration SET value='/start' WHERE name='SCM_COOKIE_PRIVACY_URL'"); });
+  test.afterAll(() => { sql("UPDATE ps_configuration SET value='' WHERE name='SCM_COOKIE_PRIVACY_URL'"); });
+
+  for (const url of REFUSED) {
+    test(`refuses ${JSON.stringify(url)}`, () => {
+      const result = saveWith(url);
+      expect(result.PRIVACY_URL).toBe('/start');
+      expect(result.SAVED).toBe('0');
+    });
+  }
+
+  for (const url of ACCEPTED) {
+    test(`accepts ${JSON.stringify(url)}`, () => {
+      const result = saveWith(url);
+      expect(result.PRIVACY_URL).toBe(url);
+      expect(result.SAVED).toBe('1');
+    });
+  }
+});

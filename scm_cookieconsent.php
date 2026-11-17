@@ -742,7 +742,7 @@ class Scm_Cookieconsent extends Module
             $errors[] = $this->l('Nieprawidłowy adres e-mail administratora danych.');
         }
 
-        if ($url !== '' && !Validate::isUrl($url) && !preg_match('#^/[^\s]*$#', $url)) {
+        if ($url !== '' && !self::isSafePrivacyUrl($url)) {
             $errors[] = $this->l('Nieprawidłowy adres URL polityki prywatności.');
         }
 
@@ -754,8 +754,32 @@ class Scm_Cookieconsent extends Module
         foreach ($fields as $f) {
             Configuration::updateValue(self::CONFIG_PREFIX . $f, Tools::getValue(self::CONFIG_PREFIX . $f), true);
         }
+        Configuration::updateValue(self::CONFIG_PREFIX . 'PRIVACY_URL', $url, true);
 
         return $this->displayConfirmation($this->l('Ustawienia ogólne zostały zapisane.'));
+    }
+
+    /**
+     * The privacy policy URL ends up in an href on every page: only an absolute http(s) URL or a path on
+     * this site is allowed. Validate::isUrl is not enough (it accepts "javascript:alert(1)"), and a path
+     * starting with // or /\ would be read by browsers as a link to another host.
+     */
+    public static function isSafePrivacyUrl($url)
+    {
+        $url = (string) $url;
+        if ($url === '' || preg_match('/[\s\x00-\x1f\x7f]/', $url)) {
+            return false;
+        }
+        if ($url[0] === '/') {
+            return !isset($url[1]) || ($url[1] !== '/' && $url[1] !== '\\');
+        }
+        $parts = parse_url($url);
+
+        return $parts !== false
+            && isset($parts['scheme'], $parts['host'])
+            && in_array(strtolower($parts['scheme']), ['http', 'https'], true)
+            && $parts['host'] !== ''
+            && filter_var($url, FILTER_VALIDATE_URL) !== false;
     }
 
     private function saveTexts()
@@ -1281,7 +1305,7 @@ class Scm_Cookieconsent extends Module
             'scm_module_dir'    => $this->_path,
             'scm_categories'    => $categories,
             'scm_position'      => $cfg['POSITION'] ?: 'bottom',
-            'scm_privacy_url'   => $cfg['PRIVACY_URL'],
+            'scm_privacy_url'   => self::isSafePrivacyUrl($cfg['PRIVACY_URL']) ? $cfg['PRIVACY_URL'] : '',
             'scm_company_name'  => $cfg['COMPANY_NAME'],
             'scm_company_addr'  => $cfg['COMPANY_ADDRESS'],
             'scm_company_email' => $cfg['COMPANY_EMAIL'],

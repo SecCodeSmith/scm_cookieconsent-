@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "build.ps1": {
-    "mtime": 1794844973.5248287,
-    "seen": 1794862540.9004807,
-    "ast_hash": "f7debb5a4b99e08148bed132246b2656",
+    "mtime": 1794917542.0208428,
+    "seen": 1794917794.7475643,
+    "ast_hash": "929d7b6537c03e4434a7e760e61e95ea",
     "semantic_hash": ""
   },
   "scm_cookieconsent.php": {
@@ -42,8 +42,8 @@
     "semantic_hash": ""
   },
   "views/js/scm_ecommerce.js": {
-    "mtime": 1794862448.9089022,
-    "seen": 1794862540.9005003,
+    "mtime": 1794917453.933462,
+    "seen": 1794917794.747619,
     "ast_hash": "748faa5570832569b80f68d466afaa9d",
     "semantic_hash": ""
   },
@@ -89,12 +89,6 @@
     "ast_hash": "7a4fbeca10021f32441941bac76d3e4f",
     "semantic_hash": ""
   },
-  ".github/workflows/build.yml": {
-    "mtime": 1794844452.623577,
-    "seen": 1794862540.9005063,
-    "ast_hash": "8caa32dc4c7159bca477032ff6861f72",
-    "semantic_hash": ""
-  },
   "CLAUDE.md": {
     "mtime": 1794843355.8828683,
     "seen": 1794862540.9005072,
@@ -102,9 +96,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1794865981.1245892,
-    "seen": 1794866243.4159822,
-    "ast_hash": "6e90e80db664da4ca02765ac4c8660dc",
+    "mtime": 1794917661.0326934,
+    "seen": 1794917794.7476451,
+    "ast_hash": "f7e8607987b8da497ff40f7d59959bb5",
     "semantic_hash": ""
   },
   "openspec/config.yaml": {
@@ -150,9 +144,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/playwright.config.js": {
-    "mtime": 1794843356.3567543,
-    "seen": 1794862540.9004853,
-    "ast_hash": "df75936e52699421b10b2ef7c034a5c4",
+    "mtime": 1794917416.3140182,
+    "seen": 1794917794.7475772,
+    "ast_hash": "66a7a13df47dee54e4e27d3d6d602313",
     "semantic_hash": ""
   },
   "tests/e2e/specs/01-upgrade.spec.js": {
@@ -192,9 +186,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/helpers.js": {
-    "mtime": 1794845375.051769,
-    "seen": 1794862540.9004915,
-    "ast_hash": "75bcea381a08dac819259b58a3c74c88",
+    "mtime": 1794917425.6051335,
+    "seen": 1794917794.7475922,
+    "ast_hash": "fd2168ea9e7f2e857eac81502bf9010e",
     "semantic_hash": ""
   },
   "tests/e2e/stack.sh": {
@@ -222,15 +216,15 @@
     "semantic_hash": ""
   },
   "tests/e2e/README.md": {
-    "mtime": 1794844941.8416202,
-    "seen": 1794862540.9005294,
-    "ast_hash": "42c9fb127761634f7932e09597b5ef47",
+    "mtime": 1794917661.0326934,
+    "seen": 1794917794.747698,
+    "ast_hash": "08d359bf63a49fa7500c51600ef92ad4",
     "semantic_hash": ""
   },
   "tests/e2e/docker-compose.yml": {
-    "mtime": 1794843356.348661,
-    "seen": 1794862540.9005303,
-    "ast_hash": "2bbdc9661baf66cdf52b1a71066c34cc",
+    "mtime": 1794917588.136005,
+    "seen": 1794917794.7477002,
+    "ast_hash": "472c9ae3087a91ea2506043a70358f2f",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/.openspec.yaml": {
@@ -387,6 +381,66 @@
     "mtime": 1794862527.9113555,
     "seen": 1794862540.9005287,
     "ast_hash": "544e715b90edbd6b322e34fbe6dbfb9d",
+    "semantic_hash": ""
+  },
+  "tests/smoke/smoke.sh": {
+    "mtime": 1794917588.2097464,
+    "seen": 1794917794.7475963,
+    "ast_hash": "4a931fed25afcba35e90ac6e47416538",
+    "semantic_hash": ""
+  },
+  "tools/check-license-headers.js": {
+    "mtime": 1794917517.2064111,
+    "seen": 1794917794.7476025,
+    "ast_hash": "7326cdf1378ab58dc05f765f4593db56",
+    "semantic_hash": ""
+  },
+  "tools/verify-package.ps1": {
+    "mtime": 1794917535.6013837,
+    "seen": 1794917794.7476041,
+    "ast_hash": "ebe4b5f7b84534f5138f81937d06e2b6",
+    "semantic_hash": ""
+  },
+  ".github/PULL_REQUEST_TEMPLATE.md": {
+    "mtime": 1794917639.587827,
+    "seen": 1794917794.7476323,
+    "ast_hash": "afa4de6181763e6005fa7c47d161dece",
+    "semantic_hash": ""
+  },
+  ".github/dependabot.yml": {
+    "mtime": 1794917639.5060985,
+    "seen": 1794917794.7476344,
+    "ast_hash": "d722f35bfd862157847c6e05dbd0b06e",
+    "semantic_hash": ""
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1794917560.057922,
+    "seen": 1794917794.7476356,
+    "ast_hash": "955743b9916965c3cd730e27e63f6537",
+    "semantic_hash": ""
+  },
+  ".github/workflows/e2e.yml": {
+    "mtime": 1794917640.287106,
+    "seen": 1794917794.747637,
+    "ast_hash": "66b652e9e9d19d3a2304832d6137ba1e",
+    "semantic_hash": ""
+  },
+  ".github/workflows/release.yml": {
+    "mtime": 1794917639.4658105,
+    "seen": 1794917794.7476382,
+    "ast_hash": "16b35ea2be2887189e37b42194d2a103",
+    "semantic_hash": ""
+  },
+  ".github/workflows/security.yml": {
+    "mtime": 1794917573.771237,
+    "seen": 1794917794.74764,
+    "ast_hash": "c19b38fa5e4a75008c356c440ea0dd5b",
+    "semantic_hash": ""
+  },
+  ".github/workflows/smoke.yml": {
+    "mtime": 1794917639.4195383,
+    "seen": 1794917794.747641,
+    "ast_hash": "2889a1ca6c60b331a3dd86fc5e77455f",
     "semantic_hash": ""
   }
 }

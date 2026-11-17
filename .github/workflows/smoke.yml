@@ -1,0 +1,46 @@
+name: Smoke (PrestaShop versions)
+
+# Installs the module on every PrestaShop version it is meant for (official images with MariaDB,
+# the repository's own e2e stack), checks the front page and the banner markup, uninstalls the
+# module and checks that nothing is left. Weekly and on demand; the full Playwright suite is in
+# e2e.yml.
+on:
+  schedule:
+    - cron: "43 3 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: PrestaShop ${{ matrix.tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [8.1.7-apache, 8.2.2-apache, 9.0.3-apache, 9.1.4-apache]
+    env:
+      SCM_E2E_PS_TAG: ${{ matrix.tag }}
+      SMOKE_OUTPUT: smoke-${{ matrix.tag }}.txt
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, check, uninstall
+        run: bash tests/smoke/smoke.sh 2>&1 | tee "$SMOKE_OUTPUT"
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Smoke: PrestaShop $SCM_E2E_PS_TAG"
+            echo
+            echo '```text'
+            grep -E '^\[|^===|^SMOKE' "$SMOKE_OUTPUT" || echo "no output (an earlier step failed)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Shop logs on failure
+        if: failure()
+        run: docker compose -f tests/e2e/docker-compose.yml logs --tail 200
+      - name: Stop the stack
+        if: always()
+        run: bash tests/e2e/stack.sh down

@@ -1,0 +1,149 @@
+name: Release
+
+# Manual release. Steps, in order; nothing reaches the remote before the build is verified:
+#   1. checks  - CI (lint, harness, test build) and Security run on the commit being released
+#   2. plan    - the version must be x.y.z, higher than the current one, not tagged yet, and the run
+#                must be started from the default branch
+#   3. bump    - the version line in scm_cookieconsent.php is set to the input (the module has no
+#                config.xml in the repository: PrestaShop generates it on install)
+#   4. build   - build.ps1 (same packaging rules as a local build), then tools/verify-package.ps1
+#                with the exact version; the zip is kept as the run's "release-files" artifact
+#   5. push    - branch release/v<version> with the bump commit, and tag v<version> on that commit
+#   6. publish - GitHub Release with the zip attached
+#   7. PR      - pull request release/v<version> -> default branch that carries the bump (needs the
+#                setting "Allow GitHub Actions to create and approve pull requests"; when it is off
+#                the log prints the command and the release stays published)
+# If step 6 fails the tag exists without a release: download the "release-files" artifact and run
+# `gh release create v<version> --title v<version> --generate-notes scm_cookieconsent-<version>.zip`.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, x.y.z (written into the module and used as tag v<version>)"
+        type: string
+        required: true
+
+# Nothing by default; each job states what it needs.
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  security:
+    name: Security checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security.yml
+
+  release:
+    name: Bump, build, tag and publish
+    needs: [ci, security]
+    # build.ps1 stages files with robocopy, which is Windows-only.
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ inputs.version }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      # Release builds carry a clean version; build.ps1 only suffixes non-default branches.
+      SCM_BUILD_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      # No credentials are left in .git/config; the push step gets the token explicitly.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+
+      - name: Plan the release
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::Start the release from $DEFAULT_BRANCH (this run is on $GITHUB_REF_NAME)."
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version '$VERSION' is not x.y.z."
+            exit 1
+          fi
+          CURRENT="$(grep -oE "version += +'[0-9.]+'" scm_cookieconsent.php | head -n1 | grep -oE '[0-9.]+')"
+          if [ -z "$CURRENT" ]; then
+            echo "::error::No version line found in scm_cookieconsent.php."
+            exit 1
+          fi
+          if [ "$CURRENT" = "$VERSION" ] || [ "$(printf '%s\n%s\n' "$CURRENT" "$VERSION" | sort -V | tail -n1)" != "$VERSION" ]; then
+            echo "::error::Version $VERSION is not higher than the current $CURRENT."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag v$VERSION already exists."
+            exit 1
+          fi
+          echo "Releasing $VERSION (current $CURRENT)"
+
+      - name: Bump the module version (local only)
+        shell: bash
+        run: |
+          sed -i -E "s/(this->version +=+ +')[0-9.]+'/\1${VERSION}'/" scm_cookieconsent.php
+          grep -n "this->version" scm_cookieconsent.php
+          grep -q "this->version *= *'${VERSION}'" scm_cookieconsent.php
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/v$VERSION"
+          git add scm_cookieconsent.php
+          git commit -m "release: v$VERSION"
+          git tag "v$VERSION"
+
+      - name: Build the package
+        shell: pwsh
+        run: |
+          ./build.ps1
+          $built = (Get-ChildItem dist/*.zip | Select-Object -First 1).FullName
+          Copy-Item $built "scm_cookieconsent-$env:VERSION.zip"
+          ./tools/verify-package.ps1 -Zip "scm_cookieconsent-$env:VERSION.zip" -ExpectedVersion $env:VERSION -Exact
+
+      - name: Keep the verified release file
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: scm_cookieconsent-${{ inputs.version }}.zip
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Push branch and tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # --atomic: branch and tag land together or not at all.
+        run: |
+          gh auth setup-git
+          git push --atomic origin "HEAD:refs/heads/release/v$VERSION" "refs/tags/v$VERSION"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v$VERSION" --title "v$VERSION" --generate-notes "scm_cookieconsent-$VERSION.zip"
+
+      - name: Open the pull request that carries the version bump
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh pr create --base "$DEFAULT_BRANCH" --head "release/v$VERSION" \
+              --title "release: v$VERSION" \
+              --body "Carries the version bump of v$VERSION into $DEFAULT_BRANCH. The release is already published; merge this so $DEFAULT_BRANCH reports the new version."; then
+            echo "::warning::The pull request could not be created (is 'Allow GitHub Actions to create and approve pull requests' enabled?). Open it by hand: gh pr create --base $DEFAULT_BRANCH --head release/v$VERSION --title 'release: v$VERSION'"
+          fi

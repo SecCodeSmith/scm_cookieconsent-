@@ -1,0 +1,116 @@
+name: CI
+
+# Every check the module has, then a test build. The build only runs when all checks passed.
+# Also callable from release.yml (workflow_call), so a release is verified by the same jobs.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The commit every job checks out, tests and builds: the PR head on pull_request runs (not
+  # GitHub's synthetic merge commit), otherwise the pushed or dispatched commit.
+  SCM_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  lint:
+    name: PHP syntax and license headers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SCM_BUILD_COMMIT }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: none
+          coverage: none
+      - name: PHP syntax check
+        run: git ls-files -z '*.php' | xargs -0 -n1 php -l
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - name: Verify license headers
+        run: node tools/check-license-headers.js
+
+  lint-php71:
+    name: PHP 7.1 syntax (shipped code)
+    # README: the module runs on PHP 7.1+ (PrestaShop 1.7 and later). Lint the oldest PHP.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SCM_BUILD_COMMIT }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "7.1"
+          tools: none
+          coverage: none
+      - name: PHP 7.1 syntax check
+        run: git ls-files -z '*.php' ':!:tests/' ':!:tools/' | xargs -0 -n1 php -l
+
+  js:
+    name: Bootstrap harness and minified copy (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SCM_BUILD_COMMIT }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - name: Run the bootstrap scenarios
+        run: node tests/unit/gcm_bootstrap.harness.js
+      - name: Minified copy matches its source
+        run: node tests/unit/check-bootstrap-min.js
+
+  build:
+    name: Test build (zip)
+    # A test build is only produced from a tree that passed every check.
+    needs: [lint, lint-php71, js]
+    # build.ps1 stages files with robocopy, which is Windows-only.
+    runs-on: windows-latest
+    env:
+      # On pull_request runs GITHUB_REF_NAME is "<n>/merge"; the build label wants the real branch.
+      SCM_BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SCM_BUILD_COMMIT }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - name: Run build.ps1
+        shell: pwsh
+        run: ./build.ps1
+      - name: Verify package layout
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content scm_cookieconsent.php -Raw), "\`$this->version\s*=\s*'([\d.]+)'").Groups[1].Value
+          $zip = (Get-ChildItem dist/*.zip | Select-Object -First 1).FullName
+          ./tools/verify-package.ps1 -Zip $zip -ExpectedVersion $version
+      - name: Expand built zip for artifact upload
+        # actions/upload-artifact wraps whatever it is given in its own zip for browser download.
+        # Uploading the built .zip as is would give a zip inside a zip, which PrestaShop refuses
+        # ("not a valid module zip"). Expanded here, the artifact root is scm_cookieconsent/, so
+        # the downloaded artifact zip IS the directly installable module zip.
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath dist/artifact -Force
+      - name: Upload test build
+        uses: actions/upload-artifact@v7
+        with:
+          name: scm_cookieconsent-build-${{ github.run_number }}
+          path: dist/artifact
+          retention-days: 30
+          if-no-files-found: error

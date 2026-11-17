@@ -1,0 +1,76 @@
+name: Security
+
+# Committed secrets (tree and history), insecure patterns in the shipped PHP and JavaScript,
+# advisories in the e2e npm packages, and dependency review on pull requests. Runs on every
+# pull request, on pushes to the default branch, weekly (a new advisory against unchanged code
+# is found too) and on demand. Also callable from release.yml. This repository is public:
+# nothing here may need a secret.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secrets:
+    name: Secret scan (tree and history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The image is pinned by tag; --redact keeps a finding's value out of the log. "detect"
+      # scans the whole git history, which includes every file of the current tree.
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 \
+            detect --source /repo --redact --no-banner --exit-code 1
+
+  semgrep:
+    name: Semgrep (PHP and JavaScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install semgrep==1.184.0
+      - name: Scan the shipped PHP, JavaScript and templates
+        # Minified copies are generated from the sources that are scanned.
+        run: |
+          semgrep scan --config p/php --config p/javascript --config p/secrets --severity ERROR --error --metrics=off \
+            --exclude '*.min.js' \
+            scm_cookieconsent.php upgrade views tests/unit tests/e2e/specs
+
+  npm-audit:
+    name: npm audit (e2e tooling)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - run: npm audit --audit-level=moderate
+
+  dependency-review:
+    name: Dependency review (pull requests)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high

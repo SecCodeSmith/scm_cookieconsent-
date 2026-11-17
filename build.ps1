@@ -3,8 +3,8 @@
     Packages scm_cookieconsent into a PrestaShop-installable zip.
 
 .DESCRIPTION
-    Stages a clean copy of the module (excluding dev-only files: .git, this
-    script, dist/, docs/, editor/OS cruft, local PrestaShop config files),
+    Stages a clean copy of the module (excluding dev-only files: .git, .github, this
+    script, tools/, dist/, docs/, editor/OS cruft, local PrestaShop config files),
     then zips it so the archive's single top-level folder is "scm_cookieconsent"
     — the layout PrestaShop's module installer expects.
 
@@ -14,7 +14,7 @@
     — buildNumber auto-increments per version (GITHUB_RUN_NUMBER in CI, since
     that persists across runs; falls back to counting existing zips for that
     version in OutDir for local builds) and branch is the current git branch
-    (GITHUB_REF_NAME in CI, `git rev-parse` locally), so repeated builds of
+    (SCM_BUILD_BRANCH or GITHUB_REF_NAME in CI, `git rev-parse` locally), so repeated builds of
     the same module version stay distinguishable and traceable.
 
     In CI (GITHUB_ACTIONS=true), builds off any branch other than master/main
@@ -59,7 +59,10 @@ $OriginalVersionLine = $versionMatch.Value
 
 # --- Determine current git branch (for the build label) --------------------
 $Branch = 'nogit'
-if ($env:GITHUB_REF_NAME) {
+if ($env:SCM_BUILD_BRANCH) {
+    # CI sets this to the real branch: on pull_request runs GITHUB_REF_NAME is "<n>/merge".
+    $Branch = $env:SCM_BUILD_BRANCH
+} elseif ($env:GITHUB_REF_NAME) {
     # In GitHub Actions, actions/checkout leaves a detached HEAD, so `git
     # rev-parse --abbrev-ref HEAD` would just return the literal "HEAD" —
     # GITHUB_REF_NAME carries the real branch/tag name instead.
@@ -130,7 +133,8 @@ $staging     = Join-Path $stagingRoot $ModuleName
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
 # robocopy exit codes 0-7 are all "success" (8+ means real errors)
-$excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude')
+$excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude',
+    '.github', 'tools', 'test-results', 'playwright-report')
 $excludeFiles = @(
     'build.ps1', '.gitignore', '.gitattributes', 'CLAUDE.md', '*.map', 'Thumbs.db', '.DS_Store', '*.swp', '*~',
     'config.inc.php', 'config_*.inc.php'

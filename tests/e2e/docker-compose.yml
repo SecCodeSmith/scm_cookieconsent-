@@ -1,4 +1,5 @@
-# E2E stack for scm_cookieconsent — PrestaShop 8.1 with demo catalog.
+# E2E stack for scm_cookieconsent — PrestaShop 8.1 (default) with demo catalog.
+# SCM_E2E_PS_TAG picks another official image tag (the smoke workflow uses it).
 # Run from WSL through ./stack.sh (it also copies the module in and installs it).
 name: scmcc-e2e
 
@@ -17,7 +18,7 @@ services:
       retries: 30
 
   shop:
-    image: prestashop/prestashop:8.1-apache
+    image: prestashop/prestashop:${SCM_E2E_PS_TAG:-8.1-apache}
     depends_on:
       db:
         condition: service_healthy

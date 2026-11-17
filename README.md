@@ -297,6 +297,29 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 
 The three banner-rendering hooks all call the same internal `renderBannerAndEcommerce()` method, which renders the banner (and the footer link) exactly once per page even if a theme fires more than one of them.
 
+## Checks
+
+GitHub Actions (`.github/workflows`) run these checks. A pull request needs CI and Security green.
+
+| Workflow | When | What it checks |
+| --- | --- | --- |
+| `ci.yml` | every pull request, push to the default branch, manual | PHP syntax on PHP 7.1 (the oldest supported) and 8.4; the "SecCodeSmith Commercial License v1.1" header in every shipped source file (`tools/check-license-headers.js`); the bootstrap scenarios (`tests/unit/gcm_bootstrap.harness.js`); the minified bootstrap equals its source (`tests/unit/check-bootstrap-min.js`); then a test build with `build.ps1`, checked by `tools/verify-package.ps1` and kept as an installable artifact. The build runs only when every check passed |
+| `security.yml` | every pull request, push to the default branch, weekly, manual | gitleaks over the tree and the whole history; Semgrep on the PHP, JavaScript and templates; `npm audit` of `tests/e2e`; dependency review on pull requests |
+| `e2e.yml` | weekly, manual | the Playwright suite in `tests/e2e` on a Dockerised PrestaShop 8.1 with MariaDB |
+| `smoke.yml` | weekly, manual | install, front page 200 with the banner markup, uninstall without leftovers, on PrestaShop 8.1, 8.2, 9.0 and 9.1 |
+| `release.yml` | manual (input: version `x.y.z`, started from the default branch) | runs the CI and Security checks, sets the module version, builds and verifies the zip, tags `v<version>`, publishes a GitHub Release with the zip and opens a pull request with the version bump |
+
+Run the quick checks locally:
+
+```
+node tools/check-license-headers.js
+node tests/unit/gcm_bootstrap.harness.js
+node tests/unit/check-bootstrap-min.js
+pwsh ./build.ps1 && pwsh ./tools/verify-package.ps1 -Zip dist/<built zip> -ExpectedVersion <version>
+```
+
+The e2e suite runs against Docker inside WSL on Windows (see `tests/e2e/README.md`). With `SCM_E2E_NATIVE=1` (or on Linux) it calls `stack.sh` directly, and `SCM_E2E_CHANNEL=bundled` selects the Chromium installed by `npx playwright install chromium`; the e2e workflow uses both.
+
 ## Disclaimer
 
 This module is a technical tool that supports GDPR compliance, but it does not replace legal advice. Consult your privacy policy and record of processing activities with a lawyer or DPO.

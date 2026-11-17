@@ -10,8 +10,16 @@ function wslPath(p) {
   return p.replace(/^([A-Za-z]):\\/, (_, d) => `/mnt/${d.toLowerCase()}/`).replace(/\\/g, '/');
 }
 
-/** Run ./stack.sh <args...> inside WSL and return stdout. */
+/**
+ * Run ./stack.sh <args...> and return stdout.
+ * Locally (Windows) it runs inside WSL. On Linux, or with SCM_E2E_NATIVE=1 (CI), it runs the
+ * script directly with the host's Docker.
+ */
 function stack(...args) {
+  const native = process.env.SCM_E2E_NATIVE === '1' || process.platform !== 'win32';
+  if (native) {
+    return execFileSync('bash', [path.join(E2E_DIR, 'stack.sh'), ...args.map(String)], { encoding: 'utf8', cwd: E2E_DIR }).replace(/\0/g, '');
+  }
   const quoted = args.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
   const distro = process.env.SCM_E2E_WSL_DISTRO || 'Debian';
   const cmd = `cd '${wslPath(E2E_DIR)}' && ./stack.sh ${quoted}`;

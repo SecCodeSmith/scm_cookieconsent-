@@ -9,7 +9,7 @@ PrestaShop 8.1 (classic theme, demo catalog) and read every `dataLayer` push.
 - Windows with Docker running inside a WSL distro (default name `Debian`, override with
   `SCM_E2E_WSL_DISTRO`). No sudo needed.
 - Microsoft Edge installed (tests use `channel: 'msedge'`; override with `SCM_E2E_CHANNEL`).
-  Do NOT run `playwright install`.
+  Do NOT run `playwright install` locally. (CI has no Edge: it sets `SCM_E2E_CHANNEL=bundled`, installs Chromium, and sets `SCM_E2E_NATIVE=1` so `stack.sh` runs without WSL; see `.github/workflows/e2e.yml`. `SCM_E2E_PS_TAG` picks another PrestaShop image tag.)
 - Node.js on Windows; `cd tests/e2e && npm install` once.
 
 ## Stack control

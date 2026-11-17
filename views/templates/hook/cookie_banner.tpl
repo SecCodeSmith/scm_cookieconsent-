@@ -20,11 +20,11 @@
 <script>
 window.SCM_COOKIE_CONFIG = {
     expiryDays: {$scm_expiry_days|intval},
-    position:   {$scm_position|json_encode nofilter},
+    position:   {$scm_position_json nofilter},
     showReopen: {if $scm_show_reopen}true{else}false{/if},
     labels: {
-        enabled:  {$scm_txt_enabled|json_encode nofilter},
-        disabled: {$scm_txt_disabled|json_encode nofilter}
+        enabled:  {$scm_txt_enabled_json nofilter},
+        disabled: {$scm_txt_disabled_json nofilter}
     },
     categories: {$scm_js_categories nofilter}
 };

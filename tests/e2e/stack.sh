@@ -9,6 +9,7 @@
 #   ./stack.sh reset              up + sync + (re)install + clear cache — a clean starting point
 #   ./stack.sh config KEY VALUE   set SCM_COOKIE_<KEY> in ps_configuration
 #   ./stack.sh sql "SQL"          run SQL against the shop database (prints tab-separated rows)
+#   ./stack.sh phpcheck FILE ARG  run a PHP file inside the shop container (bootstrap it with config.inc.php)
 #   ./stack.sh down               stop and delete the stack (database included)
 #
 # The module is COPIED into the container (not bind-mounted) so PrestaShop never
@@ -81,6 +82,9 @@ case "$cmd" in
         sql "UPDATE ps_configuration SET value='${val//\'/\'\'}', date_upd=NOW() WHERE name='${key}'"
         echo "$key=$(sql "SELECT value FROM ps_configuration WHERE name='${key}' LIMIT 1")" ;;
     sql)     sql "$1" ;;
+    phpcheck) # phpcheck <host php file> [args...]: run a PHP script inside the shop container as www-data
+             shop_exec sh -c 'cat > /tmp/scm_phpcheck.php' < "$1"; shift
+             shop_exec su -s /bin/sh www-data -c "php /tmp/scm_phpcheck.php '$*'" ;;
     down)    "${DC[@]}" down -v ;;
     *)       sed -n '2,14p' "$0"; exit 1 ;;
 esac

@@ -574,28 +574,11 @@ class Scm_Cookieconsent extends Module
             }
         }
 
-        // POST handlers
-        if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
-        if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
-        if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
-        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
-        if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
-        if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
-        if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
-
-        // GET handlers
-        if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
-        if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
-            $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
+        if ($this->isStateChangeRequested()) {
+            $output .= $this->employeeMayChangeSettings()
+                ? $this->processRequestedChanges()
+                : $this->displayError($this->l('Brak uprawnień do zmiany ustawień tego modułu.'));
         }
-        if (Tools::getValue('scm_reseed_defaults')) {
-            $added = $this->reseedDefaults();
-            $output .= $added > 0
-                ? $this->displayConfirmation(sprintf($this->l('Dodano %d brakujących kategorii domyślnych.'), $added))
-                : $this->displayConfirmation($this->l('Wszystkie kategorie domyślne są już obecne.'));
-        }
-        if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
-        if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
 
         $activeTab = Tools::getValue('scm_tab', 'settings');
         $editId    = (int) Tools::getValue('scm_edit_category');
@@ -629,6 +612,76 @@ class Scm_Cookieconsent extends Module
         ]);
 
         $output .= $this->display(__FILE__, 'views/templates/admin/configure.tpl');
+
+        return $output;
+    }
+
+    /** Form fields and query parameters that change module state. */
+    private static $STATE_CHANGE_PARAMS = [
+        'submitScmSettings', 'submitScmTexts', 'submitScmAppearance', 'submitScmGcm', 'submitScmIntegrations',
+        'submitScmAddCategory', 'submitScmEditCategory',
+        'scm_delete_category', 'scm_toggle_active', 'scm_reseed_defaults', 'scm_bulk_enable', 'scm_bulk_disable',
+    ];
+
+    private function isStateChangeRequested()
+    {
+        foreach (self::$STATE_CHANGE_PARAMS as $param) {
+            if (Tools::getValue($param) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * PrestaShop lets employees with READ on the page open getContent(); older versions do not check
+     * the right to change this module at all. Changing anything needs UPDATE on the Module Manager tab
+     * and UPDATE on this module.
+     */
+    private function employeeMayChangeSettings()
+    {
+        $employee = $this->context->employee;
+        if (!Validate::isLoadedObject($employee)) {
+            return false;
+        }
+        if ($employee->isSuperAdmin()) {
+            return true;
+        }
+        if (class_exists('Access') && method_exists('Access', 'isGranted')) {
+            $idProfile = (int) $employee->id_profile;
+
+            return Access::isGranted('ROLE_MOD_TAB_ADMINMODULESSF_UPDATE', $idProfile)
+                && Access::isGranted('ROLE_MOD_MODULE_' . strtoupper($this->name) . '_UPDATE', $idProfile);
+        }
+
+        return (bool) Module::getPermissionStatic($this->id, 'configure', $employee);
+    }
+
+    private function processRequestedChanges()
+    {
+        $output = '';
+        if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
+        if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
+        if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
+        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
+        if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
+        if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
+        if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
+
+
+        if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
+        if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
+            $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
+        }
+        if (Tools::getValue('scm_reseed_defaults')) {
+            $added = $this->reseedDefaults();
+            $output .= $added > 0
+                ? $this->displayConfirmation(sprintf($this->l('Dodano %d brakujących kategorii domyślnych.'), $added))
+                : $this->displayConfirmation($this->l('Wszystkie kategorie domyślne są już obecne.'));
+        }
+        if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
+        if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
 
         return $output;
     }

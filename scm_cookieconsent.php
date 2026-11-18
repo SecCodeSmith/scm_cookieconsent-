@@ -39,8 +39,8 @@ class Scm_Cookieconsent extends Module
     /** Clarity project IDs: lower-case letters and digits, defensive 8-12 range. */
     const CLARITY_ID_PATTERN = '/^[a-z0-9]{8,12}\z/';
 
-    /** Longest page error message handed to the storefront (JS truncates further). */
-    const PAGE_ERROR_MAX_LENGTH = 200;
+    /** Longest page error message handed to the storefront; generous so the JS scrub of typed values sees the whole text before its own 100-character cut. */
+    const PAGE_ERROR_MAX_LENGTH = 2000;
 
     /** Pending lead tokens a cookie may carry: token => [source, location]. */
     private static $GA4_LEAD_TOKENS = [

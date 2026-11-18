@@ -33,6 +33,12 @@ class Scm_Cookieconsent extends Module
     /** Front controllers (php_self) whose query string holds a secret: order key, reset token, order reference. */
     private static $PAGES_WITH_SECRETS_IN_URL = ['order-confirmation', 'password', 'guest-tracking', 'order-detail'];
 
+    /**
+     * Query parameters that mark any front page as carrying a secret: payment gateway return controllers
+     * (module front controllers have no php_self) put id_cart/id_order together with key or secure_key in the URL.
+     */
+    private static $SECRET_QUERY_PARAMETERS = ['key', 'secure_key', 'token', 'reset_token', 'order_reference'];
+
     /** Listing controllers (php_self) that emit view_item_list. */
     private static $GA4_LIST_PAGES = ['category', 'search', 'manufacturer', 'supplier', 'new-products', 'best-sales', 'prices-drop'];
 
@@ -1322,6 +1328,7 @@ class Scm_Cookieconsent extends Module
             'scm_gcm_config'     => $this->jsonForScript($gcmConfig),
             'scm_gcm_categories' => $this->jsonForScript($jsCats),
             'scm_tags_config'    => $this->jsonForScript($tagsConfig),
+            'scm_secret_page'    => $gcmConfig['scrubUrl'],
         ]);
 
         return $this->display(__FILE__, 'views/templates/hook/gcm_bootstrap.tpl');
@@ -1584,7 +1591,18 @@ class Scm_Cookieconsent extends Module
         $controller = $this->context->controller;
         $pageName   = isset($controller->php_self) ? (string) $controller->php_self : '';
 
-        return in_array($pageName, self::$PAGES_WITH_SECRETS_IN_URL, true);
+        return in_array($pageName, self::$PAGES_WITH_SECRETS_IN_URL, true) || $this->queryHoldsSecretParameter();
+    }
+
+    private function queryHoldsSecretParameter()
+    {
+        foreach (self::$SECRET_QUERY_PARAMETERS as $parameter) {
+            if (Tools::getIsset($parameter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

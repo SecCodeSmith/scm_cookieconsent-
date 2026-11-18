@@ -30,6 +30,13 @@
             + (kept.length ? '?' + kept.join('&') : '');
     }
 
+    // The page we came from may have carried a secret in its query (order key, reset token). The server asks
+    // browsers to send only the origin as referrer from those pages; this covers a referrer that still has
+    // it (an old page, a payment gateway). Google tags read it as page_referrer, Meta as rl: the first gets
+    // the referrer without query, the second is not loaded, as on a secret page.
+    var referrerWithSecret = /[?&#](?:key|secure_key|token|reset_token|order_reference|email)=/i.test(document.referrer || '');
+    var scrubbedReferrer = referrerWithSecret ? document.referrer.split(/[?#]/)[0] : '';
+
     // === 1. dataLayer + gtag() shim BEFORE GTM/gtag.js loads ===
     window.dataLayer = window.dataLayer || [];
     function gtag() { window.dataLayer.push(arguments); }
@@ -37,6 +44,7 @@
 
     // === 1b. Scrubbed page_location, read by gtag.js and by GTM's Google tag in order ===
     if (scrubbedLocation) { gtag('set', { page_location: scrubbedLocation }); }
+    if (referrerWithSecret) { gtag('set', { page_referrer: scrubbedReferrer }); }
 
     // === 2. Read previously stored consent (cookie, then localStorage mirror) ===
     var stored = null;
@@ -104,7 +112,7 @@
     var metaLoaded = false;
 
     function loadMetaPixel() {
-        if (metaLoaded || !TAGS.metaPixelId || scrubbedLocation) { return; }
+        if (metaLoaded || !TAGS.metaPixelId || scrubbedLocation || referrerWithSecret) { return; }
         metaLoaded = true;
         !function (f, b, e, v, n, t, s) {
             if (f.fbq) { return; }

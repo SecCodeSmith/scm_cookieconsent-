@@ -57,6 +57,7 @@ function boot(opts) {
     if (opts.stored) { cookie = 'scm_consent=' + encodeURIComponent(JSON.stringify(opts.stored)); }
     var doc = {
         readyState: 'loading',
+        referrer: opts.referrer || '',
         cookie: cookie,
         addEventListener: function (n, fn) { if (n === 'DOMContentLoaded') { listeners.push(fn); } },
         querySelector: function (sel) {
@@ -347,6 +348,34 @@ var META = { metaPixelId: '123456789012345' };
     var plain = boot({ tags: DIRECT, stored: ALL, gcm: { scrubUrl: true }, url: 'https://shop.example/index.php?controller=order-confirmation&id_cart=7&key=SECRETKEY&id_lang=1' });
     check('P1: without friendly URLs the controller and language stay, the secrets go',
         setLoc(plain).length === 1 && setLoc(plain)[0].gtag[1].page_location === 'https://shop.example/index.php?controller=order-confirmation&id_lang=1', json(setLoc(plain)));
+})();
+
+// N1: the secret of the PREVIOUS page must not reach the tags through the referrer either
+(function () {
+    var setRef = function (h) { return h.log.filter(function (e) { return e && e.gtag && e.gtag[0] === 'set' && e.gtag[1] && e.gtag[1].page_referrer !== undefined; }); };
+    var ref = 'https://shop.example/order-confirmation?id_cart=7&id_order=12&key=SECRETKEY';
+    var h = boot({ tags: Object.assign({}, DIRECT, META), stored: ALL, url: 'https://shop.example/', referrer: ref });
+    h.fireDomReady();
+    var sets = setRef(h);
+    check('N1: a referrer with a key gives page_referrer without its query, before any script',
+        sets.length === 1 && sets[0].gtag[1].page_referrer === 'https://shop.example/order-confirmation'
+        && idx(h.log, function (e) { return e === sets[0]; }) < idx(h.log, isScript), json(sets));
+    check('N1: the Meta Pixel is not loaded when the referrer carries a secret',
+        h.fbqCalls().length === 0 && h.scripts.every(function (src) { return src.indexOf('facebook') === -1; }), json(h.scripts));
+    check('N1: the referrer secret appears nowhere in the dataLayer', json(h.log).indexOf('SECRETKEY') === -1);
+    ['https://shop.example/password-recovery?token=SECRETTOKEN&id_customer=1',
+     'https://shop.example/index.php?controller=guest-tracking&secure_key=SECRETKEY',
+     'https://pay.example/return?a=1&KEY=SECRETKEY#x'].forEach(function (r) {
+        var x = boot({ tags: DIRECT, stored: ALL, referrer: r });
+        x.fireDomReady();
+        check('N1: referrer ' + r.slice(8, 40) + ' is cut at the query', setRef(x).length === 1 && json(setRef(x)).indexOf('SECRET') === -1, json(setRef(x)));
+    });
+    var plain = boot({ tags: Object.assign({}, DIRECT, META), stored: ALL, referrer: 'https://shop.example/category/3?order=price' });
+    plain.fireDomReady();
+    check('N1: an ordinary referrer is left alone and Meta keeps loading', setRef(plain).length === 0 && plain.fbqCalls().length > 0);
+    var origin = boot({ tags: Object.assign({}, DIRECT, META), stored: ALL, referrer: 'https://shop.example/' });
+    origin.fireDomReady();
+    check('N1: an origin-only referrer (the page set Referrer-Policy origin) is left alone', setRef(origin).length === 0 && origin.fbqCalls().length > 0);
 })();
 
 // P2: Meta automatic advanced matching off, before init

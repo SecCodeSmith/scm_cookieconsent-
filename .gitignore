@@ -27,3 +27,6 @@ playwright-report/
 
 # Local knowledge-graph cache (holds local paths)
 /graphify-out/
+
+# Local assistant settings (hold local paths)
+/.claude/

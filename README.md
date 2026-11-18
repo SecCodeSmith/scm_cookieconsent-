@@ -190,7 +190,7 @@ In GTM and `none` mode the events use the flat shape `{ event, … }`, with no `
 
 | Event | When | Parameters (besides `page_type`) | dataLayer |
 | --- | --- | --- | --- |
-| `search_no_results` | The search results page has no products for a search term. Once per page view. | `search_term` | flat |
+| `search_no_results` | The search results page has no products for a search term. Once per page view. E-mail-like tokens and runs of six or more digits in the term are sent as `[redacted]`. | `search_term` | flat |
 | `filter_no_results` | A facet filter or AJAX list update leaves no products. | `item_list_id`, `filter_query` (the facet query from the URL) | flat |
 | `view_out_of_stock` | A product page, or a combination the visitor switches to, is out of stock and cannot be ordered. Back-orders allowed: no event. | `item_id`, `item_name`, `item_variant` (when present) | flat |
 
@@ -200,8 +200,8 @@ In GTM and `none` mode the events use the flat shape `{ event, … }`, with no `
 | --- | --- | --- | --- |
 | `generate_lead` | A contact form message was sent (`lead_source` `contact_form`), or a new newsletter subscription was made (`lead_source` `newsletter`). Once per lead. | `lead_source`, `form_location` (newsletter only: `footer`, `registration` or `other`) | flat |
 | `contact_click` | A click on a `tel:`, `mailto:` or `sms:` link, or on a WhatsApp or Messenger link | `method` (`phone`, `email`, `sms`, `whatsapp` or `messenger`), `link_location` (`header`, `footer`, `product`, `contact_page` or `other`) | flat |
-| `outbound_click` | A click on a link to another host. Not sent when the same click is `contact_click`, `share` or `document_download`. | `link_domain`, `link_url` (scheme, host and path only) | flat |
-| `document_download` | A click on a link to a document file (`pdf`, `doc`, `docx`, `xls`, `xlsx`, `csv`, `ppt`, `pptx`, `odt`, `ods`, `txt`, `zip`, `rar`, `7z`) or on a product attachment | `file_extension` (`attachment` for product attachments), `file_name`, `link_url` (no query string) | flat |
+| `outbound_click` | A click on a link to another host. Not sent when the same click is `contact_click`, `share` or `document_download`. On masked pages only `link_domain` is sent. | `link_domain`, `link_url` (scheme, host and path only; not on masked pages) | flat |
+| `document_download` | A click on a link to a document file (`pdf`, `doc`, `docx`, `xls`, `xlsx`, `csv`, `ppt`, `pptx`, `odt`, `ods`, `txt`, `zip`, `rar`, `7z`) or on a product attachment | `file_extension` (`attachment` for product attachments), `file_name`, `link_url` (no query string; on masked pages only `file_extension`) | flat |
 | `select_content` | A product gallery thumbnail (`product_image`), the zoom or image modal (`product_zoom`), a product tab (`product_tab`) or a quick view opened from a list (`quick_view`). Once per content type and id per page view. | `content_type`, `content_id` (the tab id for `product_tab`, otherwise the product id), `item_id` | flat |
 | `share` | A click on a share button of the share-buttons module | `method` (for example `facebook`, `twitter`, `pinterest`), `content_type` (`product`), `item_id` | flat |
 | `add_to_wishlist` | The wishlist module confirms that a product was added. A failed or cancelled add sends nothing. | `currency`, `value` (when a price is known), `items` (one item in the shared item shape) | ecommerce pair: `{ ecommerce: null }`, then `{ event, ecommerce: { page_type, currency, value, items } }` |
@@ -222,10 +222,12 @@ Numbers such as `click_count`, `error_count`, `fields_filled` and `percent_scrol
 **Privacy of friction and engagement events**
 
 - No value typed into a form is sent. The search term is the only typed text sent, as before.
-- Error messages are cleaned before they are sent. The current values of text-like fields on the page are replaced with `[redacted]` (3 characters or more, case-insensitive), e-mail addresses are replaced, and runs of six or more digits (with spaces or dashes) are replaced. The message is cut to 100 characters. Search forms are not affected.
+- Error messages are cleaned before they are sent. HTML entities are decoded and fullwidth characters are normalised first, so `&#64;` and `＠` are treated like `@`. The current values of text-like fields on the page are then replaced with `[redacted]` (3 characters or more, case-insensitive), e-mail addresses are replaced, and runs of six or more digits (with spaces or dashes) are replaced. The message is cut to 100 characters. The current field values are not used for search terms, but the e-mail and digit rules are applied to the search term in `search` and `search_no_results`.
+- On masked pages (checkout, order confirmation, account, order history and detail, guest tracking, contact, cart and module pages) link details are reduced. `outbound_click` sends only `link_domain`, and `document_download` sends only `file_extension`. Parcel numbers, e-mail addresses and customer file names in paths are not sent.
 - No e-mail address, phone number, customer, address or order id is sent. The visible text of a clicked element is not sent. Link URLs are sent without query string and fragment.
 - `rage_click`, `dead_click`, `scroll_depth` and `form_abandon` run only while the visitor's stored consent grants analytics. They start and stop when the consent changes, without a reload. Consent categories and the banner do not change.
-- A single page view sends at most 30 friction events. Events beyond the cap are dropped.
+- A single page view sends at most 30 friction events and, with a separate cap, at most 30 engagement events. Events beyond a cap are dropped silently and are not sent to Clarity either.
+- Without the module's consent bootstrap (`SCM_GCM`) no friction or engagement event is sent at all. Nothing is pushed to the `dataLayer` directly, so no tag can run before a Consent Mode default exists.
 - **`dead_click` is a heuristic.** It guesses from the cursor style and from whether the page changed within 1 second. Decorative elements with a pointer cursor can produce events. Read it as a signal, together with Clarity recordings, not as an exact metric.
 - **`form_abandon` and GTM:** the event is sent when the page is hidden. A container tag may not finish sending it if the page closes first. In the GA4 tag in GTM set `transport_type` to `beacon`. In direct `gtag.js` mode GA4 already uses the beacon transport.
 - **`outbound_click` and `document_download` use their own names.** Enhanced measurement sends `click` for outbound links and `file_download` for downloads. Report on the module's events separately from those, and do not replace one with the other.
@@ -285,10 +287,11 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 - **Consent:** Clarity loads only after the visitor grants analytics consent (`analytics_storage`), either in the banner or from a stored choice. Until then the module makes no request to any `clarity.ms` host.
 - **Marketing consent:** without marketing consent Clarity runs without cookies, so each page view is its own session. With marketing consent Clarity also receives the `ad_storage` signal.
 - **Withdrawal:** when the visitor withdraws analytics consent, the module stops Clarity on the page. It does not restart Clarity in cookieless mode. It deletes the `_clck` and `_clsk` cookies. Later page views do not load Clarity.
-- **Masked pages:** checkout, order confirmation, login and registration, password, my account, identity and addresses, order history and details, credit slips, vouchers, guest tracking and merchandise returns, and customer-only module pages are fully masked before Clarity loads. Other pages use Clarity's own masking of input fields.
+- **Leftover cookies:** whenever a Clarity ID is set and analytics consent is not granted, the module deletes any `_clck` and `_clsk` cookies left from an earlier visit. No Clarity request is made.
+- **Masked pages:** checkout, order confirmation, login and registration, password, my account, identity and addresses, order history and details, credit slips, vouchers, guest tracking, merchandise returns, contact, cart, and every module front-controller page are fully masked before Clarity loads. Other pages use Clarity's own masking of input fields.
 - **Set masking to Strict** in the Clarity dashboard.
 - **No identification:** the module never calls `identify`. No customer, e-mail, order or cart id is sent. The only custom tag is `page_type`.
-- **Stuck sessions:** the friction events are sent to Clarity as custom events with the same name, and each one asks Clarity to keep the session recording. `generate_lead` is sent as a custom event. Engagement events are not sent to Clarity.
+- **Stuck sessions:** the friction events are sent to Clarity as custom events with the same name. Events that report a problem also ask Clarity to keep the session recording (`upgrade`). `scroll_depth` is sent as a custom event only, without that request. `generate_lead` is sent as a custom event. Engagement events are not sent to Clarity. Events dropped by the cap are not sent.
 - **Consent text and privacy policy:** the module does not change your consent settings. In the description of the analytics category and in the privacy policy, name Microsoft Clarity and its cookies `_clck` and `_clsk`.
 - **Audience:** do not use Clarity on sites aimed at people under 18.
 - **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
@@ -300,6 +303,11 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 - The upgrade registers the hook `actionNewsletterRegistrationAfter`. It is used to send `generate_lead` for newsletter sign-ups.
 - Consent categories, cookie lists, banner texts and Consent Mode settings are not changed by the upgrade.
 - After the upgrade, register the custom dimensions and mark `generate_lead` as a key event in GA4 (see above). Add the Clarity ID only if you use Clarity, and then update the analytics category text and the privacy policy.
+
+## Security notes
+
+- Run the latest PrestaShop 8.2.x or 9.x. PrestaShop 8.1.x and 1.7.x no longer receive core security fixes.
+- The Clarity tag (`https://www.clarity.ms/tag/…`) is unversioned, so it cannot be checked with Subresource Integrity (SRI). Your Content Security Policy is the control: allow only the Clarity hosts listed in the Microsoft Clarity section.
 
 ## Configuration keys (`Configuration`)
 

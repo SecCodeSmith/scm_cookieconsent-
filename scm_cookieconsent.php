@@ -56,6 +56,7 @@ class Scm_Cookieconsent extends Module
         'order', 'order-confirmation', 'authentication', 'registration', 'password',
         'my-account', 'identity', 'address', 'addresses', 'history', 'order-detail',
         'order-slip', 'discount', 'guest-tracking', 'order-follow', 'order-return',
+        'contact', 'cart',
     ];
 
     /** Pages (php_self) whose controller errors are reported as shop_error. */
@@ -1501,14 +1502,14 @@ class Scm_Cookieconsent extends Module
         return isset($controller->php_self) ? (string) $controller->php_self : '';
     }
 
-    /** Sensitive core pages, plus customer-only (auth) module pages such as GDPR or wishlist lists. */
+    /** Sensitive core pages, plus every module page (GDPR, wishlist, payment and checkout modules). */
     private static function clarityMaskApplies($pageType, $controller)
     {
         if (in_array($pageType, self::$CLARITY_SENSITIVE_PAGES, true)) {
             return true;
         }
 
-        return $controller instanceof ModuleFrontController && $controller->auth === true;
+        return $controller instanceof ModuleFrontController;
     }
 
     private function requestIsPost()

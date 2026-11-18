@@ -45,6 +45,9 @@
         <li class="{if $scm_active_tab == 'integrations'}active{/if}">
             <a href="{$scm_form_action}&scm_tab=integrations"><i class="icon-plug"></i> {l s='Integracje' mod='scm_cookieconsent'}</a>
         </li>
+        <li class="{if $scm_active_tab == 'conversions'}active{/if}">
+            <a href="{$scm_form_action}&scm_tab=conversions" data-scm-tab="conversions"><i class="icon-shopping-cart"></i> {l s='Konwersje' mod='scm_cookieconsent'}</a>
+        </li>
         <li class="{if $scm_active_tab == 'gcm'}active{/if}">
             <a href="{$scm_form_action}&scm_tab=gcm"><i class="icon-google"></i> {l s='Consent Mode v2' mod='scm_cookieconsent'}</a>
         </li>
@@ -836,6 +839,52 @@
             <p>{l s='Clarity ładuje się dopiero po zgodzie na kategorię analityczną (analytics_storage), także gdy zgoda była udzielona wcześniej. Po wycofaniu zgody moduł zatrzymuje Clarity na stronie, nie uruchamia go ponownie bez cookies i usuwa cookies _clck oraz _clsk; kolejne strony nie ładują Clarity. Nie dodawaj Clarity w GTM — tag wstawiony przez GTM nie podlega zgodzie ustawionej w module.' mod='scm_cookieconsent'}</p>
         </div>
     </div>
+    {/if}
+
+    {* ========================================================== *}
+    {*  TAB — CONVERSIONS (purchase order states)                    *}
+    {* ========================================================== *}
+    {if $scm_active_tab == 'conversions'}
+    <form method="post" id="scm-conversions-form" action="{$scm_form_action}&scm_tab=conversions" class="scm-form panel">
+        <div class="panel-heading"><i class="icon-shopping-cart"></i> {l s='Konwersje — statusy zamówień' mod='scm_cookieconsent'}</div>
+
+        {if $scm_config.PURCHASE_STATES_SAVED != '1'}
+        <div class="alert alert-warning" id="scm-warning-states-unreviewed">
+            <i class="icon-warning"></i>
+            {l s='Sprawdź listę statusów — domyślnie zaznaczono statusy opłacone, ale statusy modułów płatności (np. Tpay) mogą mieć inne nazwy. Lista nie była jeszcze zapisana.' mod='scm_cookieconsent'}
+        </div>
+        {/if}
+
+        {if empty($scm_purchase_state_ids)}
+        <div class="alert alert-warning" id="scm-warning-no-purchase-states">
+            <i class="icon-warning"></i>
+            {l s='Żaden zakup nie zostanie wysłany — nie zaznaczono żadnego statusu zamówienia.' mod='scm_cookieconsent'}
+        </div>
+        {/if}
+
+        <div class="alert alert-info">
+            <i class="icon-info-circle"></i>
+            {l s='Zdarzenie zakupu (purchase) i konwersja Google Ads są wysyłane tylko dla zamówień, których bieżący status jest zaznaczony poniżej. Statusy modułów płatności, takich jak Tpay, zaznacz jawnie. Statusy oczekiwania na płatność (np. przelew bankowy, płatność przy odbiorze nieopłacona) pozostaw niezaznaczone.' mod='scm_cookieconsent'}
+        </div>
+
+        <fieldset class="scm-fieldset">
+            <legend>{l s='Statusy, dla których wysyłamy zakup' mod='scm_cookieconsent'}</legend>
+            {foreach from=$scm_order_states item=orderState}
+            <div class="checkbox">
+                <label for="scm-purchase-state-{$orderState.id_order_state|intval}">
+                    <input type="checkbox" name="SCM_COOKIE_PURCHASE_STATES[]" value="{$orderState.id_order_state|intval}" id="scm-purchase-state-{$orderState.id_order_state|intval}" {if in_array($orderState.id_order_state|intval, $scm_purchase_state_ids)}checked{/if}>
+                    {$orderState.name|escape:'htmlall':'UTF-8'}
+                </label>
+            </div>
+            {/foreach}
+        </fieldset>
+
+        <div class="panel-footer">
+            <button type="submit" name="submitScmConversions" class="btn btn-primary pull-right">
+                <i class="icon-save"></i> {l s='Zapisz ustawienia' mod='scm_cookieconsent'}
+            </button>
+        </div>
+    </form>
     {/if}
 
     {* ========================================================== *}

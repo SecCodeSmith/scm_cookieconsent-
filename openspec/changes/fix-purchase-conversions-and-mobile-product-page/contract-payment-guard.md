@@ -51,10 +51,10 @@ The excluded ids at install and upgrade are `PS_OS_REFUND`, `PS_OS_CANCELED` and
 ## 5. Tests
 
 - **PHPUnit.**
-  - `composer.json` sets `require-dev phpunit/phpunit` pinned to exactly `9.6.22`, and `config.platform.php` to `7.3.0`. `composer.lock` and `phpunit.xml.dist` are committed.
-  - Tests live in `tests/php/` (`tests/unit` belongs to the JS suite) and are bootstrapped without PrestaShop. `vendor/` is git-ignored.
-  - Run in Docker: `docker run --rm -v "$PWD":/app -w /app composer:2 install` and `docker run --rm -v "$PWD":/app -w /app php:8.3-cli vendor/bin/phpunit`.
-  - `build.ps1` must keep `composer.json`, `composer.lock`, `phpunit.xml.dist`, `vendor/` and `tests/` out of the zip.
+  - All PHP test tooling lives in `tests/php/`: `composer.json` (`require-dev phpunit/phpunit` exactly `9.6.33`, `config.platform.php` `7.3.0`), `composer.lock`, `phpunit.xml.dist`, the tests and `bootstrap.php`, which loads no PrestaShop. `tests/php/vendor/` is git-ignored.
+  - Leader decision, 2026-11-18: the pin moved from `9.6.22` to `9.6.33` because of CVE-2026-24765. The tooling moved from the repository root into `tests/php/` so that `stack.sh sync` and `build.ps1`, which both exclude `tests/`, never copy PHPUnit into the module.
+  - Run in Docker, from WSL, inside `tests/php`: `docker run --rm -v "$PWD":/app -w /app composer:2 install`, then from the repository root `docker run --rm -v "$PWD":/app -w /app/tests/php php:8.3-cli vendor/bin/phpunit`.
 - **e2e.** A new file `tests/e2e/specs/09-payment-guard.spec.js`. It does not edit `helpers.js` or `stack.sh` (another agent has uncommitted edits there); any helper it needs is local to the spec file.
 - **Isolated stack only.** Every Docker or stack command runs with `COMPOSE_PROJECT_NAME=scmcc-guard` and `SCM_E2E_PORT=8097`, forwarded into WSL with `WSLENV=COMPOSE_PROJECT_NAME/u:SCM_E2E_PORT/u`. **Never** touch project `scmcc-e2e` or port 8088: that stack belongs to another agent.
 - **Approved setup change in `03-checkout.spec.js`.** Before the order is placed, add the `PS_OS_BANKWIRE` state id to `SCM_COOKIE_PURCHASE_STATES` (via `stack config` and `sql`). No assertion changes. Reason: the bank-wire order is unpaid, and the guard intentionally suppresses it. The test's subject is the funnel, not the state policy. This goes in its own commit naming the reason.
+- **Known race in `helpers.fillAddress()` (shared file, owned by the 1.9.0 work).** On a freshly started stack, the country `<select>` can be changed before the theme binds its change handler, so the form never re-renders. `09` uses its own retrying helper. The same retry goes into `helpers.js` in a separate commit right after the 1.9.0 `helpers.js` changes land on this branch, not before: editing it now would conflict with that agent's uncommitted rewrite of the same function.

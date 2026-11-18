@@ -603,8 +603,11 @@ class Scm_Cookieconsent extends Module
         $output = '';
 
         // Upgrades/installed marketing modules can reshuffle hook order —
-        // re-assert that the GCM bootstrap is printed first in <head>.
-        $this->ensureFirstOnHeaderHook();
+        // re-assert that the GCM bootstrap is printed first in <head>. This writes to the database,
+        // so only for an employee who may change this module's settings.
+        if ($this->employeeMayChangeSettings()) {
+            $this->ensureFirstOnHeaderHook();
+        }
 
         $externalMods = $this->getExternalTagModules();
         if ($externalMods) {

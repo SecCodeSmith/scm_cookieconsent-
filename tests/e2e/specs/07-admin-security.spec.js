@@ -126,6 +126,27 @@ for (const [label, employee] of [['READ only on the Module Manager tab', EMPLOYE
   });
 }
 
+// N5: opening the page re-asserts the hook position (a write), so it only happens for an employee who may change settings.
+test.describe('N5: the hook position is only re-asserted for an employee who may change settings', () => {
+  const headerPosition = () => sql("SELECT hm.position FROM ps_hook_module hm JOIN ps_hook h ON h.id_hook=hm.id_hook JOIN ps_module m ON m.id_module=hm.id_module WHERE h.name='displayHeader' AND m.name='scm_cookieconsent'")[0][0];
+  const putModuleAt = (position) => sql(`UPDATE ps_hook_module hm JOIN ps_hook h ON h.id_hook=hm.id_hook JOIN ps_module m ON m.id_module=hm.id_module SET hm.position=${position} WHERE h.name='displayHeader' AND m.name='scm_cookieconsent'`);
+  test.afterEach(() => { putModuleAt(1); });
+
+  for (const [label, employee] of [['READ only on the Module Manager tab', EMPLOYEE_TAB_READ_ONLY], ['READ only on the module', EMPLOYEE_MODULE_READ_ONLY]]) {
+    test(`an employee with ${label} does not move the hook`, () => {
+      putModuleAt(7);
+      adminRequest(employee, { method: 'GET' });
+      expect(headerPosition()).toBe('7');
+    });
+  }
+
+  test('an employee with every right still gets the hook back to position 1', () => {
+    putModuleAt(7);
+    adminRequest(adminId, { method: 'GET' });
+    expect(headerPosition()).toBe('1');
+  });
+});
+
 test('Z2: an employee with every right on the module can still save settings', () => {
   const saved = adminRequest(adminId, { method: 'POST', post: { ...SETTINGS_FORM, SCM_COOKIE_COMPANY_NAME: 'ALLOWED-NAME' }, csrf: true });
   expect(saved.EXCEPTION).toBe('');

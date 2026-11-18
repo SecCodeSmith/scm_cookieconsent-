@@ -1256,3 +1256,18 @@ test('Capped engagement events are not mirrored to Clarity', () => {
   const mirrored = page.clarityCalls().filter((call) => call[0] === 'event' && call[1] === 'generate_lead');
   assert.equal(mirrored.length, 30, 'a lead dropped by the cap must not reach Clarity');
 });
+
+test('A capped lead keeps its once-key unset', () => {
+  const page = engagementPage({
+    html: '<a id="phone" href="tel:+48600100200">call</a>',
+    ec: { leads: [{ source: 'newsletter', location: 'footer', id: LEAD_ID }] },
+  });
+
+  for (let i = 0; i < ENGAGEMENT_EVENT_CAP; i += 1) { clickSelector(page, '#phone'); }
+  page.ready();
+  page.clock.tick(1000);
+
+  assert.equal(page.events('contact_click').length, ENGAGEMENT_EVENT_CAP);
+  assert.deepEqual(page.events('generate_lead'), []);
+  assert.equal(page.window.sessionStorage.getItem('scm_lead_' + LEAD_ID), null);
+});

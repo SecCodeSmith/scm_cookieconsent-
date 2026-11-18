@@ -416,8 +416,8 @@ for (const [how, leave] of LEAVING) {
       pageName: 'checkout',
     });
     page.ready();
-    typeInto(page, page.document.querySelector('[name="firstname"]'), 'Zbigniew');
-    typeInto(page, page.document.querySelector('[name="lastname"]'), 'Nowak');
+    focusAndType(page, page.document.querySelector('[name="firstname"]'), 'Zbigniew');
+    focusAndType(page, page.document.querySelector('[name="lastname"]'), 'Nowak');
     leave(page);
 
     assert.deepEqual(eventsOf(page, 'form_abandon'), [{
@@ -434,8 +434,8 @@ test('Visitor leaves the address step: re-typing a field does not count twice an
   const page = loadFriction({ html: fixture('checkout-addresses-step'), consent: ANALYTICS });
   page.ready();
   const firstname = page.document.querySelector('[name="firstname"]');
-  typeInto(page, firstname, 'Z');
-  typeInto(page, firstname, 'Zb');
+  focusAndType(page, firstname, 'Z');
+  focusAndType(page, firstname, 'Zb');
   hidePage(page);
   hidePage(page);
 
@@ -456,8 +456,8 @@ test('Form abandoned: a form that was never typed into emits nothing', () => {
 test('Form submitted', () => {
   const page = loadFriction({ html: fixture('checkout-addresses-step'), consent: ANALYTICS });
   page.ready();
-  typeInto(page, page.document.querySelector('[name="firstname"]'), 'Zbigniew');
-  typeInto(page, page.document.querySelector('[name="lastname"]'), 'Nowak');
+  focusAndType(page, page.document.querySelector('[name="firstname"]'), 'Zbigniew');
+  focusAndType(page, page.document.querySelector('[name="lastname"]'), 'Nowak');
   submit(page, page.document.querySelector('#checkout-addresses-step form'));
   hidePage(page);
 
@@ -467,7 +467,7 @@ test('Form submitted', () => {
 test('Search box', () => {
   const page = loadFriction({ html: fixture('search-widget'), consent: ANALYTICS });
   page.ready();
-  typeInto(page, page.document.querySelector('[name="s"]'), 'mug');
+  focusAndType(page, page.document.querySelector('[name="s"]'), 'mug');
   hidePage(page);
   hideTab(page);
 

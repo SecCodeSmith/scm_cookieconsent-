@@ -235,14 +235,16 @@ for (const mode of MODES) {
     const emailOfRegistration = page.document.querySelector('#customer-form [name="email"]');
     const emailOfLogin = page.document.querySelector('#login-form [name="email"]');
 
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, emailOfRegistration);
-    page.clock.tick(10);
+    page.clock.tick(100);
+    submit(page, page.document.getElementById('login-form'));
     markInvalid(page, emailOfLogin);
-    page.clock.tick(10);
+    page.clock.tick(100);
     assert.equal(eventsOf(page, 'form_error').length, 0, 'nothing is delivered before resolution');
 
     page.ready();
-    page.clock.tick(10);
+    page.clock.tick(100);
     const delivered = eventsOf(page, 'form_error');
     assert.deepEqual(delivered.map((p) => p.form_id), ['customer-form', 'login-form']);
     assert.equal(delivered.length, 2, 'delivered once each');
@@ -311,9 +313,10 @@ for (const mode of MODES) {
     typeInto(page, page.document.querySelector('[name="firstname"]'), 'Zbigniew Kowalski');
     typeInto(page, page.document.querySelector('[name="phone"]'), '600123456');
     page.ready();
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, page.document.querySelector('[name="email"]'));
     handleError(page, 'updateCart', { errors: ['Zbigniew Kowalski jan@example.com 600123456'] });
-    page.clock.tick(50);
+    page.clock.tick(100);
 
     const sent = JSON.stringify(frictionEventsOf(page));
     assert.ok(frictionEventsOf(page).length >= 2, 'friction events were produced');
@@ -520,8 +523,9 @@ for (const mode of MODES) {
   scenario('Browser blocks an empty required field', () => {
     const page = loadFriction({ mode, pageName: 'registration', html: fixture('registration-form') });
     page.ready();
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, page.document.querySelector('[name="email"]'));
-    page.clock.tick(10);
+    page.clock.tick(100);
 
     const delivered = eventsOf(page, 'form_error');
     assert.equal(delivered.length, 1);
@@ -533,9 +537,10 @@ for (const mode of MODES) {
   scenario('Two blocked fields of one submit give one form_error', () => {
     const page = loadFriction({ mode, pageName: 'registration', html: fixture('registration-form') });
     page.ready();
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, page.document.querySelector('[name="firstname"]'));
     markInvalid(page, page.document.querySelector('[name="email"]'));
-    page.clock.tick(10);
+    page.clock.tick(100);
 
     const delivered = eventsOf(page, 'form_error');
     assert.equal(delivered.length, 1);
@@ -622,8 +627,9 @@ for (const mode of MODES) {
       handleError(page, 'updateCart', { errors: ['error ' + i] });
     }
     for (let i = 0; i < 20; i++) {
+      submit(page, page.document.getElementById('customer-form'));
       markInvalid(page, page.document.querySelector('[name="email"]'));
-      page.clock.tick(10);
+      page.clock.tick(100);
     }
 
     assert.equal(frictionEventsOf(page).length, 30);
@@ -678,8 +684,9 @@ test('form_error: digits in the form id are reported as n', () => {
     html: '<form id="address-form-12" action="/address"><input name="postcode" required></form>',
   });
   page.ready();
+  submit(page, page.document.getElementById('address-form-12'));
   markInvalid(page, page.document.querySelector('[name="postcode"]'));
-  page.clock.tick(10);
+  page.clock.tick(100);
 
   const delivered = eventsOf(page, 'form_error');
   assert.equal(delivered.length, 1);

@@ -27,3 +27,6 @@ playwright-report/
 
 # Unit test dependencies
 tests/unit/node_modules/
+
+# Local red-team reports (never committed)
+build/red-team/

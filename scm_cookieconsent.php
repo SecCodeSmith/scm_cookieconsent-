@@ -529,9 +529,6 @@ class Scm_Cookieconsent extends Module
         foreach ($defaults as $key => $value) {
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
-        if ($defaults['PURCHASE_STATES'] === '') {
-            $this->storeEmptyPurchaseStates();
-        }
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -770,46 +767,13 @@ class Scm_Cookieconsent extends Module
         $knownIds  = array_map('intval', array_column($this->getOrderStatesForEmployee(), 'id_order_state'));
 
         $stateList = ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)));
-        Configuration::updateValue(self::PURCHASE_STATES_KEY, $stateList);
-        if ($stateList === '') {
-            if (!$this->storeEmptyPurchaseStates()) {
-                return $this->displayError($this->l('Nie udało się zapisać ustawień konwersji.'));
-            }
-            Configuration::set(self::PURCHASE_STATES_KEY, '');
+        $saved = Configuration::updateValue(self::PURCHASE_STATES_KEY, $stateList)
+            && Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
+        if (!$saved) {
+            return $this->displayError($this->l('Nie udało się zapisać ustawień konwersji.'));
         }
-        Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
 
         return $this->displayConfirmation($this->l('Ustawienia konwersji zostały zapisane.'));
-    }
-
-    /**
-     * Configuration::updateValue() turns an empty string into NULL; the contract stores
-     * an empty list as '' so it stays distinguishable from a key that was never set.
-     */
-    private function storeEmptyPurchaseStates()
-    {
-        return Db::getInstance()->update(
-            'configuration',
-            ['value' => ''],
-            '`name` = "' . pSQL(self::PURCHASE_STATES_KEY) . '"'
-                . $this->contextRowRestriction()
-        );
-    }
-
-    /** SQL limiting a configuration write to the current shop context (Configuration::sqlRestriction is protected). */
-    private function contextRowRestriction()
-    {
-        $idShop      = (int) Shop::getContextShopID(true);
-        $idShopGroup = (int) Shop::getContextShopGroupID(true);
-
-        if ($idShop) {
-            return ' AND `id_shop` = ' . $idShop;
-        }
-        if ($idShopGroup) {
-            return ' AND `id_shop_group` = ' . $idShopGroup . ' AND (`id_shop` IS NULL OR `id_shop` = 0)';
-        }
-
-        return ' AND (`id_shop_group` IS NULL OR `id_shop_group` = 0) AND (`id_shop` IS NULL OR `id_shop` = 0)';
     }
 
     /** Order states (id and name) in the back-office employee's language. */

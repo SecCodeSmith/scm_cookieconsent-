@@ -171,4 +171,7 @@ These close the e2e findings in cf9c006. Each rule gets a red unit test before t
 - **R5, `filter_query`:** it comes from the URL argument of `prestashop.emit('updateFacets', url)` (the requested facet URL, `q` parameter), remembered until the next `updateProductList`. It falls back to `current_url`.
 - **R6, `form_abandon` fields:** a field counts as filled only after it received a `focusin` (user focus) earlier in the page view. Programmatic `change`/`input` events on unfocused fields are ignored. A form that was submitted in this page view never reports `form_abandon`.
 - **R7, `pageErrors`:** PHP de-duplicates identical messages before counting.
-- **R8, blockwishlist versions:** decided after implementer-engagement's investigation of blockwishlist 3.0.1 (see design D7 once updated).
+- **R8, wishlist signal:** pairing is order-independent.
+  - Facts (blockwishlist v3.0.1 and v4.0.0, `ChooseList.vue` `select()`): `showToast` `{detail:{type}}` is emitted first and `addedToWishlist` second, in the same tick. `addedToWishlist` fires even when the add failed.
+  - Rule: remember the last `showToast` `{type, at}` and the last `addedToWishlist` `{productId, productAttributeId, at}`. Emit `add_to_wishlist` once when both exist within 5000 ms and the toast type is `success`, whichever of the two arrives second. Then consume both.
+  - An `error` toast clears the pending add, and nothing is emitted.

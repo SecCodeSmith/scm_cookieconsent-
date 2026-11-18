@@ -202,7 +202,7 @@ function loadStorefront(opts = {}) {
   });
 
   function dataLayer() {
-    return (window.dataLayer || []).map(normaliseEntry);
+    return Array.from(window.dataLayer || []).map(normaliseEntry);
   }
 
   return {
@@ -212,7 +212,7 @@ function loadStorefront(opts = {}) {
     dataLayer,
     events(name) { return dataLayer().filter((entry) => entry.event === name); },
     clarityCalls() {
-      const queue = (window.clarity && window.clarity.q) || [];
+      const queue = Array.from((window.clarity && window.clarity.q) || []);
       return queue.map((args) => JSON.parse(JSON.stringify(Array.from(args))));
     },
     injectedScripts() {

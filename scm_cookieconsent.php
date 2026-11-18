@@ -748,13 +748,27 @@ class Scm_Cookieconsent extends Module
         $submitted = is_array($submitted) ? array_map('intval', $submitted) : [];
         $knownIds  = array_map('intval', array_column($this->getOrderStatesForEmployee(), 'id_order_state'));
 
-        Configuration::updateValue(
-            self::PURCHASE_STATES_KEY,
-            ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)))
-        );
+        $stateList = ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)));
+        Configuration::updateValue(self::PURCHASE_STATES_KEY, $stateList);
+        if ($stateList === '') {
+            $this->storeEmptyPurchaseStates();
+        }
         Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
 
         return $this->displayConfirmation($this->l('Ustawienia konwersji zostały zapisane.'));
+    }
+
+    /**
+     * Configuration::updateValue() turns an empty string into NULL; the contract stores
+     * an empty list as '' so it stays distinguishable from a key that was never set.
+     */
+    private function storeEmptyPurchaseStates()
+    {
+        Db::getInstance()->update(
+            'configuration',
+            ['value' => ''],
+            '`name` = "' . pSQL(self::PURCHASE_STATES_KEY) . '"'
+        );
     }
 
     /** Order states (id and name) in the back-office employee's language. */

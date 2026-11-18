@@ -137,6 +137,8 @@ test.describe('Clarity on the storefront', () => {
     expect(clarity.tagRequests()).toHaveLength(1);
   });
 
+  // Withdrawal contract (e4fbee9): exactly one ['stop'], never consent(false) / consentv2 denied (Clarity would restart
+  // cookieless 250 ms later); the module removes _clck/_clsk itself.
   test('Withdrawal on the page', async ({ page, clarity }) => {
     await goRaw(page, '/');
     await chooseConsent(page, ['analytics']);
@@ -145,14 +147,48 @@ test.describe('Clarity on the storefront', () => {
     expect(await cookieNames()).toEqual(expect.arrayContaining(['_clck', '_clsk']));
 
     await chooseConsent(page, []);
-    await expect.poll(() => clarity.callsNamed('consent').length).toBe(1);
-    expect(clarity.callsNamed('consent')[0]).toEqual(['consent', false]);
-    await expect.poll(cookieNames).not.toEqual(expect.arrayContaining(['_clck']));
-    expect(await cookieNames()).not.toContain('_clsk');
+    await expect.poll(() => clarity.callsNamed('stop').length).toBe(1);
+    expect(clarity.callsNamed('stop')[0]).toEqual(['stop']);
+    expect(clarity.callsNamed('consent')).toEqual([]);
+    expect(clarity.callsNamed('consentv2').filter((c) => c[1].analytics_Storage === 'denied')).toEqual([]);
+    const names = await cookieNames();
+    expect(names).not.toContain('_clck');
+    expect(names).not.toContain('_clsk');
 
     const before = clarity.calls().length;
     await page.evaluate(() => window.SCM_GCM.clarity('rage_click', true));
     expect(clarity.calls()).toHaveLength(before);
+  });
+
+  test('Withdrawal with a Google tag on the page', async ({ page, ga, clarity }) => {
+    await goRaw(page, '/'); // suite tag mode is direct gtag.js
+    await chooseConsent(page, ['analytics']);
+    await expect.poll(() => clarity.tagRequests().length).toBe(1);
+    ga.clear();
+    await chooseConsent(page, []);
+    await expect.poll(() => clarity.callsNamed('stop').length).toBe(1);
+    const sequence = ga.entries().map((e) => {
+      if (e.clarityCall) { return e.clarityCall[0]; }
+      return e.gtag && e.gtag[0] === 'consent' && e.gtag[1] === 'update' && e.gtag[2].analytics_storage === 'denied' ? 'gtag-denied' : null;
+    }).filter(Boolean);
+    expect(sequence.indexOf('stop')).toBeGreaterThanOrEqual(0);
+    expect(sequence.indexOf('gtag-denied')).toBeGreaterThan(sequence.indexOf('stop'));
+  });
+
+  test('Re-grant after withdrawal on the same page', async ({ page, clarity }) => {
+    await goRaw(page, '/');
+    await chooseConsent(page, ['analytics']);
+    await expect.poll(() => clarity.tagRequests().length).toBe(1);
+    await chooseConsent(page, []);
+    await expect.poll(() => clarity.callsNamed('stop').length).toBe(1);
+    clarity.clear();
+    await chooseConsent(page, ['analytics']);
+    await expect.poll(() => clarity.calls().length).toBeGreaterThanOrEqual(3);
+    const names = clarity.calls().map((c) => c[0]);
+    expect(names.slice(0, 3)).toEqual(['start', 'consentv2', 'set']);
+    expect(clarity.calls()[1][1]).toMatchObject({ analytics_Storage: 'granted' });
+    expect(clarity.calls()[2]).toEqual(['set', 'page_type', expect.any(String)]);
+    expect(clarity.tagRequests()).toEqual([]); // no second script
   });
 
   test('Next page after withdrawal', async ({ page, clarity }) => {
@@ -160,7 +196,7 @@ test.describe('Clarity on the storefront', () => {
     await chooseConsent(page, ['analytics']);
     await expect.poll(() => clarity.tagRequests().length).toBe(1);
     await chooseConsent(page, []);
-    await expect.poll(() => clarity.callsNamed('consent').length).toBe(1);
+    await expect.poll(() => clarity.callsNamed('stop').length).toBe(1);
     clarity.clear();
     await page.goto('/3-clothes');
     await noClarityTraffic(page, clarity);

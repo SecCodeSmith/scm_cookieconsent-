@@ -70,9 +70,6 @@ const CLARITY_STUB_SCRIPT = `
 /** Runs before every page script: observes window.clarity, the mask attribute and the tag script insertion. */
 const CLARITY_OBSERVER = () => {
   const report = (rec) => { try { window.__scmClarityRecord(rec); } catch (e) { /* page without the binding */ } };
-  const dropClarityCookies = () => {
-    ['_clck', '_clsk'].forEach((n) => { document.cookie = n + '=; path=/; max-age=0'; });
-  };
   let current;
   Object.defineProperty(window, 'clarity', {
     configurable: true,
@@ -82,7 +79,6 @@ const CLARITY_OBSERVER = () => {
         apply(target, self, args) {
           const plain = Array.prototype.slice.call(args).map((a) => { try { return JSON.parse(JSON.stringify(a)); } catch (e) { return String(a); } });
           report({ kind: 'call', args: plain });
-          if (plain[0] === 'consent' && plain[1] === false) { dropClarityCookies(); }
           return Reflect.apply(target, self, args);
         },
       });
@@ -139,8 +135,8 @@ const test = base.extend({
    * clarity.ms / c.bing.com request is aborted and counted. window.clarity is observed from the first
    * assignment on (init script), so calls made by the module before and after the tag "loads" are recorded
    * in order, across navigations, and still land on window.clarity.q like the real queue stub.
-   * The stub also emulates Clarity's cookies: _clck/_clsk are set when the tag runs and removed on
-   * clarity('consent', false).
+   * The stub sets the _clck/_clsk cookies when the tag runs; removing them is the module's job.
+   * Each Clarity call is also appended to the `ga` log as { clarityCall: [...] } so its order against dataLayer pushes can be asserted.
    */
   clarity: async ({ page, ga }, use) => { // `ga` keeps Google hosts blocked
     const calls = [];
@@ -148,7 +144,10 @@ const test = base.extend({
     const tagRequests = [];
     const otherRequests = [];
     await page.exposeFunction('__scmClarityRecord', (rec) => {
-      if (rec.kind === 'call') { calls.push(rec.args); } else { order.push(rec.what); }
+      if (rec.kind === 'call') {
+        calls.push(rec.args);
+        ga.log.push({ url: page.url(), entry: { clarityCall: rec.args } }); // shared order log with the dataLayer pushes
+      } else { order.push(rec.what); }
     });
     await page.addInitScript(CLARITY_OBSERVER);
     await page.route(CLARITY_HOSTS, (route) => {

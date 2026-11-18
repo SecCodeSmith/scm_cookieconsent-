@@ -198,9 +198,10 @@ for (const mode of ['gtag', 'gtm']) {
       expect(payload.error_fields).toContain('email');
     });
 
-    // "Payment module returns an error" is reproduced with another server-rendered error notification of a
-    // whitelisted page: the cart page after a minimum quantity changed under a cart line.
-    test('Payment module returns an error (server-rendered cart error notification)', async ({ page, ga }) => {
+    // Arrangement for "Payment module returns an error" (accepted by the leader): no payment module can redirect with an
+    // error in the demo, so the same server-rendered error notification is produced on the whitelisted cart page,
+    // by raising a product's minimum quantity while a unit sits in the cart.
+    test('Payment module returns an error', async ({ page, ga }) => {
       await addToCart(page, 8);
       arrangeMinimalQuantity(8, 5);
       await go(page, '/cart?action=show');

@@ -151,8 +151,12 @@ async function fillGuest(page, email) {
 async function fillAddress(page) {
   const f = page.locator('.js-address-form');
   // The form defaults to another country; switching it re-renders the form via AJAX (Poland has no states).
-  await f.locator('select[name="id_country"]').selectOption({ label: 'Poland' });
-  await expect(f.locator('select[name="id_state"]')).toHaveCount(0);
+  // The page can become interactive before the theme binds its country-change handler, so a single
+  // selection may never trigger the re-render: repeat the selection until the form has re-rendered.
+  await expect(async () => {
+    await f.locator('select[name="id_country"]').selectOption({ label: 'Poland' });
+    await expect(f.locator('select[name="id_state"]')).toHaveCount(0, { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   await f.locator('input[name="address1"]').fill('Testowa 1');
   await f.locator('input[name="postcode"]').fill('00-001');
   await f.locator('input[name="city"]').fill('Warszawa');

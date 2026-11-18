@@ -96,21 +96,17 @@
         window.dataLayer.push(copyInto({ event: name }, payload));
     }
 
-    // GTM wants page_type next to `ecommerce`; the bootstrap's track() has no
-    // slot for it, so once the mode is resolved to anything but gtag the pair
-    // is pushed here. Direct gtag and calls before the bootstrap is ready go
-    // through track() with page_type inside the event parameters.
+    // Ecommerce shape: page_type travels inside the ecommerce params in every
+    // mode. Without the bootstrap (ad blocker) the GTM pair is pushed directly.
     function pushEcommerce(name, ecommerce) {
-        var gcm = window.SCM_GCM;
-        var tracker = gcm && typeof gcm.track === 'function' ? gcm : null;
-        var mode = tracker && tracker.ready && tracker.mode ? tracker.mode.ecommerce : null;
-        if (tracker && (!tracker.ready || mode === 'gtag')) {
-            tracker.track(name, withPageType(ecommerce));
+        var payload = withPageType(ecommerce);
+        if (window.SCM_GCM && typeof window.SCM_GCM.track === 'function') {
+            window.SCM_GCM.track(name, payload);
             return;
         }
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({ ecommerce: null });
-        window.dataLayer.push({ event: name, ecommerce: ecommerce, page_type: pageType() });
+        window.dataLayer.push({ event: name, ecommerce: payload });
     }
 
     function mirrorToClarity(name) {

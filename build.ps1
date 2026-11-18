@@ -140,7 +140,7 @@ if ($robocopyExitCode -ge 8) {
 # top-level entry that is not a real module file or folder.
 $allowedTopLevel = @(
     'scm_cookieconsent.php', 'logo.png', 'LICENSE', 'README.md',
-    'index.php', 'config.xml', 'config_*.xml',
+    'index.php',
     'upgrade', 'views', 'translations'
 )
 $unexpected = Get-ChildItem -LiteralPath $staging -Force |
@@ -149,6 +149,27 @@ $unexpected = Get-ChildItem -LiteralPath $staging -Force |
 if ($unexpected) {
     Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
     throw "Unexpected top-level entries in the staged module: $($unexpected -join ', '). Exclude them in build.ps1 or add them to the allow-list."
+}
+
+# The same guard one level deeper: a stray log, backup, .env or trace archive
+# inside views/ or upgrade/ must not ship either. Only the file types the
+# module really contains are allowed; dotfiles and dot-directories never are.
+$allowedExtensions = @('.php', '.js', '.css', '.tpl', '.svg', '.png')
+$allowedRootFiles  = @('LICENSE', 'README.md')
+$stagingPrefix     = $staging.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+$strayFiles = Get-ChildItem -LiteralPath $staging -Recurse -Force |
+    ForEach-Object {
+        $relative = $_.FullName.Substring($stagingPrefix.Length)
+        $segments = $relative -split '[\\/]'
+        $isDotEntry = [bool]($segments | Where-Object { $_.StartsWith('.') })
+        if ($isDotEntry) { return $relative }
+        if ($_.PSIsContainer) { return }
+        $isRootAllowed = ($segments.Count -eq 1) -and ($allowedRootFiles -contains $_.Name)
+        if (-not $isRootAllowed -and ($allowedExtensions -notcontains $_.Extension.ToLowerInvariant())) { return $relative }
+    }
+if ($strayFiles) {
+    Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+    throw "Staged module holds files outside the allowed file types (php, js, css, tpl, svg, png) or dotfiles: $($strayFiles -join ', '). Exclude them in build.ps1 or extend the allow-list."
 }
 
 # --- CI-only: tag the packaged (staged) module version with the branch -----

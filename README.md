@@ -16,6 +16,8 @@ A professional cookie consent module for PrestaShop **1.7 / 8.x / 9.x** — comp
 | ✅ | **Meta Pixel** loaded only after marketing consent (`ad_storage=granted`) — zero requests to Meta before consent; `fbq consent grant/revoke` |
 | ✅ | `scm_consent_update` dataLayer event after every consent change — ready-made GTM trigger |
 | ✅ | **Full GA4 recommended event set** for shops: product lists and clicks, product views, cart, checkout steps (shipping, payment), purchase with vouchers, login, sign-up and search — no personal data |
+| ✅ | **GA4 friction and engagement events** (1.9.0): cart, voucher and form errors, rage and dead clicks, scroll depth, empty search and filter results, leads, click-to-contact, downloads — behaviour events only under analytics consent, no personal data |
+| ✅ | Optional **Microsoft Clarity** — loaded only after analytics consent, sensitive pages masked, withdrawal stops it, no identification |
 | ✅ | Three banner positions: bottom bar, centered modal, bottom-left panel |
 | ✅ | Active cookie removal on rejection (wildcard `*` support) |
 | ✅ | Configurable consent lifetime (default 365 days), JSON `scm_consent` cookie with `SameSite=Lax` |
@@ -156,6 +158,81 @@ Every ecommerce event except `view_item_list` and `select_item` carries `currenc
 
 Supported Consent Mode signals: `analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization`, `functionality_storage`, `personalization_storage`, `security_storage`.
 
+### GA4 friction and engagement events (1.9.0)
+
+The module sends the events below in addition to the events above. Every event carries `page_type` (the storefront page name, such as `product`, `checkout` or `cart`). Optional parameters are left out when they have no value.
+
+In GTM and `none` mode the events use the flat shape `{ event, … }`, with no `ecommerce` key. In direct `gtag.js` mode each event is sent as `gtag('event', name, params)`. Only `add_to_wishlist` uses the ecommerce shape.
+
+**Shop-flow errors**
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `cart_error` | The shop refuses an add-to-cart or a cart quantity change | `error_type` (`out_of_stock`, `minimum_quantity` or `other`), `error_message`, `item_id`, `item_variant` (when a combination is selected) | flat |
+| `voucher_rejected` | The shop rejects a voucher code in the cart or checkout. The typed code is not sent. | `error_message` | flat |
+| `form_error` | A tracked form shows validation errors, or the browser blocks its submit as invalid. Once per failed submit. | `form_id`, `error_fields` (comma-separated field names), `error_count` | flat |
+| `shop_error` | A cart, checkout, login, registration, address, password or contact page is shown with an error. Once per page view. | `error_count`, `error_message` | flat |
+
+`form_id` is the form's `id`. On checkout steps it is the step id without `-step`, for example `checkout-addresses`. The search box is never tracked.
+
+**Behaviour friction** (only with analytics consent)
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `rage_click` | At least 3 clicks within 1 second, within 30 pixels. One event per burst and element, once per page view. | `element`, `click_count` | flat |
+| `dead_click` | A click on an image, or on an element with a pointer cursor, that changes nothing on the page within 1 second. At most 5 per page view. | `element` | flat |
+| `scroll_depth` | The first time the visitor reaches 25, 50, 75 and 100 % of the page height. Pages that fit the window send nothing. | `percent_scrolled` (`25`, `50`, `75` or `100`) | flat |
+| `form_abandon` | A tracked form was typed into, and the page was hidden or left without submitting it. Once per form per page view. | `form_id`, `last_field`, `fields_filled` | flat |
+
+`element` is the tag name, the id and up to two class names, for example `button#add-to-cart.btn`. Digits are replaced by `n`. No text is sent.
+
+**Empty results**
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `search_no_results` | The search results page has no products for a search term. Once per page view. | `search_term` | flat |
+| `filter_no_results` | A facet filter or AJAX list update leaves no products. | `item_list_id`, `filter_query` (the facet query from the URL) | flat |
+| `view_out_of_stock` | A product page, or a combination the visitor switches to, is out of stock and cannot be ordered. Back-orders allowed: no event. | `item_id`, `item_name`, `item_variant` (when present) | flat |
+
+**Leads, contact and engagement**
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `generate_lead` | A contact form message was sent (`lead_source` `contact_form`), or a new newsletter subscription was made (`lead_source` `newsletter`). Once per lead. | `lead_source`, `form_location` (newsletter only: `footer`, `registration` or `other`) | flat |
+| `contact_click` | A click on a `tel:`, `mailto:` or `sms:` link, or on a WhatsApp or Messenger link | `method` (`phone`, `email`, `sms`, `whatsapp` or `messenger`), `link_location` (`header`, `footer`, `product`, `contact_page` or `other`) | flat |
+| `outbound_click` | A click on a link to another host. Not sent when the same click is `contact_click`, `share` or `document_download`. | `link_domain`, `link_url` (scheme, host and path only) | flat |
+| `document_download` | A click on a link to a document file (`pdf`, `doc`, `docx`, `xls`, `xlsx`, `csv`, `ppt`, `pptx`, `odt`, `ods`, `txt`, `zip`, `rar`, `7z`) or on a product attachment | `file_extension` (`attachment` for product attachments), `file_name`, `link_url` (no query string) | flat |
+| `select_content` | A product gallery thumbnail (`product_image`), the zoom or image modal (`product_zoom`), a product tab (`product_tab`) or a quick view opened from a list (`quick_view`). Once per content type and id per page view. | `content_type`, `content_id` (the tab id for `product_tab`, otherwise the product id), `item_id` | flat |
+| `share` | A click on a share button of the share-buttons module | `method` (for example `facebook`, `twitter`, `pinterest`), `content_type` (`product`), `item_id` | flat |
+| `add_to_wishlist` | The wishlist module confirms that a product was added. A failed or cancelled add sends nothing. | `currency`, `value` (when a price is known), `items` (one item in the shared item shape) | ecommerce pair: `{ ecommerce: null }`, then `{ event, ecommerce: { page_type, currency, value, items } }` |
+
+**Custom dimensions to register in GA4**
+
+These parameters are event-scoped. In GA4 open **Admin → Custom definitions** and register only the ones your reports need. GA4 limits how many event-scoped custom dimensions a property can have.
+
+- `page_type`, `error_type`, `error_message`, `form_id`, `error_fields`, `error_count`
+- `element`, `click_count`, `percent_scrolled`, `last_field`, `fields_filled`
+- `filter_query`, `lead_source`, `form_location`, `method`, `link_location`
+- `link_domain`, `link_url`, `file_extension`, `file_name`, `content_type`, `content_id`
+
+Numbers such as `click_count`, `error_count`, `fields_filled` and `percent_scrolled` can also be registered as custom metrics.
+
+**Tip:** mark `generate_lead` as a key event in GA4 (**Admin → Events**, *Mark as key event*). It is the event that counts contact forms and newsletter sign-ups as leads.
+
+**Privacy of friction and engagement events**
+
+- No value typed into a form is sent. The search term is the only typed text sent, as before.
+- Error messages are cleaned before they are sent. The current values of text-like fields on the page are replaced with `[redacted]` (3 characters or more, case-insensitive), e-mail addresses are replaced, and runs of six or more digits (with spaces or dashes) are replaced. The message is cut to 100 characters. Search forms are not affected.
+- No e-mail address, phone number, customer, address or order id is sent. The visible text of a clicked element is not sent. Link URLs are sent without query string and fragment.
+- `rage_click`, `dead_click`, `scroll_depth` and `form_abandon` run only while the visitor's stored consent grants analytics. They start and stop when the consent changes, without a reload. Consent categories and the banner do not change.
+- A single page view sends at most 30 friction events. Events beyond the cap are dropped.
+- **`dead_click` is a heuristic.** It guesses from the cursor style and from whether the page changed within 1 second. Decorative elements with a pointer cursor can produce events. Read it as a signal, together with Clarity recordings, not as an exact metric.
+- **`form_abandon` and GTM:** the event is sent when the page is hidden. A container tag may not finish sending it if the page closes first. In the GA4 tag in GTM set `transport_type` to `beacon`. In direct `gtag.js` mode GA4 already uses the beacon transport.
+- **`outbound_click` and `document_download` use their own names.** Enhanced measurement sends `click` for outbound links and `file_download` for downloads. Report on the module's events separately from those, and do not replace one with the other.
+- **`add_to_wishlist` needs blockwishlist 4.x or newer.** Older versions have no event bus that the module can listen to, so nothing is sent with them.
+- **Newsletter in the footer** can send the form without a page reload. In that case `generate_lead` is sent on the visitor's next storefront page view. A visitor who leaves the shop first is not counted.
+- **Themes:** the selectors are checked with the Classic and Hummingbird themes. Other themes get the generic rules (links, forms and the cart error hook), which may not match every element.
+
 ## Working with external marketing modules (GTM / TagConcierge / PS Marketing with Google)
 
 If another module already injects Google tags (e.g. **TagConcierge GTM**, **PS Marketing with Google**, Google Analytics modules), this module automatically:
@@ -200,6 +277,30 @@ The GA4 `purchase` event is still sent separately. Both are sent at most once pe
 
 **Consent:** the conversion event is submitted regardless of the visitor's choice; Consent Mode v2 decides what the Google tag does with it. With marketing consent denied the tag sends a cookieless, modelled ping (no advertising cookies), exactly as for pageviews. With Consent Mode disabled no Google tag is loaded at all, so nothing is sent.
 
+## Microsoft Clarity
+
+Microsoft Clarity records heatmaps and session recordings. The integration is optional and off by default.
+
+- **Set the ID:** in **Integrations → Microsoft Clarity — ID projektu** enter the project ID from the `clarity.ms/tag/…` address. It is 8 to 12 lowercase letters and digits. An empty value turns the integration off.
+- **Consent:** Clarity loads only after the visitor grants analytics consent (`analytics_storage`), either in the banner or from a stored choice. Until then the module makes no request to any `clarity.ms` host.
+- **Marketing consent:** without marketing consent Clarity runs without cookies, so each page view is its own session. With marketing consent Clarity also receives the `ad_storage` signal.
+- **Withdrawal:** when the visitor withdraws analytics consent, the module stops Clarity on the page. It does not restart Clarity in cookieless mode. It deletes the `_clck` and `_clsk` cookies. Later page views do not load Clarity.
+- **Masked pages:** checkout, order confirmation, login and registration, password, my account, identity and addresses, order history and details, credit slips, vouchers, guest tracking and merchandise returns, and customer-only module pages are fully masked before Clarity loads. Other pages use Clarity's own masking of input fields.
+- **Set masking to Strict** in the Clarity dashboard.
+- **No identification:** the module never calls `identify`. No customer, e-mail, order or cart id is sent. The only custom tag is `page_type`.
+- **Stuck sessions:** the friction events are sent to Clarity as custom events with the same name, and each one asks Clarity to keep the session recording. `generate_lead` is sent as a custom event. Engagement events are not sent to Clarity.
+- **Consent text and privacy policy:** the module does not change your consent settings. In the description of the analytics category and in the privacy policy, name Microsoft Clarity and its cookies `_clck` and `_clsk`.
+- **Audience:** do not use Clarity on sites aimed at people under 18.
+- **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
+- **Do not add Clarity in GTM as well.** If a Clarity tag is already on the page, from GTM or from the theme, the module does not load a second one. It sends its consent calls to the existing tag.
+
+## Upgrade to 1.9.0
+
+- The upgrade adds the configuration key `SCM_COOKIE_CLARITY_ID` (empty, so Clarity stays off) when it is missing.
+- The upgrade registers the hook `actionNewsletterRegistrationAfter`. It is used to send `generate_lead` for newsletter sign-ups.
+- Consent categories, cookie lists, banner texts and Consent Mode settings are not changed by the upgrade.
+- After the upgrade, register the custom dimensions and mark `generate_lead` as a key event in GA4 (see above). Add the Clarity ID only if you use Clarity, and then update the analytics category text and the privacy policy.
+
 ## Configuration keys (`Configuration`)
 
 | Key | Default value |
@@ -219,6 +320,7 @@ The GA4 `purchase` event is still sent separately. Both are sent at most once pe
 | `SCM_COOKIE_ADS_CONVERSION_LABEL` | *(empty — Ads conversions not sent)* |
 | `SCM_COOKIE_ADS_FORCE_DIRECT` | `0` (with GTM the container owns the Ads tag) |
 | `SCM_COOKIE_META_PIXEL_ID` | *(empty — Meta Pixel disabled)* |
+| `SCM_COOKIE_CLARITY_ID` | *(empty — Microsoft Clarity disabled)* |
 | `SCM_COOKIE_GCM_*` | Consent Mode v2 settings (`GCM_ENABLED=1`, `GCM_WAIT_MS=500`, …) |
 | `SCM_COOKIE_TXT_*` | banner texts, stored **per language** (PL/EN/DE/FR defaults) |
 
@@ -268,7 +370,8 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | `displayFooterAfter` | banner rendering fallback for themes that don't call either hook above |
 | `displayOrderConfirmation` | GA4 `purchase` event with real order data + Google Ads `conversion` event (when a conversion label is configured) |
 | `actionAuthentication` | marks a pending GA4 `login` event for the next page (only the event name is stored in the PrestaShop cookie) |
-| `actionCustomerAccountAdd` | marks a pending GA4 `sign_up` event for the next page (skipped for guest accounts) |
+| `actionCustomerAccountAdd` | marks a pending GA4 `sign_up` event for the next page (skipped for guest accounts); with the newsletter box ticked it also marks a pending `generate_lead` |
+| `actionNewsletterRegistrationAfter` | marks a pending GA4 `generate_lead` for a new newsletter subscription (footer or other form); already subscribed and invalid e-mails are not marked |
 
 The three banner-rendering hooks all call the same internal `renderBannerAndEcommerce()` method, which renders the banner exactly once per page even if a theme fires more than one of them.
 

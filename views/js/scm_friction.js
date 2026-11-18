@@ -55,6 +55,9 @@
     var TYPED_INPUT_TYPES = ['text', 'email', 'tel', 'search', 'number', 'url', 'textarea'];
     var MIN_REDACTED_DIGITS = 6;
     var RETRY_SUBSCRIBE_MS = 400;
+    var SUBMIT_ATTEMPT_WINDOW_MS = 1000;
+    var INVALID_QUIET_WINDOW_MS = 50;
+    var POINTER_CLICK_PAIR_MS = 500;
     var CART_ERROR_EVENT_TYPES = ['addProductToCart', 'updateCart', 'updateProductInCart', 'updateProductQuantityInCart'];
 
     var SELECTORS = {
@@ -369,6 +372,33 @@
 
     var invalidByForm = [];
     var invalidFlushTimer = null;
+    var submitAttempts = [];
+
+    function noteSubmitAttempt(form) {
+        if (!form) { return; }
+        submitAttempts = submitAttempts.filter(function (attempt) { return attempt.form !== form; });
+        submitAttempts.push({ form: form, at: Date.now() });
+    }
+
+    function recentSubmitAttempt(form) {
+        var now = Date.now();
+        return submitAttempts.some(function (attempt) {
+            return attempt.form === form && now - attempt.at <= SUBMIT_ATTEMPT_WINDOW_MS;
+        });
+    }
+
+    function isSubmitControl(el) {
+        return isElement(el) && (el.getAttribute('type') === 'submit' || matches(el, 'button:not([type])'));
+    }
+
+    function onSubmitControlPress(e) {
+        var control = closestMatching(e && e.target, '[type="submit"], button:not([type])');
+        if (control && isSubmitControl(control)) { noteSubmitAttempt(formOf(control)); }
+    }
+
+    function onEnterKey(e) {
+        if (e && e.key === 'Enter') { noteSubmitAttempt(formOf(e.target)); }
+    }
 
     function flushInvalidFields() {
         var batches = invalidByForm;
@@ -390,11 +420,12 @@
         var field = e && e.target;
         var form = formOf(field);
         var formId = formIdOf(form);
-        if (!formId) { return; }
+        if (!formId || !recentSubmitAttempt(form)) { return; }
         var batch = batchFor(form, formId);
         var name = fieldName(field.getAttribute && field.getAttribute('name'));
         if (name && batch.names.indexOf(name) === -1) { batch.names.push(name); }
-        if (!invalidFlushTimer) { invalidFlushTimer = window.setTimeout(flushInvalidFields, 0); }
+        if (invalidFlushTimer) { window.clearTimeout(invalidFlushTimer); }
+        invalidFlushTimer = window.setTimeout(flushInvalidFields, INVALID_QUIET_WINDOW_MS);
     }
 
     /* ===== form_abandon ===== */
@@ -410,9 +441,18 @@
         return record;
     }
 
+    var focusedFields = [];
+    var submittedForms = [];
+
+    function onFocusIn(e) {
+        var field = e && e.target;
+        if (field && focusedFields.indexOf(field) === -1) { focusedFields.push(field); }
+    }
+
     function onFieldEdited(e) {
         if (!behaviourAllowed()) { return; }
         var field = e && e.target;
+        if (focusedFields.indexOf(field) === -1 || submittedForms.indexOf(formOf(field)) !== -1) { return; }
         var name = fieldName(field && field.getAttribute && field.getAttribute('name'));
         var form = formOf(field);
         var formId = formIdOf(form);
@@ -447,6 +487,8 @@
         var form = e && e.target;
         if (!isElement(form)) { return; }
         forgetDirtyForm(form);
+        submittedForms.push(form);
+        noteSubmitAttempt(form);
         if (matches(form, SELECTORS.voucherForm)) { watchVoucherAnswer(); }
     }
 
@@ -525,9 +567,19 @@
         }, function () { deadWatchActive = false; });
     }
 
+    var lastPointerDownAt = -Infinity;
+
+    // pointerdown is dispatched even on disabled buttons; a click right after one is the same press.
+    function onPointerDown(e) {
+        if (!behaviourAllowed() || !e || !isElement(e.target)) { return; }
+        lastPointerDownAt = Date.now();
+        recordRageClick(e, lastPointerDownAt);
+    }
+
     function onClick(e) {
         if (!behaviourAllowed() || !e || !isElement(e.target)) { return; }
-        recordRageClick(e, Date.now());
+        var now = Date.now();
+        if (now - lastPointerDownAt > POINTER_CLICK_PAIR_MS) { recordRageClick(e, now); }
         watchDeadClick(e.target);
     }
 
@@ -585,11 +637,17 @@
         return fromHelper || (list && list.id) || '';
     }
 
+    var requestedFacetUrl = '';
+
+    function onUpdateFacets(url) { requestedFacetUrl = typeof url === 'string' ? url : ''; }
+
     function onUpdateProductList(data) {
+        var facetUrl = requestedFacetUrl;
+        requestedFacetUrl = '';
         if (!data || Object.prototype.toString.call(data.products) !== '[object Array]' || data.products.length) { return; }
         emitFriction('filter_no_results', {
             item_list_id: currentListId(),
-            filter_query: filterQueryOf(data.current_url)
+            filter_query: filterQueryOf(facetUrl) || filterQueryOf(data.current_url)
         });
     }
 
@@ -652,6 +710,7 @@
         }
         subscribed = true;
         prestashop.on('handleError', onHandleError);
+        prestashop.on('updateFacets', onUpdateFacets);
         prestashop.on('updateProductList', onUpdateProductList);
         prestashop.on('updatedProduct', onUpdatedProduct);
     }
@@ -665,6 +724,11 @@
         };
     }
 
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerdown', onSubmitControlPress, true);
+    document.addEventListener('click', onSubmitControlPress, true);
+    document.addEventListener('keydown', onEnterKey, true);
+    document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('submit', onSubmit, true);
     document.addEventListener('invalid', onInvalid, true);

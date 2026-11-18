@@ -327,6 +327,16 @@ pwsh ./build.ps1 && pwsh ./tools/verify-package.ps1 -Zip dist/<built zip> -Expec
 
 The e2e suite runs against Docker inside WSL on Windows (see `tests/e2e/README.md`). With `SCM_E2E_NATIVE=1` (or on Linux) it calls `stack.sh` directly, and `SCM_E2E_CHANNEL=bundled` selects the Chromium installed by `npx playwright install chromium`; the e2e workflow uses both.
 
+## Security fixes in 1.9.3
+
+Found by a second red-team review, each fixed with a regression test:
+
+| Area | Fix |
+| --- | --- |
+| Tracking | A page address with a secret in its query no longer reaches Google or Meta through the referrer of the next page: see "Secrets in the page address" under Meta Pixel integration. |
+| Back office | Opening the settings page re-asserts the hook position only for an employee who may change settings. The form token is bound to the back-office session (checked on PrestaShop 8 and 9). |
+| Repository | `.claude/` is no longer tracked and is ignored; the build and the package check already left it out. |
+
 ## Fix in 1.9.2: empty banner texts
 
 A shop that installed an early 1.9.0 build before the settings texts existed kept the settings button, the back button and the settings title and intro empty, because PrestaShop does not run the 1.9.0 upgrade script again for the same version. 1.9.2 fixes it in three places:

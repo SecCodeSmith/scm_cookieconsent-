@@ -15,7 +15,7 @@
 
 .EXAMPLE
     ./tools/verify-package.ps1 -Zip dist/scm_cookieconsent-1.9.0.1-main.zip -ExpectedVersion 1.9.0
-    ./tools/verify-package.ps1 -Zip scm_cookieconsent-1.9.2.zip -ExpectedVersion 1.9.2 -Exact
+    ./tools/verify-package.ps1 -Zip scm_cookieconsent-1.9.3.zip -ExpectedVersion 1.9.3 -Exact
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Zip,

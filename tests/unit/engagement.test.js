@@ -6,12 +6,12 @@
  * views/js/scm_engagement.js, loaded after scm_ecommerce.js.
  *
  * Contract readings these tests fix (leader confirms or changes them):
- *  - The wishlist `showToast` is a DOM CustomEvent named "showToast" with
- *    `detail.type`, dispatched on `document` (bubbles). The code may listen on
- *    document or window.
- *  - `addedToWishlist` carries { productId, productAttributeId } (number or
- *    string). The item comes from the product page JSON when the id matches,
- *    else from SCM_ECOM.listItem(id), else it is { item_id } and `value` is
+ *  - Leader-confirmed (blockwishlist ChooseList.vue): both wishlist events go
+ *    through the Vue bus: WishlistEventBus.$emit('showToast', { detail: { type,
+ *    message } }) and $emit('addedToWishlist', { detail: { productId,
+ *    productAttributeId, listId } }).
+ *  - productId / productAttributeId may be number or string. The item comes
+ *    from the product page JSON when the id matches, else from SCM_ECOM.listItem(id), else it is { item_id } and `value` is
  *    omitted.
  *  - linkInfo().file_extension is lower-case ('.PDF' -> 'pdf') and only for the
  *    spec's whitelist; any other or no extension gives null.
@@ -104,11 +104,8 @@ function fakeWishlistBus() {
   };
 }
 
-function showToast(page, type) {
-  page.document.dispatchEvent(new page.window.CustomEvent('showToast', {
-    bubbles: true,
-    detail: { type, message: 'toast' },
-  }));
+function showToast(bus, type) {
+  bus.$emit('showToast', { detail: { type, message: 'toast' } });
 }
 
 function engagementHooks(page) {
@@ -284,8 +281,8 @@ test('Wishlist in GTM mode', () => {
   page.ready();
   page.clock.tick(1000);
 
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
-  showToast(page, 'success');
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
+  showToast(bus, 'success');
 
   const entries = page.dataLayer();
   const index = entries.findIndex((entry) => entry.event === 'add_to_wishlist');
@@ -309,8 +306,8 @@ test('Wishlist in direct mode is a gtag event', () => {
   page.ready();
   page.clock.tick(1000);
 
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
-  showToast(page, 'success');
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
+  showToast(bus, 'success');
 
   const sent = gtagEvents(page, 'add_to_wishlist');
   assert.equal(sent.length, 1);
@@ -908,9 +905,9 @@ test('Product added to a wishlist', () => {
   page.ready();
   page.clock.tick(1000);
 
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
   page.clock.tick(300);
-  showToast(page, 'success');
+  showToast(bus, 'success');
 
   const sent = page.events('add_to_wishlist');
   assert.equal(sent.length, 1);
@@ -928,8 +925,8 @@ test('Wishlist bus announced after DOMContentLoaded', () => {
 
   page.window.WishlistEventBus = bus;
   page.emit('wishlistEventBusInit');
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
-  showToast(page, 'success');
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
+  showToast(bus, 'success');
 
   assert.equal(page.events('add_to_wishlist').length, 1);
 });
@@ -949,8 +946,8 @@ test('Wishlist of a listed product uses the list item', () => {
   page.ready();
   page.clock.tick(1000);
 
-  bus.$emit('addedToWishlist', { productId: '99', productAttributeId: 0 });
-  showToast(page, 'success');
+  bus.$emit('addedToWishlist', { detail: { productId: '99', productAttributeId: 0, listId: 1 } });
+  showToast(bus, 'success');
 
   const { ecommerce } = page.events('add_to_wishlist')[0];
   assert.equal(ecommerce.items[0].item_id, '99');
@@ -968,8 +965,8 @@ test('Wishlist of an unknown product is { item_id } and has no value', () => {
   page.ready();
   page.clock.tick(1000);
 
-  bus.$emit('addedToWishlist', { productId: 55, productAttributeId: 0 });
-  showToast(page, 'success');
+  bus.$emit('addedToWishlist', { detail: { productId: 55, productAttributeId: 0, listId: 1 } });
+  showToast(bus, 'success');
 
   const { ecommerce } = page.events('add_to_wishlist')[0];
   assert.deepEqual(ecommerce.items, [{ item_id: '55' }]);
@@ -989,9 +986,9 @@ function wishlistPageWithControl() {
 }
 
 test('Guest asked to log in', () => {
-  const { page } = wishlistPageWithControl();
+  const { page, bus } = wishlistPageWithControl();
 
-  showToast(page, 'error');
+  showToast(bus, 'error');
   page.clock.tick(6000);
 
   assert.deepEqual(page.events('add_to_wishlist'), []);
@@ -1001,17 +998,17 @@ test('Guest asked to log in', () => {
 test('A failed add (error toast after addedToWishlist) emits nothing', () => {
   const { page, bus } = wishlistPageWithControl();
 
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
-  showToast(page, 'error');
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
+  showToast(bus, 'error');
 
   assert.deepEqual(page.events('add_to_wishlist'), []);
   proveListenersAttached(page);
 });
 
 test('A success toast without addedToWishlist emits nothing', () => {
-  const { page } = wishlistPageWithControl();
+  const { page, bus } = wishlistPageWithControl();
 
-  showToast(page, 'success');
+  showToast(bus, 'success');
 
   assert.deepEqual(page.events('add_to_wishlist'), []);
   proveListenersAttached(page);
@@ -1020,9 +1017,9 @@ test('A success toast without addedToWishlist emits nothing', () => {
 test('A success toast more than 5 seconds after addedToWishlist emits nothing', () => {
   const { page, bus } = wishlistPageWithControl();
 
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
   page.clock.tick(5001);
-  showToast(page, 'success');
+  showToast(bus, 'success');
 
   assert.deepEqual(page.events('add_to_wishlist'), []);
   proveListenersAttached(page);
@@ -1031,17 +1028,18 @@ test('A success toast more than 5 seconds after addedToWishlist emits nothing', 
 test('One confirmed add emits once even with two success toasts', () => {
   const { page, bus } = wishlistPageWithControl();
 
-  bus.$emit('addedToWishlist', { productId: 42, productAttributeId: 7 });
-  showToast(page, 'success');
-  showToast(page, 'success');
+  bus.$emit('addedToWishlist', { detail: { productId: 42, productAttributeId: 7, listId: 1 } });
+  showToast(bus, 'success');
+  showToast(bus, 'success');
 
   assert.equal(page.events('add_to_wishlist').length, 1);
 });
 
 test('A store without the wishlist module emits nothing', () => {
   const page = startedPage({ pageName: 'product', html: productDetails() + CONTROL });
+  const bus = fakeWishlistBus();
 
-  showToast(page, 'success');
+  showToast(bus, 'success');
 
   assert.deepEqual(page.events('add_to_wishlist'), []);
   proveListenersAttached(page);

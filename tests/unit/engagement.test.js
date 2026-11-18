@@ -1038,6 +1038,55 @@ test('One confirmed add emits once even with two success toasts', () => {
   assert.equal(page.events('add_to_wishlist').length, 1);
 });
 
+const ADD_42 = { detail: { productId: 42, productAttributeId: 7, listId: 1 } };
+
+test('Toast before add (real module order)', () => {
+  const { page, bus } = wishlistPageWithControl();
+
+  showToast(bus, 'success');
+  bus.$emit('addedToWishlist', ADD_42);
+
+  const sent = page.events('add_to_wishlist');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].ecommerce.items[0].item_id, '42');
+  assert.equal(sent[0].ecommerce.items[0].price, 9.9);
+  assert.equal(sent[0].ecommerce.items[0].item_variant, 'Size: M');
+});
+
+test('Failed add (error toast first)', () => {
+  const { page, bus } = wishlistPageWithControl();
+
+  showToast(bus, 'error');
+  bus.$emit('addedToWishlist', ADD_42);
+  page.clock.tick(1000);
+  showToast(bus, 'success');
+
+  assert.deepEqual(page.events('add_to_wishlist'), []);
+  proveListenersAttached(page);
+});
+
+test('Stale success toast', () => {
+  const { page, bus } = wishlistPageWithControl();
+
+  showToast(bus, 'success');
+  page.clock.tick(6000);
+  bus.$emit('addedToWishlist', ADD_42);
+
+  assert.deepEqual(page.events('add_to_wishlist'), []);
+  proveListenersAttached(page);
+});
+
+test('One add, one event', () => {
+  const { page, bus } = wishlistPageWithControl();
+
+  showToast(bus, 'success');
+  bus.$emit('addedToWishlist', ADD_42);
+  page.clock.tick(1000);
+  showToast(bus, 'success');
+
+  assert.equal(page.events('add_to_wishlist').length, 1);
+});
+
 test('A store without the wishlist module emits nothing', () => {
   const page = startedPage({ pageName: 'product', html: productDetails() + CONTROL });
   const bus = fakeWishlistBus();

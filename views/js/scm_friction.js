@@ -84,8 +84,6 @@
 
     function currentEc() { return window.SCM_EC || {}; }
 
-    function dl() { window.dataLayer = window.dataLayer || []; return window.dataLayer; }
-
     function pageType() {
         try {
             if (window.prestashop && prestashop.page && prestashop.page.page_name) {
@@ -102,14 +100,12 @@
 
     /* ===== Delivery: one emitter, cap, Clarity mirror ===== */
 
+    function consentBootstrapReady() {
+        return !!(window.SCM_GCM && typeof window.SCM_GCM.event === 'function');
+    }
+
     function deliver(name, payload) {
-        if (window.SCM_GCM && typeof window.SCM_GCM.event === 'function') {
-            window.SCM_GCM.event(name, payload);
-            return;
-        }
-        var obj = { event: name };
-        for (var k in payload) { if (hasOwn(payload, k)) { obj[k] = payload[k]; } }
-        dl().push(obj);
+        window.SCM_GCM.event(name, payload);
     }
 
     function mirrorToClarity(name) {
@@ -119,7 +115,8 @@
     }
 
     function emitFriction(name, params) {
-        if (eventsSent >= MAX_EVENTS_PER_PAGE) { return; }
+        // Without the consent bootstrap nothing is sent: a direct dataLayer push would bypass consent routing.
+        if (!consentBootstrapReady() || eventsSent >= MAX_EVENTS_PER_PAGE) { return; }
         eventsSent++;
         var payload = { page_type: pageType() };
         for (var k in params) {

@@ -116,7 +116,8 @@ $staging     = Join-Path $stagingRoot $ModuleName
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
 # robocopy exit codes 0-7 are all "success" (8+ means real errors)
-$excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude')
+$excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude',
+    '.github', 'test-results', 'playwright-report', 'build')
 $excludeFiles = @(
     'build.ps1', '.gitignore', 'CLAUDE.md', '*.map', 'Thumbs.db', '.DS_Store', '*.swp', '*~',
     'config.inc.php', 'config_*.inc.php'
@@ -131,6 +132,23 @@ $robocopyExitCode = $LASTEXITCODE
 if ($robocopyExitCode -ge 8) {
     Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
     throw "robocopy failed with exit code $robocopyExitCode"
+}
+
+# --- Allow-list guard ---------------------------------------------------------
+# Exclusion lists miss whatever dev folder appears next (CI config, test
+# reports, red-team output). Fail the build when the staged module holds any
+# top-level entry that is not a real module file or folder.
+$allowedTopLevel = @(
+    'scm_cookieconsent.php', 'logo.png', 'LICENSE', 'README.md',
+    'index.php', 'config.xml', 'config_*.xml',
+    'upgrade', 'views', 'translations'
+)
+$unexpected = Get-ChildItem -LiteralPath $staging -Force |
+    Where-Object { $name = $_.Name; -not ($allowedTopLevel | Where-Object { $name -like $_ }) } |
+    ForEach-Object { $_.Name }
+if ($unexpected) {
+    Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+    throw "Unexpected top-level entries in the staged module: $($unexpected -join ', '). Exclude them in build.ps1 or add them to the allow-list."
 }
 
 # --- CI-only: tag the packaged (staged) module version with the branch -----

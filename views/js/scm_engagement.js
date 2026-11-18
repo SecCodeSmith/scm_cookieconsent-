@@ -13,8 +13,8 @@
  *   add_to_wishlist  — wishlist module confirmed an add (ecommerce shape)
  *
  * Routing: flat events go through window.SCM_GCM.event(), the wishlist event
- * through the ecommerce shape; if the bootstrap is missing (ad blocker) the GTM
- * shape is pushed straight onto window.dataLayer. Listeners never cancel,
+ * through the ecommerce shape. If the bootstrap is missing nothing is emitted.
+ * Listeners never cancel,
  * stop or delay a click. Only generate_lead is mirrored to Clarity.
  *
  * ES5 / no dependencies / IIFE / no Element.closest, no Object.assign (IE 11).
@@ -86,27 +86,24 @@
         return out;
     }
 
-    function pushFlat(name, params) {
-        var payload = withPageType(params);
-        if (window.SCM_GCM && typeof window.SCM_GCM.event === 'function') {
-            window.SCM_GCM.event(name, payload);
-            return;
-        }
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push(copyInto({ event: name }, payload));
+    // Without the consent bootstrap there is no Consent Mode default, so nothing
+    // is emitted (and nothing is thrown, the click goes on).
+    function bootstrapOf(method) {
+        var gcm = window.SCM_GCM;
+        return gcm && typeof gcm[method] === 'function' ? gcm : null;
     }
 
-    // Ecommerce shape: page_type travels inside the ecommerce params in every
-    // mode. Without the bootstrap (ad blocker) the GTM pair is pushed directly.
+    function pushFlat(name, params) {
+        var gcm = bootstrapOf('event');
+        if (!gcm) { return; }
+        gcm.event(name, withPageType(params));
+    }
+
+    // Ecommerce shape: page_type travels inside the ecommerce params in every mode.
     function pushEcommerce(name, ecommerce) {
-        var payload = withPageType(ecommerce);
-        if (window.SCM_GCM && typeof window.SCM_GCM.track === 'function') {
-            window.SCM_GCM.track(name, payload);
-            return;
-        }
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({ ecommerce: null });
-        window.dataLayer.push({ event: name, ecommerce: payload });
+        var gcm = bootstrapOf('track');
+        if (!gcm) { return; }
+        gcm.track(name, withPageType(ecommerce));
     }
 
     function mirrorToClarity(name) {

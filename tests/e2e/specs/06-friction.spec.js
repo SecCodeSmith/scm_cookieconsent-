@@ -384,6 +384,26 @@ for (const mode of ['gtag', 'gtm']) {
       expectFlat(mode, ga.events('search_no_results')[0], 'search_no_results');
     });
 
+    for (const term of ['jan.kowalski@example.com', '600 123 456']) {
+      test(`Search term with an e-mail (${term.includes('@') ? 'e-mail' : 'phone number'})`, async ({ page, ga }) => {
+        await go(page, `/search?controller=search&s=${encodeURIComponent(term)}`);
+        await ga.waitFor('search');
+        await page.waitForTimeout(SETTLE_MS);
+        expect(payloadOf(ga.events('search')[0]).search_term).toBe('[redacted]');
+        for (const ev of ga.events('search_no_results')) { expect(payloadOf(ev).search_term).toBe('[redacted]'); }
+        const everything = JSON.stringify(ga.entries());
+        expect(everything).not.toContain('@');
+        expect(everything).not.toContain('600 123 456');
+        expect(everything).not.toContain('kowalski');
+      });
+    }
+
+    test('A normal search term passes through unchanged', async ({ page, ga }) => {
+      await go(page, '/search?controller=search&s=mug');
+      await ga.waitFor('search');
+      expect(payloadOf(ga.events('search')[0]).search_term).toBe('mug');
+    });
+
     test('Empty search', async ({ page, ga }) => {
       await go(page, '/search?controller=search&s=');
       await page.waitForTimeout(SETTLE_MS);

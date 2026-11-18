@@ -226,6 +226,17 @@ test.describe('Clarity on the storefront', () => {
     } finally { restore(); }
   });
 
+  // Red team F4: contact and cart pages are masked like the other pages that can show personal data.
+  for (const [title, url] of [['Contact page', '/contact-us'], ['Cart page', '/cart?action=show']]) {
+    test(title, async ({ page, clarity }) => {
+      if (url.startsWith('/cart')) { await addToCart(page, 1); clarity.clear(); }
+      await go(page, url);
+      await expect.poll(() => clarity.tagRequests().length).toBe(1);
+      expect(clarity.order()).toEqual(['mask', 'tag']);
+      expect(await page.locator('html').getAttribute('data-clarity-mask')).toBe('true');
+    });
+  }
+
   test('Category page', async ({ page, clarity }) => {
     await go(page, '/3-clothes');
     await expect.poll(() => clarity.tagRequests().length).toBe(1);

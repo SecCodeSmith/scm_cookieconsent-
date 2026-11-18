@@ -78,7 +78,7 @@ test('redactMessage: a 250 character message is cut to 100 characters', () => {
 test('redactMessage: redaction happens before truncation', () => {
   const { hooks } = frictionHooks();
   const result = hooks.redactMessage('a'.repeat(95) + ' jan@example.com tail');
-  assert.equal(result, 'a'.repeat(95) + ' [re');
+  assert.equal(result, 'a'.repeat(95) + ' [red');
 });
 
 test('redactMessage: the cut never leaves part of an e-mail or digit run behind', () => {
@@ -136,6 +136,40 @@ test('describeElement: truncated to 100 characters', () => {
   assert.equal(result.length, 100);
   assert.ok(result.startsWith('div#xxx'));
 });
+
+/* ---------- typed values are scrubbed from messages (spec: Message echoes a typed name) ---------- */
+
+function pageWithTypedValues(typed) {
+  const page = loadFriction({
+    pageName: 'registration',
+    html: fixture('registration-form') + fixture('search-widget') + productDetailsHtml(product(), 1),
+  });
+  for (const [selector, value] of Object.entries(typed)) {
+    typeInto(page, page.document.querySelector(selector), value);
+  }
+  page.ready();
+  return page;
+}
+
+const TYPED_NAME = { '#customer-form [name="firstname"]': 'Zbigniew Kowalski' };
+
+const TYPED_REDACT_CASES = [
+  ['typed name echoed', TYPED_NAME, 'Zbigniew Kowalski nie może zamówić', '[redacted] nie może zamówić'],
+  ['typed name inside a sentence', TYPED_NAME, 'Customer Zbigniew Kowalski is blocked', 'Customer [redacted] is blocked'],
+  ['case-insensitive match', { '#customer-form [name="firstname"]': 'kowalski' }, 'KOWALSKI cannot order', '[redacted] cannot order'],
+  ['typed value is not part of the message', TYPED_NAME, 'There are not enough products in stock.', 'There are not enough products in stock.'],
+  ['two-character value is not scrubbed', { '#customer-form [name="firstname"]': 'ab' }, 'Value ab is too short', 'Value ab is too short'],
+  ['search box value is not used for scrubbing', { '#search_widget [name="s"]': 'mug' }, 'The mug is out of stock', 'The mug is out of stock'],
+];
+
+for (const [label, typed, message, expected] of TYPED_REDACT_CASES) {
+  test('redactMessage with typed values: ' + label, () => {
+    const page = pageWithTypedValues(typed);
+    const hooks = page.window.__SCM_TEST__ && page.window.__SCM_TEST__.friction;
+    assert.ok(hooks, 'window.__SCM_TEST__.friction is not exposed');
+    assert.equal(hooks.redactMessage(message), expected);
+  });
+}
 
 /* ---------- delivery in each tag mode (exact spec scenario names) ---------- */
 
@@ -230,6 +264,33 @@ for (const mode of MODES) {
     const message = eventsOf(page, 'cart_error')[0].error_message;
     assert.ok(message.includes('[redacted]'), message);
     assert.ok(!message.includes('600123456'), message);
+  });
+
+  scenario('Message echoes a typed name', () => {
+    const page = productPage(product(), 1, { html: fixture('registration-form') + productDetailsHtml(product(), 1) });
+    typeInto(page, page.document.querySelector('#customer-form [name="firstname"]'), 'Zbigniew Kowalski');
+    handleError(page, 'updateCart', { errors: ['Zbigniew Kowalski nie może zamówić'] });
+
+    const message = eventsOf(page, 'cart_error')[0].error_message;
+    assert.ok(message.includes('[redacted]'), message);
+    assert.ok(!message.includes('Zbigniew'), message);
+    assert.ok(!message.includes('Kowalski'), message);
+  });
+
+  scenario('Message echoes a two-character value: not scrubbed', () => {
+    const page = productPage(product(), 1, { html: fixture('registration-form') + productDetailsHtml(product(), 1) });
+    typeInto(page, page.document.querySelector('#customer-form [name="firstname"]'), 'ab');
+    handleError(page, 'updateCart', { errors: ['Value ab is too short'] });
+
+    assert.equal(eventsOf(page, 'cart_error')[0].error_message, 'Value ab is too short');
+  });
+
+  scenario('Message echoes the search box value: not scrubbed', () => {
+    const page = productPage(product(), 1, { html: fixture('search-widget') + productDetailsHtml(product(), 1) });
+    typeInto(page, page.document.querySelector('#search_widget [name="s"]'), 'mug');
+    handleError(page, 'updateCart', { errors: ['The mug is out of stock'] });
+
+    assert.equal(eventsOf(page, 'cart_error')[0].error_message, 'The mug is out of stock');
   });
 
   scenario('Long message', () => {

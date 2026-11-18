@@ -30,3 +30,7 @@ tests/unit/node_modules/
 
 # PHPUnit
 .phpunit.result.cache
+
+# PHP test tooling lives under tests/php so the module copy and the zip never carry it
+tests/php/vendor/
+tests/php/.phpunit.result.cache

@@ -727,15 +727,23 @@ class Scm_Cookieconsent extends Module
         return $this->displayConfirmation($this->l('Ustawienia Google Consent Mode v2 zostały zapisane.'));
     }
 
+    /** A posted field as trimmed text; arrays (name[]=x) and missing fields give '' so validation reports them. */
+    private static function postedText($field)
+    {
+        $value = Tools::getValue($field);
+
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
     private function saveIntegrations()
     {
-        $gtm  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GTM_ID')));
-        $ga4  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GA4_ID')));
-        $ads  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_ID')));
-        $meta = trim(Tools::getValue(self::CONFIG_PREFIX . 'META_PIXEL_ID'));
-        $clarity = Tools::strtolower(trim(Tools::getValue(self::CONFIG_PREFIX . 'CLARITY_ID')));
+        $gtm  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'GTM_ID'));
+        $ga4  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'GA4_ID'));
+        $ads  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'ADS_ID'));
+        $meta = self::postedText(self::CONFIG_PREFIX . 'META_PIXEL_ID');
+        $clarity = Tools::strtolower(self::postedText(self::CONFIG_PREFIX . 'CLARITY_ID'));
         // Conversion labels are case-sensitive — never uppercase them.
-        $label = trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL'));
+        $label = self::postedText(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL');
         $force = (int) Tools::getValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') ? 1 : 0;
 
         $errors = [];

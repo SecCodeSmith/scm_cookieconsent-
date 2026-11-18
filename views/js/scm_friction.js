@@ -806,6 +806,8 @@
     document.addEventListener('keydown', onEnterKey, true);
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('change', onCartLineChanged, true);
+    document.addEventListener('input', onCartLineChanged, true);
+    document.addEventListener('keyup', onCartLineChanged, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('submit', onSubmit, true);
     document.addEventListener('invalid', onInvalid, true);

@@ -42,6 +42,7 @@
     }
 
     var initial = buildPayload(stored);
+    var currentPayload = copyOf(initial);
 
     // Expose for the banner JS to reuse
     window.SCM_GCM = {
@@ -49,6 +50,40 @@
         mode: { ecommerce: 'none', ads: 'none' },
         ready: false
     };
+
+    // Current consent state for other scripts (friction/engagement listeners).
+    window.SCM_GCM.granted = function (signal) { return currentPayload[signal] === 'granted'; };
+
+    var consentSubscribers = [];
+    window.SCM_GCM.onConsent = function (fn) {
+        if (typeof fn === 'function') { consentSubscribers.push(fn); }
+    };
+    var consentGeneration = 0;
+
+    // Rethrow later so a failing third-party sink is visible but cannot
+    // interrupt the rest of the consent propagation.
+    function isolated(fn, arg) {
+        try { fn(arg); } catch (e) { window.setTimeout(function () { throw e; }, 0); }
+    }
+
+    function copyOf(payload) {
+        var copy = {};
+        for (var k in payload) {
+            if (Object.prototype.hasOwnProperty.call(payload, k)) { copy[k] = payload[k]; }
+        }
+        return copy;
+    }
+
+    // One failing subscriber must not break consent propagation to the rest.
+    // A subscriber that calls update() bumps the generation: stale payloads
+    // are then not delivered to the remaining subscribers.
+    function notifyConsentSubscribers(payload) {
+        var generation = consentGeneration;
+        consentSubscribers.slice().forEach(function (fn) {
+            if (generation !== consentGeneration) { return; }
+            isolated(function () { fn(copyOf(payload)); });
+        });
+    }
 
     // === 4. Consent Mode v2 default — MUST precede any Google tag ===
     if (GCM.enabled) {
@@ -112,13 +147,81 @@
         }
     }
 
+    // === 5b. Microsoft Clarity — no request until analytics_storage is granted ===
+    // Withdrawal uses clarity('consent', false), NOT consentv2 denied: v2 denied
+    // restarts cookieless tracking, so data would keep flowing after withdrawal.
+    var CLARITY_OFF = 0, CLARITY_RUNNING = 1, CLARITY_STOPPED = 2;
+    var clarityState = CLARITY_OFF;
+    var clarityAdStorage = '';
+
+    function claritySend() {
+        if (typeof window.clarity === 'function') { window.clarity.apply(window, arguments); }
+    }
+
+    function installClarityStub() {
+        window.clarity = function () {
+            (window.clarity.q = window.clarity.q || []).push(arguments);
+        };
+    }
+
+    function injectClarityScript() {
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.clarity.ms/tag/' + encodeURIComponent(TAGS.clarityId);
+        var first = document.getElementsByTagName('script')[0];
+        first.parentNode.insertBefore(s, first);
+    }
+
+    function sendClarityConsent(payload) {
+        clarityAdStorage = payload.ad_storage;
+        claritySend('consentv2', { analytics_Storage: 'granted', ad_Storage: clarityAdStorage });
+    }
+
+    function startClarity(payload) {
+        if (TAGS.clarityMask) {
+            document.documentElement.setAttribute('data-clarity-mask', 'true');
+        }
+        var alreadyPresent = typeof window.clarity === 'function';
+        if (!alreadyPresent) { installClarityStub(); }
+        sendClarityConsent(payload);
+        claritySend('set', 'page_type', TAGS.pageType || '');
+        if (!alreadyPresent && !document.querySelector('script[src*="clarity.ms/tag/"]')) {
+            injectClarityScript();
+        }
+        clarityState = CLARITY_RUNNING;
+    }
+
+    function applyClarityConsent(payload) {
+        if (!TAGS.clarityId) { return; }
+        if (payload.analytics_storage === 'granted') {
+            if (clarityState === CLARITY_OFF) { startClarity(payload); }
+            else if (clarityState === CLARITY_STOPPED || payload.ad_storage !== clarityAdStorage) {
+                sendClarityConsent(payload);
+                clarityState = CLARITY_RUNNING;
+            }
+        } else if (clarityState === CLARITY_RUNNING) {
+            claritySend('consent', false);
+            clarityState = CLARITY_STOPPED;
+        }
+    }
+
+    window.SCM_GCM.clarity = function (name, prioritise) {
+        if (clarityState !== CLARITY_RUNNING) { return; }
+        claritySend('event', name);
+        if (prioritise === true) { claritySend('upgrade', name); }
+    };
+
     // === 6. Public update API — called by the banner after a user choice ===
     window.SCM_GCM.update = function (storeObj) {
         var payload = buildPayload(storeObj);
+        currentPayload = copyOf(payload);
+        consentGeneration++;
         if (GCM.enabled) { gtag('consent', 'update', payload); }
-        applyMetaConsent(payload);
+        isolated(applyMetaConsent, payload);
+        isolated(applyClarityConsent, payload);
         // Custom event for GTM triggers (fire tags on consent change)
         window.dataLayer.push({ event: 'scm_consent_update', scm_consent: payload });
+        notifyConsentSubscribers(payload);
     };
 
     // === 7+8. Google tag injection — deferred to DOMContentLoaded ===
@@ -264,6 +367,7 @@
         injectGoogleTags();
     }
 
-    // === 9. Returning visitor with stored consent → apply Meta immediately ===
+    // === 9. Returning visitor with stored consent → apply Meta and Clarity immediately ===
     applyMetaConsent(initial);
+    applyClarityConsent(initial);
 }());

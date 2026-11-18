@@ -16,8 +16,8 @@
  *  - linkInfo().file_extension is lower-case ('.PDF' -> 'pdf') and only for the
  *    spec's whitelist; any other or no extension gives null.
  *  - Link URLs given to linkInfo are absolute (the code passes `a.href`).
- *  - SCM_GCM is looked up at click time. When it is absent the event is pushed
- *    as a flat object onto window.dataLayer, as scm_ecommerce.js does.
+ *  - SCM_GCM is looked up at click time. When it is absent NOTHING is pushed
+ *    (red team F8: without the bootstrap there is no Consent Mode default).
  *  - Every negative test also clicks a control link and expects its
  *    contact_click, so a dead listener cannot make a negative test pass.
  */
@@ -1107,19 +1107,15 @@ test('Ad blocker active', () => {
   page.ready();
   page.clock.tick(1000);
   delete page.window.SCM_GCM;
+  const before = page.dataLayer().length;
 
   const outcome = clickSelector(page, '#l');
 
   assert.equal(outcome.reachedWindow, true, 'propagation was stopped');
   assert.equal(outcome.defaultPrevented, false, 'the click was cancelled');
   assert.deepEqual(page.errors, []);
-  const fallback = page.dataLayer().filter((entry) => entry.event === 'outbound_click');
-  assert.deepEqual(fallback, [
-    {
-      event: 'outbound_click', link_domain: 'maker.example',
-      link_url: 'https://maker.example/catalog', page_type: 'product',
-    },
-  ]);
+  assert.deepEqual(page.events('outbound_click'), [], 'no event without the consent bootstrap (F8)');
+  assert.equal(page.dataLayer().length, before);
 });
 
 test('Listeners never cancel or stop the click', () => {
@@ -1140,4 +1136,107 @@ test('Listeners never cancel or stop the click', () => {
     assert.equal(outcome.defaultPrevented, false);
   }
   assert.deepEqual(page.errors, []);
+});
+
+/* ---------------------------------------- red team F9: sensitive pages */
+
+const CARRIER_URL = 'https://tracking.carrier.example/parcel/PL123456789012/jan%40x.pl';
+const CUSTOMER_FILE = '/upload/Jan_Kowalski_ID_card.pdf';
+
+function sensitivePage(mask) {
+  return startedPage({
+    pageName: 'order-detail',
+    tags: { clarityMask: mask },
+    html: '<a id="carrier" href="' + CARRIER_URL + '">track</a>' +
+      '<a id="file" href="' + CUSTOMER_FILE + '">ID card</a>',
+  });
+}
+
+test('Carrier tracking link on the order detail page', () => {
+  const page = sensitivePage(true);
+  clickSelector(page, '#carrier');
+
+  assert.deepEqual(page.events('outbound_click'), [
+    { event: 'outbound_click', link_domain: 'tracking.carrier.example', page_type: 'order-detail' },
+  ]);
+  assert.equal(JSON.stringify(page.dataLayer()).includes('PL123456789012'), false);
+});
+
+test('Customer file on the order page', () => {
+  const page = sensitivePage(true);
+  clickSelector(page, '#file');
+
+  assert.deepEqual(page.events('document_download'), [
+    { event: 'document_download', file_extension: 'pdf', page_type: 'order-detail' },
+  ]);
+  assert.equal(JSON.stringify(page.dataLayer()).includes('Kowalski'), false);
+});
+
+test('The same links keep their details on a normal page', () => {
+  const page = sensitivePage(false);
+  clickSelector(page, '#carrier');
+  clickSelector(page, '#file');
+
+  assert.deepEqual(page.events('outbound_click'), [
+    {
+      event: 'outbound_click', link_domain: 'tracking.carrier.example',
+      link_url: 'https://tracking.carrier.example/parcel/PL123456789012/jan%40x.pl',
+      page_type: 'order-detail',
+    },
+  ]);
+  assert.deepEqual(page.events('document_download'), [
+    {
+      event: 'document_download', file_extension: 'pdf', file_name: 'Jan_Kowalski_ID_card.pdf',
+      link_url: 'https://shop.test/upload/Jan_Kowalski_ID_card.pdf', page_type: 'order-detail',
+    },
+  ]);
+});
+
+/* ------------------------------------------- red team F10: event cap */
+
+const ENGAGEMENT_EVENT_CAP = 30;
+const ENGAGEMENT_NAMES = [
+  'contact_click', 'outbound_click', 'document_download', 'select_content', 'share', 'generate_lead',
+];
+
+function engagementCount(page) {
+  return ENGAGEMENT_NAMES.reduce((sum, name) => sum + page.events(name).length, 0);
+}
+
+test('Click-to-contact hammered', () => {
+  const page = startedPage({ html: '<footer><a id="l" href="tel:+48600100200">call</a></footer>' });
+
+  for (let i = 0; i < 100; i += 1) { clickSelector(page, '#l'); }
+
+  assert.equal(page.events('contact_click').length, ENGAGEMENT_EVENT_CAP);
+});
+
+test('The cap counts all engagement events together', () => {
+  const page = startedPage({
+    html: '<a id="phone" href="tel:+48600100200">call</a><a id="out" href="https://maker.example/catalog">m</a>',
+  });
+
+  for (let i = 0; i < 40; i += 1) {
+    clickSelector(page, '#phone');
+    clickSelector(page, '#out');
+  }
+
+  assert.equal(engagementCount(page), ENGAGEMENT_EVENT_CAP);
+});
+
+test('generate_lead counts toward the cap', () => {
+  const page = startedPage({
+    html: '<a id="phone" href="tel:+48600100200">call</a>',
+    ec: {
+      leads: [
+        { source: 'newsletter', location: 'footer', id: LEAD_ID },
+        { source: 'newsletter', location: 'other', id: 'ba9876543210' },
+      ],
+    },
+  });
+
+  for (let i = 0; i < 100; i += 1) { clickSelector(page, '#phone'); }
+
+  assert.equal(page.events('generate_lead').length, 2);
+  assert.equal(engagementCount(page), ENGAGEMENT_EVENT_CAP);
 });

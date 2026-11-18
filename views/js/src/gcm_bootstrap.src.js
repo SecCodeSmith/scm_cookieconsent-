@@ -148,8 +148,13 @@
     }
 
     // === 5b. Microsoft Clarity — no request until analytics_storage is granted ===
-    // Withdrawal uses clarity('consent', false), NOT consentv2 denied: v2 denied
-    // restarts cookieless tracking, so data would keep flowing after withdrawal.
+    // Withdrawal sends clarity('stop'), NOT consent(false) / consentv2 denied:
+    // Clarity restarts cookieless tracking 250 ms after a denied consent, so
+    // data would keep flowing after withdrawal. update() runs this branch
+    // BEFORE gtag('consent','update'): Clarity's Google Consent Mode listener
+    // would otherwise send consentv2 denied first. Once stopped, that
+    // listener's consentv2 returns early.
+    var CLARITY_COOKIES = ['_clck', '_clsk'];
     var CLARITY_OFF = 0, CLARITY_RUNNING = 1, CLARITY_STOPPED = 2;
     var clarityState = CLARITY_OFF;
     var clarityAdStorage = '';
@@ -177,6 +182,32 @@
         claritySend('consentv2', { analytics_Storage: 'granted', ad_Storage: clarityAdStorage });
     }
 
+    function claritySetPageType() { claritySend('set', 'page_type', TAGS.pageType || ''); }
+
+    // Bare host plus every parent domain of the hostname.
+    function clarityCookieDomains() {
+        var parts = window.location.hostname.split('.');
+        var domains = [''];
+        for (var i = 0; i < parts.length; i++) {
+            domains.push('; domain=' + parts.slice(i).join('.'));
+        }
+        return domains;
+    }
+
+    function deleteClarityCookies() {
+        clarityCookieDomains().forEach(function (domain) {
+            CLARITY_COOKIES.forEach(function (name) {
+                document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + domain;
+            });
+        });
+    }
+
+    function stopClarity() {
+        claritySend('stop');
+        deleteClarityCookies();
+        clarityState = CLARITY_STOPPED;
+    }
+
     function startClarity(payload) {
         if (TAGS.clarityMask) {
             document.documentElement.setAttribute('data-clarity-mask', 'true');
@@ -184,10 +215,17 @@
         var alreadyPresent = typeof window.clarity === 'function';
         if (!alreadyPresent) { installClarityStub(); }
         sendClarityConsent(payload);
-        claritySend('set', 'page_type', TAGS.pageType || '');
-        if (!alreadyPresent && !document.querySelector('script[src*="clarity.ms/tag/"]')) {
+        claritySetPageType();
+        if (!alreadyPresent && !document.querySelector('script[src^="https://www.clarity.ms/tag/"]')) {
             injectClarityScript();
         }
+        clarityState = CLARITY_RUNNING;
+    }
+
+    function restartClarity(payload) {
+        claritySend('start');
+        sendClarityConsent(payload);
+        claritySetPageType();
         clarityState = CLARITY_RUNNING;
     }
 
@@ -195,13 +233,10 @@
         if (!TAGS.clarityId) { return; }
         if (payload.analytics_storage === 'granted') {
             if (clarityState === CLARITY_OFF) { startClarity(payload); }
-            else if (clarityState === CLARITY_STOPPED || payload.ad_storage !== clarityAdStorage) {
-                sendClarityConsent(payload);
-                clarityState = CLARITY_RUNNING;
-            }
+            else if (clarityState === CLARITY_STOPPED) { restartClarity(payload); }
+            else if (payload.ad_storage !== clarityAdStorage) { sendClarityConsent(payload); }
         } else if (clarityState === CLARITY_RUNNING) {
-            claritySend('consent', false);
-            clarityState = CLARITY_STOPPED;
+            stopClarity();
         }
     }
 
@@ -216,9 +251,9 @@
         var payload = buildPayload(storeObj);
         currentPayload = copyOf(payload);
         consentGeneration++;
+        isolated(applyClarityConsent, payload);
         if (GCM.enabled) { gtag('consent', 'update', payload); }
         isolated(applyMetaConsent, payload);
-        isolated(applyClarityConsent, payload);
         // Custom event for GTM triggers (fire tags on consent change)
         window.dataLayer.push({ event: 'scm_consent_update', scm_consent: payload });
         notifyConsentSubscribers(payload);

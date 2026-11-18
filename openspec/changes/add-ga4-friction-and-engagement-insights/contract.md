@@ -111,7 +111,7 @@ Load timing: every front-office file runs in `<head>`. `prestashop` (core JS) ap
 
 ## 5. Test hooks (only when `window.__SCM_TEST__` exists before load)
 
-- `__SCM_TEST__.friction = { redactMessage(s)->string, describeElement(el)->string, classifyCartError(requestedQty, product|null)->'out_of_stock'|'minimum_quantity'|'other', isRageBurst([{t,x,y}])->bool }`
+- `__SCM_TEST__.friction = { redactMessage(s)->string /* also scrubs current values (≥3 chars, case-insensitive) of input[type=text|email|tel], untyped inputs and textarea on the page, except search forms */, describeElement(el)->string, classifyCartError(requestedQty, product|null)->'out_of_stock'|'minimum_quantity'|'other', isRageBurst([{t,x,y}])->bool }`
   - `classifyCartError` reads `product.quantity`, `product.minimal_quantity` and `product.allow_oosp`, where truthy means back-orders are allowed.
 - `__SCM_TEST__.engagement = { contactMethodOf(href)->'phone'|'email'|'sms'|'whatsapp'|'messenger'|null, linkInfo(href, shopHost)->{ internal:bool, link_domain, link_url, file_extension:string|null, isAttachment:bool } }`
   - `isAttachment` is true when the query has `controller=attachment`, or the path ends in `/attachment` with an `id_attachment` param.

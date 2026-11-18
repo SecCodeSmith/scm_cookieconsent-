@@ -22,7 +22,7 @@ Every friction event SHALL be routed by the existing tag mode and pending queue 
 - **THEN** it is queued and delivered once, in order with the other queued events, after resolution
 
 ### Requirement: No form values or personal data in friction events
-Friction events SHALL NOT contain values typed by the visitor, other than the search term, which the `search` event already sends. They SHALL NOT contain e-mail addresses, phone numbers, customer, address or order identifiers, or the visible text of the clicked element. Any `error_message` SHALL have e-mail addresses and runs of six or more digits replaced by `[redacted]`, and SHALL be at most 100 characters.
+Friction events SHALL NOT contain values typed by the visitor, other than the search term, which the `search` event already sends. They SHALL NOT contain e-mail addresses, phone numbers, customer, address or order identifiers, or the visible text of the clicked element. Any `error_message` SHALL have e-mail addresses, runs of six or more digits, and any value currently typed into a form field on the page replaced by `[redacted]`. It SHALL be at most 100 characters.
 
 #### Scenario: Error message containing an e-mail
 - **WHEN** a shop error message reads `Address jan@example.com is not valid`
@@ -31,6 +31,10 @@ Friction events SHALL NOT contain values typed by the visitor, other than the se
 #### Scenario: Error message with a phone number
 - **WHEN** an error message contains `600123456`
 - **THEN** the event's `error_message` contains `[redacted]` in place of the digits
+
+#### Scenario: Message echoes a typed name
+- **WHEN** a module's error message repeats the name `Zbigniew Kowalski` the visitor typed into a form field
+- **THEN** the event's `error_message` contains `[redacted]` in place of the name
 
 #### Scenario: Long message
 - **WHEN** an error message is 250 characters long

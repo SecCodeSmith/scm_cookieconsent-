@@ -56,7 +56,7 @@ Rules for every task:
   - the recorder finds no `@` or digits from the filled personal data in any entry.
 
   Verify: `npx playwright test 06-friction` passes.
-- [ ] 3.5 Document `cart_error`, `voucher_rejected`, `form_error` and `shop_error` in the README event table and the admin GTM how-to (Polish), with the parameters to register as custom dimensions and the redaction rule. Verify: the event and parameter names in README equal the spec names (checked with a `grep` list in the task note).
+- [x] 3.5 Document `cart_error`, `voucher_rejected`, `form_error` and `shop_error` in the README event table and the admin GTM how-to (Polish), with the parameters to register as custom dimensions and the redaction rule. Verify: the event and parameter names in README equal the spec names (checked with a `grep` list in the task note).
 
 ## 4. Friction events: behaviour (consent-gated) and empty results
 
@@ -74,7 +74,7 @@ Rules for every task:
   - an out-of-stock demo product (set via `sql`) gives `view_out_of_stock`.
 
   Verify: `npx playwright test 06-friction` passes in full.
-- [ ] 4.5 Document the behaviour events (consent rule, caps, heuristics, the `form_abandon` GTM beacon note), `search_no_results`, `filter_no_results` and `view_out_of_stock` in the README and the admin how-to. Verify: README names equal the spec names.
+- [x] 4.5 Document the behaviour events (consent rule, caps, heuristics, the `form_abandon` GTM beacon note), `search_no_results`, `filter_no_results` and `view_out_of_stock` in the README and the admin how-to. Verify: README names equal the spec names.
 
 ## 5. Engagement events
 
@@ -100,7 +100,7 @@ Rules for every task:
   - a wishlist add as a logged-in customer gives `add_to_wishlist` in the ecommerce shape.
 
   First confirm in the stack that `contactform`, `ps_emailsubscription`, `ps_sharebuttons` and `blockwishlist` are installed in the demo, and install them in `stack.sh reset` if not. Verify: `npx playwright test 07-engagement` passes.
-- [ ] 5.5 Document the engagement events, the `generate_lead` key-event tip, the `outbound_click`/`document_download` vs enhanced-measurement note, the custom dimensions and the blockwishlist version note in the README and the admin how-to. Verify: README names equal the spec names.
+- [x] 5.5 Document the engagement events, the `generate_lead` key-event tip, the `outbound_click`/`document_download` vs enhanced-measurement note, the custom dimensions and the blockwishlist version note in the README and the admin how-to. Verify: README names equal the spec names.
 
 ## 6. Version, upgrade and integration checks
 

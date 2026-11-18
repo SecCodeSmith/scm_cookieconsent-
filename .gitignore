@@ -24,3 +24,6 @@ config_*.inc.php
 # E2E test output
 test-results/
 playwright-report/
+
+# Unit test dependencies
+tests/unit/node_modules/

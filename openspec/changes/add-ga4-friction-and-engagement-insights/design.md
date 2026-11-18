@@ -38,7 +38,7 @@ See proposal.md (Why). The current state that shapes the approach:
 ### D2. Read-only consent accessor in the bootstrap
 - The bootstrap keeps the current payload in a closure. It exposes `SCM_GCM.granted(signal)`, which returns a boolean, and `SCM_GCM.onConsent(fn)`, which is called after every `update()` with a copy of the payload.
 - `update()` keeps its exact behaviour and then notifies the subscribers. Subscriber errors are caught per subscriber, so one bad listener cannot break consent propagation.
-- The friction file attaches its behaviour listeners when `granted('analytics_storage')` becomes true. When it becomes false, the handlers check a `behaviourActive` flag and do nothing, and the `scroll` listener is removed.
+- The friction file attaches its behaviour listeners once at load. Every handler and timer callback checks `granted('analytics_storage')` at the moment it runs and returns early without it, so a grant or withdrawal takes effect immediately without subscribing to `onConsent`. *As implemented, leader-accepted 2026-11-18.*
 - *Alternative:* re-parse the `scm_consent` cookie in every file. Rejected: it duplicates the bootstrap logic and misses on-page changes until a reload.
 
 ### D3. Clarity loader in the bootstrap, after the Meta pattern
@@ -66,7 +66,7 @@ See proposal.md (Why). The current state that shapes the approach:
 - **`rage_click`.** A capture-phase `click` listener keeps the last clicks as (time, x, y, target descriptor). A burst is three or more clicks within 1000 ms, each within 30 px of the first. The event is emitted when the burst ends, after 1000 ms with no further click, so `click_count` is final. It is emitted once per descriptor per page.
 - **`dead_click`.** A candidate is a click on an `img`, or on an element whose computed `cursor` is `pointer`, that has no interactive ancestor. Interactive ancestors are `a[href]`, `button`, `input`, `select`, `textarea`, `label`, `summary`, `[role=button|link|tab|menuitem]`, `[onclick]`, `[data-toggle]` and `[data-bs-toggle]`, found by walking up the tree. For a candidate, the listener arms a `MutationObserver` on `document.body` (subtree, attributes, childList) plus `scroll`, `hashchange` and `pagehide` listeners for 1000 ms. If none fires, the event is emitted. At most 5 per page.
 - **`describeElement`** returns `tag#id.class1.class2`, lower-cased and truncated to 100. It never reads text, `value` or `href`.
-- **`scroll_depth`.** A passive `scroll` listener, throttled with `requestAnimationFrame` when available and 200 ms otherwise, emits 25, 50, 75 and 100 once each. It is not attached when `scrollHeight <= innerHeight`. The name is custom, because GA4's automatic `scroll` (90 %) must not be duplicated.
+- **`scroll_depth`.** A passive `scroll` listener, throttled with `requestAnimationFrame` when available and 200 ms otherwise, emits 25, 50, 75 and 100 once each. It returns early when `scrollHeight <= innerHeight` or consent is missing. The name is custom, because GA4's automatic `scroll` (90 %) must not be duplicated.
 - **`form_abandon`.**
   - *Trigger.* An `input` listener marks a tracked form as dirty and records the last field name and the count of distinct fields touched. On `submit` the form is cleared. The search widget form is excluded (`#search_widget form`, `[data-search-controller-url]`, `form[action*="controller=search"]`). On `pagehide`, or `visibilitychange` to hidden, one event is emitted per dirty form, and the form is then cleared so a return-and-leave does not double count.
   - *Delivery.* In direct `gtag` mode GA4 sends with its own beacon transport. In GTM mode the push is synchronous and container tags decide delivery. That is documented as a limitation.
@@ -121,6 +121,9 @@ See proposal.md (Why). The current state that shapes the approach:
 - [With only analytics consent, Clarity runs without cookies (it logs cookies only when both are granted), so each page is its own session] → Honest consent wins. This is documented for the merchant.
 - [GA4 quota or cardinality from `element`, `error_message`, `filter_query`] → 100-character cap, per-page caps, README advice to register only the dimensions needed.
 - [A Clarity tag injected by GTM without consent gating] → The module cannot control it. When the module did not start that Clarity, its consent calls reach the other instance only if it exposes `window.clarity` (D3). The admin notice and README warn against adding Clarity in GTM as well.
+
+- [Accepted residual privacy gaps of `redactMessage`, friction reviewer finding I1] Partial echoes of a typed value are not caught. HTML entities in PHP-side messages are not decoded. A server-only echo of data not typed on the current page (e.g. a payment module printing the card-holder name after a redirect) is caught only by the e-mail and digit rules. → The red-team privacy pass checks these. The 100-character cap limits exposure.
+- [Programmatic clicks not filtered (`isTrusted`)] A filter would break synthetic test events. Script floods are bounded by the 30-event cap.
 
 ## Migration Plan
 

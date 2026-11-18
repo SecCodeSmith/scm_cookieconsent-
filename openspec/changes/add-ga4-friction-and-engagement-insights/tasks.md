@@ -44,7 +44,7 @@ Rules for every task:
 ## 3. Friction events: shop-flow errors
 
 - [x] 3.1 Write `tests/unit/friction-errors.test.js` (red). It covers the `redactMessage` cases (an e-mail, `600123456`, `600 123 456`, a 250-character message, PL/DE/EN core messages unchanged) and `classifyCartError` (quantity above stock, below minimum, back-orders allowed, no product JSON). It also covers these spec scenarios: *Quantity above stock*, *Below minimum quantity*, *Successful add to cart*, *Unknown code*, *Accepted voucher*, *Wrong postcode at checkout*, *Browser blocks an empty required field*, *Failed login*, *Same errors after reload*, *Payment module returns an error*, *Page without errors*, *Friction event in GTM mode*, *Friction event in direct gtag.js mode*, *Event fired before tag mode is resolved*, *Script-driven flood* and *Payload inspected*.
-- [ ] 3.2 Create `views/js/scm_friction.js` with the emitter (`page_type`, a 30-per-page cap, `SCM_GCM.event` with direct-push fallback, Clarity mirror per D8) and the shop-flow handlers from D4. Register it in `hookDisplayHeader()` (priority 170, legacy `addJS` fallback). Verify: `node --test tests/unit` shows `fail 0` for `friction-errors.test.js`.
+- [x] 3.2 Create `views/js/scm_friction.js` with the emitter (`page_type`, a 30-per-page cap, `SCM_GCM.event` with direct-push fallback, Clarity mirror per D8) and the shop-flow handlers from D4. Register it in `hookDisplayHeader()` (priority 170, legacy `addJS` fallback). Verify: `node --test tests/unit` shows `fail 0` for `friction-errors.test.js`.
 - [ ] 3.3 Extend `buildEcommercePageData()` with `posted` and `pageErrors` (`php_self` whitelist constant, first message raw) per D4. Verify: `php -l`; a `php -r` stub run shows `pageErrors` only for whitelisted pages with non-empty `errors`.
 - [ ] 3.4 Write `tests/e2e/specs/06-friction.spec.js` part 1, in both tag modes:
   - add to cart beyond stock gives `cart_error` with `out_of_stock`;
@@ -61,7 +61,7 @@ Rules for every task:
 ## 4. Friction events: behaviour (consent-gated) and empty results
 
 - [x] 4.1 Write `tests/unit/friction-behaviour.test.js` (red). It covers: *Analytics consent not given*, *Consent granted during the visit*, *Consent withdrawn*, *Visitor hammers a button*, *Normal double click*, *Click on a product image without zoom*, *Click that opens something*, *Many dead clicks*, *Read to the middle*, *Scroll back up and down*, *Visitor leaves the address step*, *Form submitted*, *Search box*, *Unknown term*, *Term with results*, *Two facets with no match*, *Filter with products*, *Unavailable product*, *Unavailable combination* and *Back-orders allowed*. Use a fake clock for the 1000 ms windows.
-- [ ] 4.2 Implement the D5 behaviour listeners (attached through `SCM_GCM.onConsent`/`granted`) and the D6 client handlers in `scm_friction.js`. Verify: `node --test tests/unit` shows `fail 0` for `friction-behaviour.test.js` and still `fail 0` for every earlier file.
+- [x] 4.2 Implement the D5 behaviour listeners (attached through `SCM_GCM.onConsent`/`granted`) and the D6 client handlers in `scm_friction.js`. Verify: `node --test tests/unit` shows `fail 0` for `friction-behaviour.test.js` and still `fail 0` for every earlier file.
 - [ ] 4.3 Add `searchEmpty` and `unavailable` (with item) to `buildEcommercePageData()` per D6. Verify: `php -l`; a `php -r` stub run gives `searchEmpty: true` for an empty listing and `unavailable` only when stock ≤ 0 and back-orders are off.
 - [ ] 4.4 Extend `06-friction.spec.js` part 2:
   - no behaviour events before consent;

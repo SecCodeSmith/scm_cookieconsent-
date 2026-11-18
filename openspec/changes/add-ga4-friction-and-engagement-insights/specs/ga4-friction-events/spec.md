@@ -116,7 +116,7 @@ When the cart, checkout, order-confirmation, authentication, registration, passw
 - **THEN** no `rage_click` event is emitted
 
 ### Requirement: Rage click
-The storefront SHALL emit `rage_click` when at least 3 clicks land within 1 second inside a 30-pixel radius. It SHALL carry `element` (tag name, id and up to two class names, at most 100 characters) and `click_count`. One burst SHALL emit one event, and the same element SHALL emit at most one per page view.
+The storefront SHALL emit `rage_click` when at least 3 clicks land within 1 second inside a 30-pixel radius. It SHALL carry `element` (tag name, id and up to two class names, digits replaced by `n`, at most 100 characters) and `click_count`. One burst SHALL emit one event, and the same element SHALL emit at most one per page view.
 
 #### Scenario: Visitor hammers a button
 - **WHEN** a visitor clicks the add-to-cart button four times within one second

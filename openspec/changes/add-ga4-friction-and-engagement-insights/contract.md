@@ -19,6 +19,10 @@ Specs and design.md decide behaviour. This file fixes only the names, shapes and
   - `opts.prestashop`: extra props.
   - `opts.url`: default `https://shop.test/`.
   - `opts.testHooks: true`: defines `window.__SCM_TEST__ = {}` before load.
+  - `opts.beforeLoad(window)`: runs before the bootstrap, e.g. to pre-install `window.clarity`.
+  - `opts.config`: merged over the default `SCM_GCM_DATA.config`.
+  - Accepted by the leader, 2026-11-18.
+  - The loader has its own fake clock. jsdom's own `DOMContentLoaded` is suppressed; only `ready()` fires it. `readyState` is `'loading'` until then.
 - What `loadStorefront` returns:
   - `{ window, document, dataLayer() /* normalised copy */, events(name) /* flat or ecommerce entries for that event name */, clarityCalls() /* arrays from window.clarity.q, Arguments → plain arrays */, injectedScripts() /* src list */, emit(name, payload) /* prestashop.emit */, ready() /* dispatch DOMContentLoaded */, grant(storeObj) /* SCM_GCM.update(storeObj) */, clock }`.
   - Fake timers come from `node:test`'s `mock.timers` (enable `setTimeout` and `Date`) or an equivalent clock with `clock.tick(ms)`.

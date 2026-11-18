@@ -655,7 +655,7 @@
                 <div class="col-lg-4">
                     <input type="text" name="SCM_COOKIE_CLARITY_ID" value="{$scm_config.CLARITY_ID|escape:'html':'UTF-8'}" class="form-control" placeholder="np. 3t0wlogvdz" pattern="\s*[A-Za-z0-9]{literal}{8,12}{/literal}\s*">
                     <p class="help-block">
-                        {l s='8–12 małych liter i cyfr (z adresu clarity.ms/tag/… w panelu Clarity). Clarity NIE jest ładowane, dopóki użytkownik nie zaakceptuje kategorii analitycznej (analytics_storage); po wycofaniu zgody moduł wywołuje clarity("consent", false) i cookies _clck/_clsk są usuwane. Na stronach konta i zamówienia treść jest maskowana. Pusta wartość wyłącza integrację.' mod='scm_cookieconsent'}
+                        {l s='8–12 małych liter i cyfr (z adresu clarity.ms/tag/… w panelu Clarity). Clarity NIE jest ładowane, dopóki użytkownik nie zaakceptuje kategorii analitycznej (analytics_storage); po wycofaniu zgody moduł zatrzymuje Clarity (bez wznowienia w trybie bez cookies) i usuwa cookies _clck/_clsk. Na stronach konta i zamówienia treść jest maskowana. Pusta wartość wyłącza integrację.' mod='scm_cookieconsent'}
                     </p>
                 </div>
             </div>

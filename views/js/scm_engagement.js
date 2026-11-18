@@ -105,8 +105,9 @@
 
     function pushFlat(name, params) {
         var gcm = bootstrapOf('event');
-        if (!gcm || !reserveEventSlot()) { return; }
+        if (!gcm || !reserveEventSlot()) { return false; }
         gcm.event(name, withPageType(params));
+        return true;
     }
 
     // Ecommerce shape: page_type travels inside the ecommerce params in every mode.
@@ -272,8 +273,7 @@
         if (!lead || !lead.id || !lead.source || !once(LEAD_KEY_PREFIX + lead.id)) { return; }
         var params = { lead_source: String(lead.source) };
         if (lead.location) { params.form_location = String(lead.location); }
-        pushFlat('generate_lead', params);
-        mirrorToClarity('generate_lead');
+        if (pushFlat('generate_lead', params)) { mirrorToClarity('generate_lead'); }
     }
 
     function emitLeads() {

@@ -39,6 +39,7 @@
 
     var ANALYTICS_SIGNAL = 'analytics_storage';
     var MAX_EVENTS_PER_PAGE = 30;
+    var NON_PRIORITY_EVENT = 'scroll_depth';
     var MAX_DEAD_CLICKS_PER_PAGE = 5;
     var MAX_TEXT_LENGTH = 100;
     var RAGE_MIN_CLICKS = 3;
@@ -108,9 +109,10 @@
         window.SCM_GCM.event(name, payload);
     }
 
+    // scroll_depth fires on every long page: it is mirrored but never upgrades the recording.
     function mirrorToClarity(name) {
         if (window.SCM_GCM && typeof window.SCM_GCM.clarity === 'function') {
-            window.SCM_GCM.clarity(name, true);
+            window.SCM_GCM.clarity(name, name !== NON_PRIORITY_EVENT);
         }
     }
 

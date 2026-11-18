@@ -28,7 +28,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ANALYTICS, MARKETING, fixture, product, productDetailsHtml, loadFriction, eventsOf,
-  flushMutations, click, typeInto, submit, handleError,
+  flushMutations, click, typeInto, pointerDown, focusAndType, submit, handleError,
 } = require('./fixtures/friction/helpers');
 
 const CLARITY_ID = 'abc12345xy';
@@ -687,4 +687,172 @@ test('Friction event after Clarity consent is withdrawn is not mirrored', () => 
 
   assert.equal(eventsOf(page, 'cart_error').length, 1, 'the GA4 event is still delivered');
   assert.deepEqual(mirroredCalls(page), []);
+});
+
+/* ---------- contract section 8: R3 to R6 ---------- */
+
+test('R3 a rage burst in progress when consent is withdrawn emits nothing', () => {
+  const page = loadFriction({ html: BUTTON, consent: ANALYTICS });
+  page.ready();
+  const button = page.document.getElementById('add-to-cart');
+  click(page, button, 100, 100);
+  page.clock.tick(100);
+  click(page, button, 100, 100);
+  page.clock.tick(100);
+  page.grant({});
+  click(page, button, 100, 100);
+  page.clock.tick(1500);
+
+  assert.equal(eventsOf(page, 'rage_click').length, 0);
+});
+
+test('R3 a burst finished before withdrawal drops its event when the timer fires after it', () => {
+  const page = loadFriction({ html: BUTTON, consent: ANALYTICS });
+  page.ready();
+  const button = page.document.getElementById('add-to-cart');
+  for (let i = 0; i < 4; i++) { click(page, button, 100, 100); page.clock.tick(100); }
+  page.grant({});
+  page.clock.tick(1500);
+
+  assert.equal(eventsOf(page, 'rage_click').length, 0);
+});
+
+test('R3 a dead-click watch armed before withdrawal emits nothing when its timer fires', async () => {
+  const page = loadFriction({ html: PRODUCT_IMAGE, consent: ANALYTICS });
+  page.ready();
+  click(page, page.document.getElementById('cover'), 300, 300);
+  await flushMutations();
+  page.grant({});
+  page.clock.tick(1500);
+  await flushMutations();
+
+  assert.equal(eventsOf(page, 'dead_click').length, 0);
+});
+
+const DISABLED_BUTTON = '<button id="buy" class="btn btn-primary" type="button" disabled>Buy</button>';
+
+test('R4 four pointerdown events on a disabled button give one rage_click with click_count 4', () => {
+  const page = loadFriction({ html: DISABLED_BUTTON, consent: ANALYTICS });
+  page.ready();
+  const button = page.document.getElementById('buy');
+  for (let i = 0; i < 4; i++) { pointerDown(page, button, 100, 100); page.clock.tick(100); }
+  page.clock.tick(1500);
+
+  const delivered = eventsOf(page, 'rage_click');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].click_count, 4);
+});
+
+test('R4 a pointerdown followed by its click counts once per press', () => {
+  const page = loadFriction({ html: BUTTON, consent: ANALYTICS });
+  page.ready();
+  const button = page.document.getElementById('add-to-cart');
+  for (let i = 0; i < 4; i++) {
+    pointerDown(page, button, 100, 100);
+    click(page, button, 100, 100);
+    page.clock.tick(100);
+  }
+  page.clock.tick(1500);
+
+  const delivered = eventsOf(page, 'rage_click');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].click_count, 4);
+});
+
+test('R4 two presses with pointerdown and click are not a rage burst', () => {
+  const page = loadFriction({ html: BUTTON, consent: ANALYTICS });
+  page.ready();
+  const button = page.document.getElementById('add-to-cart');
+  for (let i = 0; i < 2; i++) {
+    pointerDown(page, button, 100, 100);
+    click(page, button, 100, 100);
+    page.clock.tick(100);
+  }
+  page.clock.tick(1500);
+
+  assert.equal(eventsOf(page, 'rage_click').length, 0);
+});
+
+test('R4 click-only (synthetic) clicks still count', () => {
+  const page = loadFriction({ html: BUTTON, consent: ANALYTICS });
+  page.ready();
+  rageBurst(page, page.document.getElementById('add-to-cart'), 3, 100);
+
+  assert.equal(eventsOf(page, 'rage_click').length, 1);
+});
+
+for (const [label, facetUrl] of [
+  ['plain slash', '?q=Size-XL/Color-Pink'],
+  ['full url, encoded slash', 'https://shop.test/3-clothes?q=Size-XL%2FColor-Pink'],
+]) {
+  test('R5 filter_query comes from the updateFacets url (' + label + ')', () => {
+    const page = categoryPage();
+    page.emit('updateFacets', facetUrl);
+    page.emit('updateProductList', { products: [], current_url: '/3-clothes' });
+
+    const delivered = eventsOf(page, 'filter_no_results');
+    assert.equal(delivered.length, 1);
+    assert.equal(delivered[0].filter_query, 'Size-XL/Color-Pink');
+  });
+}
+
+test('R5 a remembered facet url is used once, then the next list falls back to current_url', () => {
+  const page = categoryPage();
+  page.emit('updateFacets', '?q=Size-XL');
+  page.emit('updateProductList', { products: [{ id_product: 1, name: 'Mug', price_amount: 1 }], current_url: '/3-clothes' });
+  page.emit('updateProductList', { products: [], current_url: '/3-clothes?q=Color-Pink' });
+
+  const delivered = eventsOf(page, 'filter_no_results');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].filter_query, 'Color-Pink');
+});
+
+const ADDRESS_FORM = '<form id="address-form" action="/address" method="post">' +
+  '<select id="id_country" name="id_country"><option value="1">Poland</option><option value="2">Germany</option></select>' +
+  '<input name="city"><input name="postcode"></form>';
+
+function addressPage() {
+  const page = loadFriction({ html: ADDRESS_FORM, consent: ANALYTICS, pageName: 'address' });
+  page.ready();
+  return page;
+}
+
+test('R6 a programmatic change on an unfocused select gives no form_abandon', () => {
+  const page = addressPage();
+  const select = page.document.getElementById('id_country');
+  select.value = '2';
+  select.dispatchEvent(new page.window.Event('change', { bubbles: true }));
+  hidePage(page);
+
+  assert.equal(eventsOf(page, 'form_abandon').length, 0);
+});
+
+test('R6 a programmatic input event on an unfocused field gives no form_abandon', () => {
+  const page = addressPage();
+  typeInto(page, page.document.querySelector('[name="city"]'), 'Warszawa');
+  hidePage(page);
+
+  assert.equal(eventsOf(page, 'form_abandon').length, 0);
+});
+
+test('R6 focusin and input on two fields count both', () => {
+  const page = addressPage();
+  focusAndType(page, page.document.querySelector('[name="city"]'), 'Warszawa');
+  focusAndType(page, page.document.querySelector('[name="postcode"]'), '00-001');
+  hidePage(page);
+
+  const delivered = eventsOf(page, 'form_abandon');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].fields_filled, 2);
+  assert.equal(delivered[0].last_field, 'postcode');
+});
+
+test('R6 a form submitted earlier in the page view never reports form_abandon', () => {
+  const page = addressPage();
+  focusAndType(page, page.document.querySelector('[name="city"]'), 'Warszawa');
+  submit(page, page.document.getElementById('address-form'));
+  focusAndType(page, page.document.querySelector('[name="postcode"]'), '00-001');
+  hidePage(page);
+
+  assert.equal(eventsOf(page, 'form_abandon').length, 0);
 });

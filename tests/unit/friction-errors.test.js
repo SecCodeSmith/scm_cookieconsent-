@@ -22,7 +22,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ANALYTICS, MODES, fixture, product, productDetailsHtml, loadFriction, eventsOf,
-  frictionEventsOf, flushMutations, click, typeInto, markInvalid, submit, handleError,
+  frictionEventsOf, flushMutations, click, typeInto, pointerDown, markInvalid, submit, handleError,
 } = require('./fixtures/friction/helpers');
 
 const STOCK_MESSAGE_PL = 'Nie ma wystarczającej ilości produktu w magazynie.';
@@ -684,4 +684,116 @@ test('form_error: digits in the form id are reported as n', () => {
   const delivered = eventsOf(page, 'form_error');
   assert.equal(delivered.length, 1);
   assert.equal(delivered[0].form_id, 'address-form-n');
+});
+
+/* ---------- contract section 8: R1 and R2 (browser-blocked submits, server-rendered errors) ---------- */
+
+const SIX_FIELD_FORM = '<form id="contact-form" action="/contact" method="post">' +
+  ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].map((n) => '<input name="' + n + '" required>').join('') +
+  '<button type="submit" id="send">Send</button></form>';
+
+function sixFieldPage() {
+  const page = loadFriction({ pageName: 'contact', html: SIX_FIELD_FORM });
+  page.document.getElementById('send').addEventListener('click', (event) => event.preventDefault());
+  page.ready();
+  return page;
+}
+
+function invalidFields(page, names) {
+  names.forEach((name) => markInvalid(page, page.document.querySelector('[name="' + name + '"]')));
+}
+
+test('R1 invalid events from a script checkValidity() without a submit attempt emit no form_error', () => {
+  const page = loadFriction({ pageName: 'registration', html: fixture('registration-form') });
+  page.ready();
+  page.document.getElementById('customer-form').checkValidity();
+  page.clock.tick(200);
+  page.document.getElementById('customer-form').reportValidity();
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+test('R1 a user submit attempt gives exactly one form_error listing all six fields', () => {
+  const page = sixFieldPage();
+  click(page, page.document.getElementById('send'));
+  invalidFields(page, ['f1', 'f2', 'f3']);
+  page.clock.tick(20);
+  invalidFields(page, ['f4', 'f5', 'f6']);
+  page.clock.tick(100);
+
+  const delivered = eventsOf(page, 'form_error');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].form_id, 'contact-form');
+  assert.deepEqual(fields(delivered[0]).sort(), ['f1', 'f2', 'f3', 'f4', 'f5', 'f6']);
+});
+
+for (const [how, attempt] of [
+  ['submit event', (page) => submit(page, page.document.getElementById('contact-form'))],
+  ['pointerdown on the submit button', (page) => pointerDown(page, page.document.getElementById('send'))],
+  ['Enter keydown in a field', (page) => page.document.querySelector('[name="f1"]').dispatchEvent(
+    new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))],
+]) {
+  test('R1 a user submit attempt by ' + how + ' counts', () => {
+    const page = sixFieldPage();
+    attempt(page);
+    invalidFields(page, ['f1', 'f2']);
+    page.clock.tick(100);
+
+    assert.equal(eventsOf(page, 'form_error').length, 1);
+  });
+}
+
+test('R1 an attempt older than one second does not count', () => {
+  const page = sixFieldPage();
+  click(page, page.document.getElementById('send'));
+  page.clock.tick(1500);
+  invalidFields(page, ['f1', 'f2']);
+  page.clock.tick(100);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+test('R2 a checkout re-render with error markup after DOMContentLoaded adds no form_error', () => {
+  const page = loadFriction({
+    pageName: 'checkout',
+    ec: { posted: true },
+    html: fixture('checkout-addresses-step-postcode-error'),
+  });
+  page.ready();
+  page.clock.tick(10);
+  assert.equal(eventsOf(page, 'form_error').length, 1, 'the initial scan reports the posted errors once');
+
+  page.document.body.innerHTML = fixture('checkout-addresses-step-postcode-error');
+  page.emit('updatedAddressForm', {});
+  page.emit('changedCheckoutStep', {});
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 1);
+});
+
+test('R2 error markup that appears only after an AJAX re-render is never scanned', () => {
+  const page = loadFriction({ pageName: 'checkout', ec: { posted: true }, html: fixture('checkout-addresses-step') });
+  page.ready();
+  page.clock.tick(10);
+  page.document.body.innerHTML = fixture('checkout-addresses-step-postcode-error');
+  page.emit('updatedAddressForm', {});
+  page.emit('changedCheckoutStep', {});
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+test('R2 a GET page with error markup and a re-render emits nothing', () => {
+  const page = loadFriction({
+    pageName: 'checkout',
+    ec: { posted: false },
+    html: fixture('checkout-addresses-step-postcode-error'),
+  });
+  page.ready();
+  page.emit('updatedAddressForm', {});
+  page.emit('changedCheckoutStep', {});
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
 });

@@ -102,6 +102,20 @@ function click(page, element, x, y) {
   }));
 }
 
+function pointerDown(page, element, x, y) {
+  const Ctor = page.window.PointerEvent || page.window.MouseEvent;
+  element.dispatchEvent(new Ctor('pointerdown', {
+    bubbles: true, cancelable: true, clientX: x === undefined ? 10 : x, clientY: y === undefined ? 10 : y,
+  }));
+}
+
+/** A real user typing: the field gets focus first, then input. */
+function focusAndType(page, field, value) {
+  field.dispatchEvent(new page.window.FocusEvent('focusin', { bubbles: true }));
+  field.value = value;
+  field.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+}
+
 function typeInto(page, field, value) {
   field.value = value;
   field.dispatchEvent(new page.window.Event('input', { bubbles: true }));
@@ -134,6 +148,8 @@ module.exports = {
   flushMutations,
   click,
   typeInto,
+  pointerDown,
+  focusAndType,
   markInvalid,
   submit,
   handleError,

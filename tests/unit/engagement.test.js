@@ -1240,3 +1240,19 @@ test('generate_lead counts toward the cap', () => {
   assert.equal(page.events('generate_lead').length, 2);
   assert.equal(engagementCount(page), ENGAGEMENT_EVENT_CAP);
 });
+
+test('Capped engagement events are not mirrored to Clarity', () => {
+  const leads = [];
+  for (let i = 0; i < 32; i += 1) {
+    leads.push({ source: 'newsletter', location: 'footer', id: String(i).padStart(12, '0') });
+  }
+  const page = startedPage({
+    consent: ANALYTICS,
+    tags: { clarityId: 'abc12345xy' },
+    ec: { leads },
+  });
+
+  assert.equal(page.events('generate_lead').length, 30);
+  const mirrored = page.clarityCalls().filter((call) => call[0] === 'event' && call[1] === 'generate_lead');
+  assert.equal(mirrored.length, 30, 'a lead dropped by the cap must not reach Clarity');
+});

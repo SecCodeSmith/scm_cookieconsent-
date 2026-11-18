@@ -553,6 +553,17 @@
                         {/if}
                     </td>
                 </tr>
+                <tr>
+                    <td><strong>Microsoft Clarity</strong></td>
+                    <td>
+                        {if $scm_config.CLARITY_ID}
+                            <span class="scm-badge scm-badge-success"><i class="icon-check"></i> {l s='Aktywny' mod='scm_cookieconsent'}</span>
+                            <code class="scm-code">{$scm_config.CLARITY_ID|escape:'html':'UTF-8'}</code>
+                        {else}
+                            <span class="scm-badge scm-badge-default">{l s='Nieskonfigurowany' mod='scm_cookieconsent'}</span>
+                        {/if}
+                    </td>
+                </tr>
             </tbody>
         </table>
 
@@ -631,6 +642,20 @@
                     <input type="text" name="SCM_COOKIE_META_PIXEL_ID" value="{$scm_config.META_PIXEL_ID|escape:'html':'UTF-8'}" class="form-control" placeholder="np. 1234567890123456" pattern="[0-9]{literal}{5,20}{/literal}">
                     <p class="help-block">
                         {l s='Skrypt Meta Pixel NIE jest ładowany, dopóki użytkownik nie zaakceptuje kategorii marketingowej (sygnał ad_storage) — żadne żądanie nie opuszcza przeglądarki przed zgodą (wymóg UODO / EROD 5/2020). Po zgodzie pixel startuje natychmiast, bez przeładowania strony; po wycofaniu zgody wywoływane jest fbq("consent","revoke"), a cookies _fbp/_fbc są usuwane.' mod='scm_cookieconsent'}
+                    </p>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="scm-fieldset">
+            <legend>{l s='Microsoft Clarity' mod='scm_cookieconsent'}</legend>
+
+            <div class="form-group">
+                <label class="control-label col-lg-3">{l s='Microsoft Clarity — ID projektu' mod='scm_cookieconsent'}</label>
+                <div class="col-lg-4">
+                    <input type="text" name="SCM_COOKIE_CLARITY_ID" value="{$scm_config.CLARITY_ID|escape:'html':'UTF-8'}" class="form-control" placeholder="np. 3t0wlogvdz" pattern="\s*[A-Za-z0-9]{literal}{8,12}{/literal}\s*">
+                    <p class="help-block">
+                        {l s='8–12 małych liter i cyfr (z adresu clarity.ms/tag/… w panelu Clarity). Clarity NIE jest ładowane, dopóki użytkownik nie zaakceptuje kategorii analitycznej (analytics_storage); po wycofaniu zgody moduł wywołuje clarity("consent", false) i cookies _clck/_clsk są usuwane. Na stronach konta i zamówienia treść jest maskowana. Pusta wartość wyłącza integrację.' mod='scm_cookieconsent'}
                     </p>
                 </div>
             </div>

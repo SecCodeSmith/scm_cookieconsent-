@@ -30,6 +30,38 @@ class Scm_Cookieconsent extends Module
     /** Context-cookie key holding a pending GA4 account event (login / sign_up). */
     const GA4_PENDING_COOKIE = 'scm_ga4_evt';
 
+    /** Context-cookie key holding pending GA4 generate_lead tokens (comma list). */
+    const GA4_LEAD_COOKIE = 'scm_ga4_lead';
+
+    /** ps_emailsubscription's NEWSLETTER_SUBSCRIPTION action, as posted (string). */
+    const NEWSLETTER_SUBSCRIBE_ACTION = '0';
+
+    /** Clarity project IDs: lower-case letters and digits, defensive 8-12 range. */
+    const CLARITY_ID_PATTERN = '/^[a-z0-9]{8,12}\z/';
+
+    /** Longest page error message handed to the storefront (JS truncates further). */
+    const PAGE_ERROR_MAX_LENGTH = 200;
+
+    /** Pending lead tokens a cookie may carry: token => [source, location]. */
+    private static $GA4_LEAD_TOKENS = [
+        'newsletter:footer'       => ['newsletter', 'footer'],
+        'newsletter:other'        => ['newsletter', 'other'],
+        'newsletter:registration' => ['newsletter', 'registration'],
+    ];
+
+    /** Pages (php_self) where Clarity must mask everything: account, checkout, auth. */
+    private static $CLARITY_SENSITIVE_PAGES = [
+        'order', 'order-confirmation', 'authentication', 'registration', 'password',
+        'my-account', 'identity', 'address', 'addresses', 'history', 'order-detail',
+        'order-slip', 'discount', 'guest-tracking',
+    ];
+
+    /** Pages (php_self) whose controller errors are reported as shop_error. */
+    private static $GA4_ERROR_PAGES = [
+        'cart', 'order', 'order-confirmation', 'authentication', 'registration',
+        'password', 'address', 'identity', 'contact',
+    ];
+
     /** Listing controllers (php_self) that emit view_item_list. */
     private static $GA4_LIST_PAGES = ['category', 'search', 'manufacturer', 'supplier', 'new-products', 'best-sales', 'prices-drop'];
 
@@ -37,7 +69,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '1.8.0';
+        $this->version       = '1.9.0';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -149,6 +181,8 @@ class Scm_Cookieconsent extends Module
             // GA4 login / sign_up events (see hookActionAuthentication)
             && $this->registerHook('actionAuthentication')
             && $this->registerHook('actionCustomerAccountAdd')
+            // GA4 generate_lead for newsletter sign-ups (see hookActionNewsletterRegistrationAfter)
+            && $this->registerHook('actionNewsletterRegistrationAfter')
             && $this->createTable()
             && $this->seedDefaults()
             && $this->installConfig();
@@ -469,6 +503,7 @@ class Scm_Cookieconsent extends Module
             'ADS_CONVERSION_LABEL' => '',
             'ADS_FORCE_DIRECT'     => 0,
             'META_PIXEL_ID' => '',
+            'CLARITY_ID'    => '',
         ];
 
         foreach ($defaults as $key => $value) {
@@ -496,7 +531,7 @@ class Scm_Cookieconsent extends Module
             'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
             'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN',
             'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
+            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
         ];
 
         foreach (self::getTextKeys() as $textKey) {
@@ -695,6 +730,7 @@ class Scm_Cookieconsent extends Module
         $ga4  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GA4_ID')));
         $ads  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_ID')));
         $meta = trim(Tools::getValue(self::CONFIG_PREFIX . 'META_PIXEL_ID'));
+        $clarity = Tools::strtolower(trim(Tools::getValue(self::CONFIG_PREFIX . 'CLARITY_ID')));
         // Conversion labels are case-sensitive — never uppercase them.
         $label = trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL'));
         $force = (int) Tools::getValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') ? 1 : 0;
@@ -713,6 +749,9 @@ class Scm_Cookieconsent extends Module
         if ($meta !== '' && !preg_match('/^[0-9]{5,20}$/', $meta)) {
             $errors[] = $this->l('Identyfikator Meta Pixel musi składać się wyłącznie z cyfr (5–20 znaków).');
         }
+        if ($clarity !== '' && !preg_match(self::CLARITY_ID_PATTERN, $clarity)) {
+            $errors[] = $this->l('Identyfikator projektu Microsoft Clarity musi składać się z małych liter i cyfr (8–12 znaków), np. 3t0wlogvdz.');
+        }
         if ($label !== '' && !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $label)) {
             $errors[] = $this->l('Etykieta konwersji Google Ads może zawierać tylko litery, cyfry, „_” i „-” (4–40 znaków) — wpisz część po ukośniku z send_to, np. AbCdEfGh_123.');
         }
@@ -728,6 +767,7 @@ class Scm_Cookieconsent extends Module
         Configuration::updateValue(self::CONFIG_PREFIX . 'GA4_ID',        $ga4);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_ID',        $ads);
         Configuration::updateValue(self::CONFIG_PREFIX . 'META_PIXEL_ID', $meta);
+        Configuration::updateValue(self::CONFIG_PREFIX . 'CLARITY_ID', $clarity);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL', $label);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT', $force);
 
@@ -747,6 +787,9 @@ class Scm_Cookieconsent extends Module
         }
         if ($force && $ads === '') {
             $output .= $this->displayInformation($this->l('Opcja bezpośredniego wysyłania konwersji nie ma efektu bez identyfikatora Google Ads.'));
+        }
+        if ($clarity !== '') {
+            $output .= $this->displayInformation($this->l('Microsoft Clarity: wymień Microsoft Clarity oraz pliki cookie _clck i _clsk w kategorii analitycznej i w polityce prywatności, ustaw w panelu Clarity maskowanie treści na „Strict” oraz pamiętaj, że Clarity nie może być używane w serwisach skierowanych do osób poniżej 18. roku życia. Moduł nie zmienia kategorii ani tekstów zgód.'));
         }
 
         return $output;
@@ -951,7 +994,7 @@ class Scm_Cookieconsent extends Module
             'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
             'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN',
             'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
+            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
         ];
 
         $out = [];
@@ -1081,10 +1124,22 @@ class Scm_Cookieconsent extends Module
                 'modules/' . $this->name . '/views/js/scm_ecommerce.js',
                 ['position' => 'head', 'priority' => 160]
             );
+            $controller->registerJavascript(
+                'module-scm_cookieconsent-friction',
+                'modules/' . $this->name . '/views/js/scm_friction.js',
+                ['position' => 'head', 'priority' => 170]
+            );
+            $controller->registerJavascript(
+                'module-scm_cookieconsent-engagement',
+                'modules/' . $this->name . '/views/js/scm_engagement.js',
+                ['position' => 'head', 'priority' => 180]
+            );
         } else {
             $controller->addCSS($this->_path . 'views/css/scm_cookieconsent.css');
             $controller->addJS($this->_path . 'views/js/scm_cookieconsent.min.js');
             $controller->addJS($this->_path . 'views/js/scm_ecommerce.js');
+            $controller->addJS($this->_path . 'views/js/scm_friction.js');
+            $controller->addJS($this->_path . 'views/js/scm_engagement.js');
         }
 
         // CRITICAL: emit GCM v2 bootstrap inline in <head>, BEFORE GTM/gtag.js can load.
@@ -1107,6 +1162,8 @@ class Scm_Cookieconsent extends Module
             'region'          => array_values(array_filter(array_map('trim', explode(',', (string) $cfg['GCM_REGION'])))),
         ];
 
+        $pageType = $this->currentPageType();
+
         $tagsConfig = [
             'gtmId'       => trim((string) $cfg['GTM_ID']),
             'ga4Id'       => trim((string) $cfg['GA4_ID']),
@@ -1114,6 +1171,9 @@ class Scm_Cookieconsent extends Module
             'metaPixelId' => trim((string) $cfg['META_PIXEL_ID']),
             'adsConversionLabel' => trim((string) $cfg['ADS_CONVERSION_LABEL']),
             'adsForceDirect'     => (bool) (int) $cfg['ADS_FORCE_DIRECT'],
+            'clarityId'          => trim((string) $cfg['CLARITY_ID']),
+            'clarityMask'        => in_array($pageType, self::$CLARITY_SENSITIVE_PAGES, true),
+            'pageType'           => $pageType,
         ];
 
         $this->context->smarty->assign([
@@ -1390,10 +1450,20 @@ class Scm_Cookieconsent extends Module
             'shipping'  => null,
             'userEvent' => $this->takePendingUserEvent(),
             'search'    => '',
+            'pageType'    => '',
+            'posted'      => false,
+            'pageErrors'  => null,
+            'searchEmpty' => false,
+            'unavailable' => null,
+            'leads'       => [],
         ];
 
-        $controller = $this->context->controller;
-        $pageName   = isset($controller->php_self) ? (string) $controller->php_self : '';
+        $pageName = $this->currentPageType();
+
+        $data['pageType']   = $pageName;
+        $data['posted']     = $this->requestIsPost();
+        $data['pageErrors'] = $this->buildPageErrors($pageName);
+        $data['leads']      = $this->collectLeads($pageName);
 
         if ($pageName === 'product') {
             $product = $this->context->smarty->getTemplateVars('product');
@@ -1404,11 +1474,15 @@ class Scm_Cookieconsent extends Module
                     'idProductAttribute' => (int) self::ga4Val($product, 'id_product_attribute', 0),
                     'ecommerce'          => ['currency' => $iso, 'value' => $item['price'], 'items' => [$item]],
                 ];
+                if (self::isUnavailableProduct($product)) {
+                    $data['unavailable'] = ['item' => $item];
+                }
             }
         } elseif (in_array($pageName, self::$GA4_LIST_PAGES, true)) {
             $data['list'] = $this->buildGa4List($pageName, $idLang);
             if ($pageName === 'search') {
-                $data['search'] = $this->getGa4SearchTerm();
+                $data['search']      = $this->getGa4SearchTerm();
+                $data['searchEmpty'] = $data['list'] === null;
             }
         } elseif ($pageName === 'order' || $pageName === 'checkout') {
             $data['coupon']   = $this->getCartCouponString();
@@ -1416,6 +1490,89 @@ class Scm_Cookieconsent extends Module
         }
 
         return $data;
+    }
+
+    private function currentPageType()
+    {
+        $controller = $this->context->controller;
+
+        return isset($controller->php_self) ? (string) $controller->php_self : '';
+    }
+
+    private function requestIsPost()
+    {
+        return isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST';
+    }
+
+    /** Out of stock and not orderable (stock <= 0 and back-orders not allowed). */
+    private static function isUnavailableProduct($presented)
+    {
+        return (int) self::ga4Val($presented, 'quantity', 1) <= 0
+            && !self::ga4Val($presented, 'allow_oosp', false);
+    }
+
+    /**
+     * { count, message } for the controller's errors on whitelisted pages.
+     * The message is the first error, tags stripped and capped; the storefront
+     * redacts personal data before it is sent anywhere (redactMessage in JS).
+     */
+    private function buildPageErrors($pageName)
+    {
+        if (!in_array($pageName, self::$GA4_ERROR_PAGES, true)) {
+            return null;
+        }
+
+        $errors = $this->collectPageErrors();
+        if (!$errors) {
+            return null;
+        }
+
+        $first   = reset($errors);
+        $message = is_scalar($first) ? trim(strip_tags((string) $first)) : '';
+
+        return [
+            'count'   => count($errors),
+            'message' => Tools::substr($message, 0, self::PAGE_ERROR_MAX_LENGTH),
+        ];
+    }
+
+    /**
+     * Errors of this request plus errors carried over a redirect: core hands
+     * those to Smarty as notifications.error (never back into controller->errors).
+     * Treated as untrusted text: the cookie fallback of core is client-controlled.
+     */
+    private function collectPageErrors()
+    {
+        $errors = $this->context->controller->errors;
+        $errors = is_array($errors) ? $errors : [];
+
+        $notifications = $this->context->smarty->getTemplateVars('notifications');
+        $carried       = is_array($notifications) && isset($notifications['error']) && is_array($notifications['error'])
+            ? $notifications['error']
+            : [];
+
+        return array_values(array_merge($errors, $carried));
+    }
+
+    /** Leads for this page: the contact form answer plus pending newsletter tokens. */
+    private function collectLeads($pageName)
+    {
+        $leads = $this->takePendingLeads();
+        if ($this->contactMessageWasSent($pageName)) {
+            array_unshift($leads, ['source' => 'contact_form', 'location' => '', 'id' => bin2hex(random_bytes(6))]);
+        }
+
+        return $leads;
+    }
+
+    private function contactMessageWasSent($pageName)
+    {
+        $controller = $this->context->controller;
+
+        return $pageName === 'contact'
+            && $this->requestIsPost()
+            && Tools::isSubmit('submitMessage')
+            && !empty($controller->success);
     }
 
     /** view_item_list payload from the controller's `listing` Smarty variable. */
@@ -1574,6 +1731,83 @@ class Scm_Cookieconsent extends Module
         return ['name' => $name, 'method' => 'PrestaShop', 'id' => bin2hex(random_bytes(6))];
     }
 
+    /** Whitelisted lead tokens held by the cookie (unknown values are dropped). */
+    private function readLeadTokens()
+    {
+        $cookie = $this->context->cookie;
+        $key    = self::GA4_LEAD_COOKIE;
+        if (!$cookie || !isset($cookie->$key)) {
+            return [];
+        }
+
+        $tokens = array_filter(explode(',', (string) $cookie->$key), function ($token) {
+            return isset(self::$GA4_LEAD_TOKENS[$token]);
+        });
+
+        return array_values(array_unique($tokens));
+    }
+
+    private function writeLeadTokens(array $tokens)
+    {
+        $cookie = $this->context->cookie;
+        if (!$cookie) {
+            return;
+        }
+        $key = self::GA4_LEAD_COOKIE;
+        if ($tokens) {
+            $cookie->$key = implode(',', $tokens);
+        } else {
+            unset($cookie->$key);
+        }
+        if (!headers_sent()) {
+            $cookie->write();
+        }
+    }
+
+    private function addPendingLead($token)
+    {
+        $tokens   = $this->readLeadTokens();
+        $tokens[] = $token;
+        $this->writeLeadTokens(array_values(array_unique($tokens)));
+    }
+
+    /**
+     * Take (and clear) the pending newsletter leads, one per token.
+     */
+    private function takePendingLeads()
+    {
+        $tokens = $this->readLeadTokens();
+        if (!$tokens) {
+            return [];
+        }
+        $this->writeLeadTokens([]);
+
+        $leads = [];
+        foreach ($tokens as $token) {
+            list($source, $location) = self::$GA4_LEAD_TOKENS[$token];
+            $leads[] = ['source' => $source, 'location' => $location, 'id' => bin2hex(random_bytes(6))];
+        }
+
+        return $leads;
+    }
+
+    /** New newsletter subscription confirmed by ps_emailsubscription (no error, subscribe action). */
+    public function hookActionNewsletterRegistrationAfter($params)
+    {
+        if (!isset($params['action']) || !is_scalar($params['action'])
+            || (string) $params['action'] !== self::NEWSLETTER_SUBSCRIBE_ACTION
+            || !empty($params['error'])) {
+            return;
+        }
+
+        // The AJAX footer form reaches the hook with hookName null; the form
+        // still posts its hook name. It only feeds a whitelisted token choice.
+        $hookName = isset($params['hookName']) && is_scalar($params['hookName'])
+            ? (string) $params['hookName']
+            : (string) Tools::getValue('blockHookName', '');
+        $this->addPendingLead(stripos($hookName, 'Footer') !== false ? 'newsletter:footer' : 'newsletter:other');
+    }
+
     /** Customer account created (registration, or password set at checkout). */
     public function hookActionCustomerAccountAdd($params)
     {
@@ -1583,6 +1817,9 @@ class Scm_Cookieconsent extends Module
         }
         // sign_up wins over a login reported in the same request.
         $this->setPendingUserEvent('sign_up');
+        if ($customer->newsletter) {
+            $this->addPendingLead('newsletter:registration');
+        }
     }
 
     /** Successful customer login. */

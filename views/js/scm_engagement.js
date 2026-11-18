@@ -34,6 +34,7 @@
     var WISHLIST_CONFIRM_WINDOW_MS = 5000;
     var RETRY_MS = 400;
     var LEAD_KEY_PREFIX = 'scm_lead_';
+    var MAX_EVENTS_PER_PAGE = 30;
 
     var SELECTORS = {
         thumbnail: '.js-thumb, [data-ps-ref="product-thumbnail"]',
@@ -93,16 +94,25 @@
         return gcm && typeof gcm[method] === 'function' ? gcm : null;
     }
 
+    // One budget for every engagement event of a page view, so a looping
+    // script or a hammered link cannot flood the property.
+    var eventsSent = 0;
+    function reserveEventSlot() {
+        if (eventsSent >= MAX_EVENTS_PER_PAGE) { return false; }
+        eventsSent += 1;
+        return true;
+    }
+
     function pushFlat(name, params) {
         var gcm = bootstrapOf('event');
-        if (!gcm) { return; }
+        if (!gcm || !reserveEventSlot()) { return; }
         gcm.event(name, withPageType(params));
     }
 
     // Ecommerce shape: page_type travels inside the ecommerce params in every mode.
     function pushEcommerce(name, ecommerce) {
         var gcm = bootstrapOf('track');
-        if (!gcm) { return; }
+        if (!gcm || !reserveEventSlot()) { return; }
         gcm.track(name, withPageType(ecommerce));
     }
 

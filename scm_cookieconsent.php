@@ -1532,18 +1532,29 @@ class Scm_Cookieconsent extends Module
             return null;
         }
 
-        $errors = $this->collectPageErrors();
-        if (!$errors) {
+        $messages = self::distinctErrorMessages($this->collectPageErrors());
+        if (!$messages) {
             return null;
         }
 
-        $first   = reset($errors);
-        $message = is_scalar($first) ? trim(strip_tags((string) $first)) : '';
-
         return [
-            'count'   => count($errors),
-            'message' => Tools::substr($message, 0, self::PAGE_ERROR_MAX_LENGTH),
+            'count'   => count($messages),
+            'message' => Tools::substr($messages[0], 0, self::PAGE_ERROR_MAX_LENGTH),
         ];
+    }
+
+    /** Tag-stripped, trimmed, non-empty error texts; each distinct text once (core may add one twice). */
+    private static function distinctErrorMessages(array $errors)
+    {
+        $messages = [];
+        foreach ($errors as $error) {
+            $message = is_scalar($error) ? trim(strip_tags((string) $error)) : '';
+            if ($message !== '') {
+                $messages[] = $message;
+            }
+        }
+
+        return array_values(array_unique($messages));
     }
 
     /**

@@ -629,3 +629,59 @@ for (const mode of MODES) {
     assert.equal(frictionEventsOf(page).length, 30);
   });
 }
+
+/* ---------- regression cases from the friction review ---------- */
+
+const SEPARATED_DIGIT_CASES = [
+  ['dots', 'Call 600.123.456 now', 'Call [redacted] now'],
+  ['slashes', 'Call 600/123/456 now', 'Call [redacted] now'],
+  ['brackets and dash', 'Call (600) 123-456 now', 'Call ([redacted] now'],
+  ['international prefix', 'Call +48 600 123 456 now', 'Call +[redacted] now'],
+];
+
+for (const [label, input, expected] of SEPARATED_DIGIT_CASES) {
+  test('redactMessage: digit run with ' + label, () => {
+    const { hooks } = frictionHooks();
+    const result = hooks.redactMessage(input);
+    assert.ok(result.includes('[redacted]'), result);
+    assert.ok(!/\d{3}/.test(result), result);
+  });
+}
+
+test('redactMessage: a 250 character typed value is scrubbed completely', () => {
+  const typed = 'q'.repeat(250);
+  const page = loadFriction({ pageName: 'registration', html: fixture('registration-form') });
+  typeInto(page, page.document.querySelector('#customer-form [name="firstname"]'), typed);
+  page.ready();
+  const hooks = page.window.__SCM_TEST__.friction;
+
+  const result = hooks.redactMessage('Invalid ' + typed + ' value');
+  assert.ok(!result.includes('qqq'), 'no part of the typed value remains: ' + result);
+  assert.ok(result.includes('[redacted]'));
+  assert.ok(result.length <= 100);
+});
+
+test('describeElement: digits in an id are masked as n', () => {
+  assert.equal(
+    describe('<article id="delivery-address-5" class="address selected"></article>'),
+    'article#delivery-address-n.address.selected'
+  );
+});
+
+test('describeElement: digits in class names are masked as n', () => {
+  assert.equal(describe('<div class="item-12 col-3"></div>'), 'div.item-n.col-n');
+});
+
+test('form_error: digits in the form id are reported as n', () => {
+  const page = loadFriction({
+    pageName: 'address',
+    html: '<form id="address-form-12" action="/address"><input name="postcode" required></form>',
+  });
+  page.ready();
+  markInvalid(page, page.document.querySelector('[name="postcode"]'));
+  page.clock.tick(10);
+
+  const delivered = eventsOf(page, 'form_error');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].form_id, 'address-form-n');
+});

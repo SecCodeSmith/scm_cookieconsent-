@@ -338,14 +338,27 @@
         return Number(cartProduct.quantity) || 1;
     }
 
+    // The theme resets the line input to the stock-side quantity before it emits updateCart,
+    // so the quantity the visitor asked for is remembered when the input changes.
+    var cartLineWish = null;
+
+    function onCartLineChanged(e) {
+        var field = e && e.target;
+        if (!isElement(field) || !matches(field, SELECTORS.cartLineQuantity)) { return; }
+        cartLineWish = { productId: field.getAttribute('data-product-id'), wanted: parseInt(field.value, 10) };
+    }
+
     function onUpdateCartAnswer(e) {
         var resp = e && e.resp;
         if (!resp || resp.hasError !== true) { return; }
         var reason = e.reason || {};
-        var idProduct = reason.productId || reason.idProduct;
+        var wish = cartLineWish;
+        var idProduct = reason.productId || reason.idProduct || (wish && wish.productId);
         var cartProduct = idProduct ? cartLineProduct(idProduct) : null;
         if (!cartProduct) { emitCartError(resp, 1, null, null); return; }
-        emitCartError(resp, wantedLineQuantity(idProduct, cartProduct), stockViewOf(cartProduct), cartProduct);
+        var wanted = wish && String(wish.productId) === String(idProduct) && wish.wanted > 0
+            ? wish.wanted : wantedLineQuantity(idProduct, cartProduct);
+        emitCartError(resp, wanted, stockViewOf(cartProduct), cartProduct);
     }
 
     /* ===== voucher_rejected ===== */
@@ -792,6 +805,7 @@
     document.addEventListener('click', onSubmitControlPress, true);
     document.addEventListener('keydown', onEnterKey, true);
     document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('change', onCartLineChanged, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('submit', onSubmit, true);
     document.addEventListener('invalid', onInvalid, true);

@@ -304,12 +304,32 @@
         pushFlat('contact_click', { method: method, link_location: linkLocation(link) });
     }
 
+    // Customer-only pages (clarityMask) may carry tracking numbers, customer
+    // file names and e-mails in paths: only domain / extension leave the page.
+    function onSensitivePage() {
+        var gcm = window.SCM_GCM;
+        return !!(gcm && gcm.tags && gcm.tags.clarityMask);
+    }
+
     function emitDocument(link, info) {
+        var extension = info.isAttachment ? 'attachment' : info.file_extension;
+        if (onSensitivePage()) {
+            pushFlat('document_download', { file_extension: extension });
+            return;
+        }
         pushFlat('document_download', {
-            file_extension: info.isAttachment ? 'attachment' : info.file_extension,
+            file_extension: extension,
             file_name: fileNameOf(link, info),
             link_url: info.link_url
         });
+    }
+
+    function emitOutbound(info) {
+        if (onSensitivePage()) {
+            pushFlat('outbound_click', { link_domain: info.link_domain });
+            return;
+        }
+        pushFlat('outbound_click', { link_domain: info.link_domain, link_url: info.link_url });
     }
 
     // A click yields at most one link event: share, contact, document, outbound.
@@ -320,7 +340,7 @@
         var info = linkInfo(link.href, window.location.hostname);
         if (info.isAttachment || info.file_extension) { emitDocument(link, info); return; }
         if (isWebUrl(link.href) && !info.internal) {
-            pushFlat('outbound_click', { link_domain: info.link_domain, link_url: info.link_url });
+            emitOutbound(info);
         }
     }
 

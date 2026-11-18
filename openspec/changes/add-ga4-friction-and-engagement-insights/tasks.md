@@ -16,7 +16,7 @@ Rules for every task:
 
 ## 2. Clarity integration
 
-- [ ] 2.1 Write `tests/unit/clarity.test.js` (red) for D3 and the `clarity-integration` spec, using the recorded `clarity` calls and the injected-script list:
+- [x] 2.1 Write `tests/unit/clarity.test.js` (red) for D3 and the `clarity-integration` spec, using the recorded `clarity` calls and the injected-script list:
   - no stub and no script without analytics consent;
   - marketing-only consent loads nothing;
   - grant via `update()` loads one script whose first call is `consentv2` with `analytics_Storage: 'granted'`;
@@ -25,7 +25,7 @@ Rules for every task:
   - `clarityMask` sets `data-clarity-mask="true"` before the script is inserted;
   - an existing `clarity.ms/tag/` script prevents a second one;
   - no `identify` call in any scenario.
-- [ ] 2.2 Implement the Clarity loader, `applyClarityConsent()` and `SCM_GCM.clarity()` in the bootstrap source (D3), then re-minify into the tpl as in 1.3. Verify: `node --test tests/unit` shows `fail 0` for `clarity.test.js` on source and minified text.
+- [x] 2.2 Implement the Clarity loader, `applyClarityConsent()` and `SCM_GCM.clarity()` in the bootstrap source (D3), then re-minify into the tpl as in 1.3. Verify: `node --test tests/unit` shows `fail 0` for `clarity.test.js` on source and minified text.
 - [x] 2.3 Add `SCM_COOKIE_CLARITY_ID` to `installConfig()`, `uninstallConfig()` and `getAllConfig()`. Validate it in `saveIntegrations()` (`Tools::strtolower(trim())`, `^[a-z0-9]{8,12}$`, Polish error text), show the information notice from the spec, and pass `clarityId` and `clarityMask` (constant list of sensitive `php_self` values) in `$tagsConfig` (D9). Verify: `php -l scm_cookieconsent.php`; a `php -r` check of the regex accepts `3t0wlogvdz` and rejects `abc"></script>` and `ABC` before lower-casing is applied.
 - [ ] 2.4 Add the Clarity field, the status line and the help copy to the Integrations tab of `views/templates/admin/configure.tpl` (escaped output, `pattern` hint, Polish copy). Verify: the e2e admin spec in 2.6 renders the tab with no Smarty error and shows the saved value.
 - [ ] 2.5 Add `tests/e2e/specs/helpers.js` support for Clarity. Fulfil `https://www.clarity.ms/tag/*` with a stub that records `window.clarity` calls into `window.__clarityCalls`, abort and count every other `clarity.ms` / `c.bing.com` request, and add `setClarity(id)`. Verify: used by 2.6.
@@ -60,7 +60,7 @@ Rules for every task:
 
 ## 4. Friction events: behaviour (consent-gated) and empty results
 
-- [ ] 4.1 Write `tests/unit/friction-behaviour.test.js` (red). It covers: *Analytics consent not given*, *Consent granted during the visit*, *Consent withdrawn*, *Visitor hammers a button*, *Normal double click*, *Click on a product image without zoom*, *Click that opens something*, *Many dead clicks*, *Read to the middle*, *Scroll back up and down*, *Visitor leaves the address step*, *Form submitted*, *Search box*, *Unknown term*, *Term with results*, *Two facets with no match*, *Filter with products*, *Unavailable product*, *Unavailable combination* and *Back-orders allowed*. Use a fake clock for the 1000 ms windows.
+- [x] 4.1 Write `tests/unit/friction-behaviour.test.js` (red). It covers: *Analytics consent not given*, *Consent granted during the visit*, *Consent withdrawn*, *Visitor hammers a button*, *Normal double click*, *Click on a product image without zoom*, *Click that opens something*, *Many dead clicks*, *Read to the middle*, *Scroll back up and down*, *Visitor leaves the address step*, *Form submitted*, *Search box*, *Unknown term*, *Term with results*, *Two facets with no match*, *Filter with products*, *Unavailable product*, *Unavailable combination* and *Back-orders allowed*. Use a fake clock for the 1000 ms windows.
 - [ ] 4.2 Implement the D5 behaviour listeners (attached through `SCM_GCM.onConsent`/`granted`) and the D6 client handlers in `scm_friction.js`. Verify: `node --test tests/unit` shows `fail 0` for `friction-behaviour.test.js` and still `fail 0` for every earlier file.
 - [ ] 4.3 Add `searchEmpty` and `unavailable` (with item) to `buildEcommercePageData()` per D6. Verify: `php -l`; a `php -r` stub run gives `searchEmpty: true` for an empty listing and `unavailable` only when stock ≤ 0 and back-orders are off.
 - [ ] 4.4 Extend `06-friction.spec.js` part 2:
@@ -78,9 +78,9 @@ Rules for every task:
 
 ## 5. Engagement events
 
-- [ ] 5.1 Write `tests/unit/engagement.test.js` (red). It covers `contactMethodOf` and `linkInfo` (query and fragment stripped, 100-character cap, shop host detection) and these spec scenarios: *Lead in GTM mode*, *Wishlist in GTM mode*, *Phone in the header*, *Payload inspected* (mailto), *Manufacturer website*, *Internal link*, *Product data sheet attachment*, *PDF on another host*, *Thumbnail clicked*, *Tab opened twice*, *Quick view from a category* (classic `clickQuickView` and Hummingbird `clickQuickview`), *Share on Facebook*, *Product added to a wishlist* (bus `addedToWishlist` plus success toast), *Guest asked to log in*, and *Ad blocker active* (no `preventDefault`, no throw without `SCM_GCM`).
-- [ ] 5.2 Create `views/js/scm_engagement.js` per D7 (link classifier order, selector map, quick view, wishlist bus) and register it in `hookDisplayHeader()` (priority 180, legacy fallback). Verify: `node --test tests/unit` shows `fail 0` for `engagement.test.js` and every earlier file.
-- [ ] 5.3 Add the leads per D7:
+- [x] 5.1 Write `tests/unit/engagement.test.js` (red). It covers `contactMethodOf` and `linkInfo` (query and fragment stripped, 100-character cap, shop host detection) and these spec scenarios: *Lead in GTM mode*, *Wishlist in GTM mode*, *Phone in the header*, *Payload inspected* (mailto), *Manufacturer website*, *Internal link*, *Product data sheet attachment*, *PDF on another host*, *Thumbnail clicked*, *Tab opened twice*, *Quick view from a category* (classic `clickQuickView` and Hummingbird `clickQuickview`), *Share on Facebook*, *Product added to a wishlist* (bus `addedToWishlist` plus success toast), *Guest asked to log in*, and *Ad blocker active* (no `preventDefault`, no throw without `SCM_GCM`).
+- [x] 5.2 Create `views/js/scm_engagement.js` per D7 (link classifier order, selector map, quick view, wishlist bus) and register it in `hookDisplayHeader()` (priority 180, legacy fallback). Verify: `node --test tests/unit` shows `fail 0` for `engagement.test.js` and every earlier file.
+- [x] 5.3 Add the leads per D7:
   - `SCM_EC.lead` for a successful contact POST;
   - `hookActionNewsletterRegistrationAfter` storing a whitelisted token under its own cookie key;
   - the `newsletter:registration` token in `hookActionCustomerAccountAdd`;

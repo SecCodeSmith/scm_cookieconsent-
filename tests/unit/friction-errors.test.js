@@ -804,3 +804,80 @@ test('R2 a GET page with error markup and a re-render emits nothing', () => {
 
   assert.equal(eventsOf(page, 'form_error').length, 0);
 });
+
+/* ---------- red-team F5 (privacy L2): Unicode and entity evasion of redaction ---------- */
+
+const EVASION_CASES = [
+  ['fullwidth at sign', 'jan＠x.pl', '[redacted]'],
+  ['fullwidth digits', '１２３４５６７８', '[redacted]'],
+  ['numeric entity for @ as literal text', 'Email jan&#64;example.com taken', 'Email [redacted] taken'],
+  ['named entity for @ as literal text', 'Email jan&commat;example.com taken', 'Email [redacted] taken'],
+  ['fullwidth e-mail inside a sentence', 'Mail jan＠example.com rejected', 'Mail [redacted] rejected'],
+];
+
+for (const [label, input, expected] of EVASION_CASES) {
+  test('F5 redactMessage normalises before matching: ' + label, () => {
+    const { hooks } = frictionHooks();
+    assert.equal(hooks.redactMessage(input), expected);
+  });
+}
+
+/* ---------- red-team F8 (privacy I1): no events without the consent bootstrap ---------- */
+
+function withoutBootstrap(opts) {
+  const page = loadFriction(opts);
+  delete page.window.SCM_GCM;
+  assert.equal(page.window.SCM_GCM, undefined, 'the bootstrap is gone');
+  return page;
+}
+
+test('F8 a cart error without SCM_GCM pushes nothing to the dataLayer and throws nothing', () => {
+  const page = withoutBootstrap({ html: productDetailsHtml(product({ quantity: 3 }), 5) });
+  const before = page.dataLayer().length;
+  page.ready();
+  handleError(page, 'addProductToCart', { errors: [STOCK_MESSAGE_PL] });
+  page.clock.tick(100);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assert.equal(page.dataLayer().length, before);
+});
+
+test('F8 a rage burst without SCM_GCM pushes nothing and throws nothing', () => {
+  const page = withoutBootstrap({
+    consent: ANALYTICS,
+    html: '<button id="add" class="btn" type="button">Add</button>',
+  });
+  const before = page.dataLayer().length;
+  page.ready();
+  const button = page.document.getElementById('add');
+  for (let i = 0; i < 4; i++) { click(page, button, 100, 100); page.clock.tick(100); }
+  page.clock.tick(1500);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assert.equal(page.dataLayer().length, before);
+});
+
+test('F8 a form error without SCM_GCM pushes nothing and throws nothing', () => {
+  const page = withoutBootstrap({ pageName: 'registration', html: fixture('registration-form') });
+  const before = page.dataLayer().length;
+  page.ready();
+  submit(page, page.document.getElementById('customer-form'));
+  markInvalid(page, page.document.querySelector('[name="email"]'));
+  page.clock.tick(200);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assert.equal(page.dataLayer().length, before);
+});
+
+test('F8 a server-rendered shop_error without SCM_GCM pushes nothing', () => {
+  const page = withoutBootstrap({
+    pageName: 'checkout',
+    ec: { pageErrors: { count: 1, message: 'Payment failed' } },
+  });
+  const before = page.dataLayer().length;
+  page.ready();
+  page.clock.tick(100);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assert.equal(page.dataLayer().length, before);
+});

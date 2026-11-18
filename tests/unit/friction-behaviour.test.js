@@ -856,3 +856,35 @@ test('R6 a form submitted earlier in the page view never reports form_abandon', 
 
   assert.equal(eventsOf(page, 'form_abandon').length, 0);
 });
+
+/* ---------- red-team F7 (abuse L1): scroll_depth is mirrored but never prioritised ---------- */
+
+test('F7 scroll_depth while Clarity runs is mirrored as an event without an upgrade', () => {
+  const page = scrollablePage({ consent: ANALYTICS, tags: { clarityId: CLARITY_ID } });
+  page.ready();
+  page.scrollTo(SIXTY_PERCENT_Y);
+
+  assert.deepEqual(percentages(page), [25, 50]);
+  assert.deepEqual(mirroredCalls(page), [['event', 'scroll_depth'], ['event', 'scroll_depth']]);
+});
+
+test('F7 form_error while Clarity runs still gets event and upgrade', () => {
+  const page = clarityPage({ consent: ANALYTICS, pageName: 'registration', html: fixture('registration-form') });
+  page.ready();
+  submit(page, page.document.getElementById('customer-form'));
+  page.document.querySelector('[name="email"]').dispatchEvent(new page.window.Event('invalid', { cancelable: true }));
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 1);
+  assert.deepEqual(mirroredCalls(page), [['event', 'form_error'], ['upgrade', 'form_error']]);
+});
+
+test('F7 form_abandon while Clarity runs still gets event and upgrade', () => {
+  const page = clarityPage({ consent: ANALYTICS, html: ADDRESS_FORM, pageName: 'address' });
+  page.ready();
+  focusAndType(page, page.document.querySelector('[name="city"]'), 'Warszawa');
+  hidePage(page);
+
+  assert.equal(eventsOf(page, 'form_abandon').length, 1);
+  assert.deepEqual(mirroredCalls(page), [['event', 'form_abandon'], ['upgrade', 'form_abandon']]);
+});

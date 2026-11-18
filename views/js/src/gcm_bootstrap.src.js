@@ -204,7 +204,6 @@
 
     function stopClarity() {
         claritySend('stop');
-        deleteClarityCookies();
         clarityState = CLARITY_STOPPED;
     }
 
@@ -235,8 +234,11 @@
             if (clarityState === CLARITY_OFF) { startClarity(payload); }
             else if (clarityState === CLARITY_STOPPED) { restartClarity(payload); }
             else if (payload.ad_storage !== clarityAdStorage) { sendClarityConsent(payload); }
-        } else if (clarityState === CLARITY_RUNNING) {
-            stopClarity();
+        } else {
+            if (clarityState === CLARITY_RUNNING) { stopClarity(); }
+            // Idempotent: also clears cookies left by an earlier visit or a
+            // Clarity instance that ran before consent was withdrawn.
+            deleteClarityCookies();
         }
     }
 

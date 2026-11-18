@@ -1546,12 +1546,21 @@ class Scm_Cookieconsent extends Module
         ];
     }
 
+    /**
+     * Entities are decoded before the tags are stripped, so an address hidden as
+     * &#64; reaches the storefront as "@" and the JS redaction recognises it.
+     */
+    private static function plainErrorText($error)
+    {
+        return trim(strip_tags(html_entity_decode($error, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    }
+
     /** Tag-stripped, trimmed, non-empty error texts; each distinct text once (core may add one twice). */
     private static function distinctErrorMessages(array $errors)
     {
         $messages = [];
         foreach ($errors as $error) {
-            $message = is_scalar($error) ? trim(strip_tags((string) $error)) : '';
+            $message = is_scalar($error) ? self::plainErrorText((string) $error) : '';
             if ($message !== '') {
                 $messages[] = $message;
             }

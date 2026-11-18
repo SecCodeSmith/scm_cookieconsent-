@@ -12,11 +12,15 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once dirname(__FILE__) . '/classes/ScmPurchaseStateGate.php';
+
 class Scm_Cookieconsent extends Module
 {
     const TABLE          = 'scm_cookie_categories';
     const TABLE_LANG     = 'scm_cookie_categories_lang';
     const CONFIG_PREFIX  = 'SCM_COOKIE_';
+    const PURCHASE_STATES_KEY = 'SCM_COOKIE_PURCHASE_STATES';
+    const PURCHASE_STATES_SAVED_KEY = 'SCM_COOKIE_PURCHASE_STATES_SAVED';
 
     /**
      * Guards renderBannerAndEcommerce() so the banner is emitted exactly once
@@ -69,7 +73,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '1.9.0';
+        $this->version       = '2.0.0';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -475,6 +479,18 @@ class Scm_Cookieconsent extends Module
         return true;
     }
 
+    /** Plain (non-multilang) configuration keys, without the CONFIG_PREFIX. */
+    private static function configKeys()
+    {
+        return [
+            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
+            'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN',
+            'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
+            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
+            'PURCHASE_STATES', 'PURCHASE_STATES_SAVED',
+        ];
+    }
+
     private function installConfig()
     {
         $defaults = [
@@ -504,6 +520,10 @@ class Scm_Cookieconsent extends Module
             'ADS_FORCE_DIRECT'     => 0,
             'META_PIXEL_ID' => '',
             'CLARITY_ID'    => '',
+
+            // Conversions: purchase is sent only for these order states
+            'PURCHASE_STATES'       => $this->defaultPurchaseStates(),
+            'PURCHASE_STATES_SAVED' => '0',
         ];
 
         foreach ($defaults as $key => $value) {
@@ -527,12 +547,7 @@ class Scm_Cookieconsent extends Module
 
     private function uninstallConfig()
     {
-        $keys = [
-            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
-            'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN',
-            'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
-        ];
+        $keys = self::configKeys();
 
         foreach (self::getTextKeys() as $textKey) {
             $keys[] = 'TXT_' . $textKey;
@@ -577,6 +592,7 @@ class Scm_Cookieconsent extends Module
         if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
         if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
         if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
+        if (Tools::isSubmit('submitScmConversions') && $this->requestIsPost()) { $output .= $this->saveConversions(); }
         if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
         if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
 
@@ -616,6 +632,8 @@ class Scm_Cookieconsent extends Module
             'scm_default_lang'   => (int) Configuration::get('PS_LANG_DEFAULT'),
             'scm_texts'          => $texts,
             'scm_categories'     => $this->getAllCategories(),
+            'scm_order_states'   => $this->getOrderStatesForEmployee(),
+            'scm_purchase_state_ids' => ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)),
             'scm_edit_category'  => $editId ? $this->getCategory($editId) : null,
             'scm_form_action'    => AdminController::$currentIndex . '&configure=' . $this->name . '&token=' . Tools::getAdminTokenLite('AdminModules'),
             'scm_position_options' => [
@@ -722,6 +740,44 @@ class Scm_Cookieconsent extends Module
         }
 
         return $this->displayConfirmation($this->l('Ustawienia Google Consent Mode v2 zostały zapisane.'));
+    }
+
+    private function saveConversions()
+    {
+        $submitted = Tools::getValue(self::PURCHASE_STATES_KEY);
+        $submitted = is_array($submitted) ? array_map('intval', $submitted) : [];
+        $knownIds  = array_map('intval', array_column($this->getOrderStatesForEmployee(), 'id_order_state'));
+
+        Configuration::updateValue(
+            self::PURCHASE_STATES_KEY,
+            ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)))
+        );
+        Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
+
+        return $this->displayConfirmation($this->l('Ustawienia konwersji zostały zapisane.'));
+    }
+
+    /** Order states (id and name) in the back-office employee's language. */
+    private function getOrderStatesForEmployee()
+    {
+        return OrderState::getOrderStates((int) $this->context->language->id);
+    }
+
+    /**
+     * Order states that count as paid, minus refunded, cancelled and payment-error ones.
+     * Seeds the purchase list at install and upgrade; public for the upgrade script.
+     *
+     * @return string canonical comma-separated state ids
+     */
+    public function defaultPurchaseStates()
+    {
+        $excluded = [];
+        foreach (['PS_OS_REFUND', 'PS_OS_CANCELED', 'PS_OS_ERROR'] as $stateKey) {
+            $excluded[] = (int) Configuration::get($stateKey);
+        }
+        $states = OrderState::getOrderStates((int) Configuration::get('PS_LANG_DEFAULT'));
+
+        return ScmPurchaseStateGate::serialize(ScmPurchaseStateGate::defaultStateIds($states, $excluded));
     }
 
     private function saveIntegrations()
@@ -990,12 +1046,7 @@ class Scm_Cookieconsent extends Module
             $idLang = (int) $this->context->language->id;
         }
 
-        $keys = [
-            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
-            'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN',
-            'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
-        ];
+        $keys = self::configKeys();
 
         $out = [];
         foreach ($keys as $k) {
@@ -1855,6 +1906,11 @@ class Scm_Cookieconsent extends Module
             $order = $params['objOrder'];
         }
         if (!$order) {
+            return '';
+        }
+
+        $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)));
+        if (!$gate->allows((int) $order->current_state)) {
             return '';
         }
 

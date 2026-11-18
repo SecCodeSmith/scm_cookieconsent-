@@ -58,6 +58,51 @@ const RECORDER = () => {
   };
 };
 
+const CLARITY_HOSTS = /^https?:\/\/([^/]*\.)?(clarity\.ms|bing\.com)\//;
+const CLARITY_TAG_URL = /^https:\/\/www\.clarity\.ms\/tag\//;
+
+const CLARITY_STUB_SCRIPT = `
+  window.__clarityTagRuns = (window.__clarityTagRuns || 0) + 1;
+  document.cookie = '_clck=stub; path=/';
+  document.cookie = '_clsk=stub; path=/';
+`;
+
+/** Runs before every page script: observes window.clarity, the mask attribute and the tag script insertion. */
+const CLARITY_OBSERVER = () => {
+  const report = (rec) => { try { window.__scmClarityRecord(rec); } catch (e) { /* page without the binding */ } };
+  const dropClarityCookies = () => {
+    ['_clck', '_clsk'].forEach((n) => { document.cookie = n + '=; path=/; max-age=0'; });
+  };
+  let current;
+  Object.defineProperty(window, 'clarity', {
+    configurable: true,
+    get() { return current; },
+    set(fn) {
+      current = typeof fn !== 'function' ? fn : new Proxy(fn, {
+        apply(target, self, args) {
+          const plain = Array.prototype.slice.call(args).map((a) => { try { return JSON.parse(JSON.stringify(a)); } catch (e) { return String(a); } });
+          report({ kind: 'call', args: plain });
+          if (plain[0] === 'consent' && plain[1] === false) { dropClarityCookies(); }
+          return Reflect.apply(target, self, args);
+        },
+      });
+    },
+  });
+  const origSetAttribute = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name, value) {
+    if (this === document.documentElement && name === 'data-clarity-mask') { report({ kind: 'order', what: 'mask' }); }
+    return origSetAttribute.call(this, name, value);
+  };
+  const isClarityTag = (n) => n && n.tagName === 'SCRIPT' && /clarity\.ms\/tag\//.test(n.src || '');
+  ['insertBefore', 'appendChild'].forEach((method) => {
+    const orig = Node.prototype[method];
+    Node.prototype[method] = function (node) {
+      if (isClarityTag(node)) { report({ kind: 'order', what: 'tag' }); }
+      return orig.apply(this, arguments);
+    };
+  });
+};
+
 /**
  * Fixture `ga`: every dataLayer push of every page in this test, in order, survives
  * navigations. External Google/Meta requests are blocked so no real hits are sent.
@@ -87,6 +132,46 @@ const test = base.extend({
       clear() { log.length = 0; },
     };
     await use(api);
+  },
+
+  /**
+   * Fixture `clarity` (task 2.5): the Microsoft Clarity tag is fulfilled with a local stub, every other
+   * clarity.ms / c.bing.com request is aborted and counted. window.clarity is observed from the first
+   * assignment on (init script), so calls made by the module before and after the tag "loads" are recorded
+   * in order, across navigations, and still land on window.clarity.q like the real queue stub.
+   * The stub also emulates Clarity's cookies: _clck/_clsk are set when the tag runs and removed on
+   * clarity('consent', false).
+   */
+  clarity: async ({ page, ga }, use) => { // `ga` keeps Google hosts blocked
+    const calls = [];
+    const order = [];
+    const tagRequests = [];
+    const otherRequests = [];
+    await page.exposeFunction('__scmClarityRecord', (rec) => {
+      if (rec.kind === 'call') { calls.push(rec.args); } else { order.push(rec.what); }
+    });
+    await page.addInitScript(CLARITY_OBSERVER);
+    await page.route(CLARITY_HOSTS, (route) => {
+      const url = route.request().url();
+      if (CLARITY_TAG_URL.test(url)) {
+        tagRequests.push(url);
+        return route.fulfill({ status: 200, contentType: 'application/javascript', body: CLARITY_STUB_SCRIPT });
+      }
+      otherRequests.push(url);
+      return route.abort();
+    });
+    await use({
+      /** Every window.clarity(...) call as a plain array, e.g. ['consentv2', {...}]. */
+      calls: () => calls.slice(),
+      callsNamed: (name) => calls.filter((c) => c[0] === name),
+      /** 'mask' (data-clarity-mask set) and 'tag' (clarity.ms/tag script inserted), in DOM order. */
+      order: () => order.slice(),
+      tagRequests: () => tagRequests.slice(),
+      otherRequests: () => otherRequests.slice(),
+      /** All requests to any clarity.ms / c.bing.com host. */
+      allRequests: () => tagRequests.concat(otherRequests),
+      clear() { calls.length = 0; order.length = 0; tagRequests.length = 0; otherRequests.length = 0; },
+    });
   },
 });
 
@@ -136,11 +221,11 @@ async function addToCart(page, productId = 1, { size } = {}) {
 }
 
 /** Fill the guest personal-information form (no password) and continue. */
-async function fillGuest(page, email) {
+async function fillGuest(page, email, { firstname = 'Jan', lastname = 'Testowy' } = {}) {
   const f = page.locator('#customer-form');
   await f.locator('input[name="id_gender"]').first().check();
-  await f.locator('input[name="firstname"]').fill('Jan');
-  await f.locator('input[name="lastname"]').fill('Testowy');
+  await f.locator('input[name="firstname"]').fill(firstname);
+  await f.locator('input[name="lastname"]').fill(lastname);
   await f.locator('input[name="email"]').fill(email);
   await f.locator('input[name="customer_privacy"]').check();
   if (await f.locator('input[name="psgdpr"]').count()) { await f.locator('input[name="psgdpr"]').check(); }
@@ -148,15 +233,24 @@ async function fillGuest(page, email) {
 }
 
 /** Fill the address step (Poland) and continue. */
-async function fillAddress(page) {
+async function fillAddress(page, { postcode = '00-001', phone = '' } = {}) {
+  await fillAddressFields(page, { postcode, phone });
+  await page.locator('button[name="confirm-addresses"]').click();
+}
+
+/** Fill the address step (Poland) without submitting it. */
+async function fillAddressFields(page, { postcode = '00-001', phone = '' } = {}) {
   const f = page.locator('.js-address-form');
   // The form defaults to another country; switching it re-renders the form via AJAX (Poland has no states).
-  await f.locator('select[name="id_country"]').selectOption({ label: 'Poland' });
-  await expect(f.locator('select[name="id_state"]')).toHaveCount(0);
+  // The change event is sometimes lost while the checkout JS is still attaching handlers: select again until the re-render happened.
+  await expect(async () => {
+    await f.locator('select[name="id_country"]').selectOption({ label: 'Poland' });
+    await expect(f.locator('select[name="id_state"]')).toHaveCount(0, { timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
   await f.locator('input[name="address1"]').fill('Testowa 1');
-  await f.locator('input[name="postcode"]').fill('00-001');
+  await f.locator('input[name="postcode"]').fill(postcode);
   await f.locator('input[name="city"]').fill('Warszawa');
-  await page.locator('button[name="confirm-addresses"]').click();
+  if (phone) { await f.locator('input[name="phone"]').fill(phone); }
 }
 
 /** Choose a carrier by its visible name and continue to payment. */
@@ -166,4 +260,98 @@ async function chooseCarrier(page, name) {
   await page.locator('button[name="confirmDeliveryOption"]').click();
 }
 
-module.exports = { test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier };
+/** Banner toggle ids of the demo categories (ps_scm_cookie_categories): 2 functional, 3 analytics, 4 marketing, 5 personalisation. */
+const CATEGORY = { functional: 2, analytics: 3, marketing: 4, personalisation: 5 };
+
+/**
+ * Make a consent choice through the real banner UI: only the named optional categories are switched on,
+ * then "save" is pressed. Works on the first visit (banner open) and later (re-opens it with the widget).
+ */
+async function chooseConsent(page, categories = []) {
+  const banner = page.locator('#scm-cookie-banner');
+  if (!(await banner.isVisible())) {
+    await page.locator('#scm-reopen-widget').click();
+    await banner.waitFor({ state: 'visible' });
+  }
+  for (const [name, id] of Object.entries(CATEGORY)) {
+    const toggle = page.locator(`.scm-toggle[data-category-id="${id}"]`);
+    const wanted = categories.includes(name);
+    if (((await toggle.getAttribute('aria-checked')) === 'true') !== wanted) { await toggle.click(); }
+  }
+  await page.locator('#scm-btn-save').click();
+  await banner.waitFor({ state: 'hidden' });
+}
+
+/** Open a URL without touching the banner (no consent choice made). */
+async function goRaw(page, url) {
+  await page.goto(url);
+  await page.locator('#scm-cookie-banner').waitFor({ state: 'attached' });
+}
+
+/** Set (or clear with '') the Clarity project id; fails loudly when the module has no such setting yet. */
+function setClarity(id) {
+  if (configValue('SCM_COOKIE_CLARITY_ID') === null) {
+    throw new Error('configuration row SCM_COOKIE_CLARITY_ID is missing (module older than 1.9.0?)');
+  }
+  stack('config', 'CLARITY_ID', id);
+}
+
+/** Stored value of a configuration key, or null when the row does not exist. */
+function configValue(name) {
+  // CONCAT keeps empty values visible: sql() drops empty output lines.
+  const rows = sql(`SELECT CONCAT('=', IFNULL(value, '')) FROM ps_configuration WHERE name='${esc(name)}' LIMIT 1`);
+  return rows.length ? rows[0][0].slice(1) : null;
+}
+
+/** Event parameters without the GTM `event` key: the same payload shape in both tag modes. */
+function payloadOf(ev) {
+  const { event, ...rest } = ev.params;
+  return rest;
+}
+
+/** Log in to the back office; returns { page, configureUrl } for the module configuration page. */
+async function openAdminConfig(browser) {
+  const page = await browser.newPage({ baseURL: 'http://localhost:' + (process.env.SCM_E2E_PORT || '8088'), viewport: { width: 1500, height: 1000 } });
+  await page.goto('/admin-e2e/');
+  await page.locator('#email').fill('e2e@example.com');
+  await page.locator('#passwd').fill('e2e-Passw0rd');
+  await page.locator('#submit_login').click();
+  await page.waitForURL(/token=|_token=|dashboard|\/improve\/|\/sell\//);
+  const href = await page.locator('a[href*="/improve/modules/manage"]').first().getAttribute('href');
+  await page.goto(href);
+  const cfg = page.locator('[data-tech-name="scm_cookieconsent"] a[href*="configure"], a[href*="configure/scm_cookieconsent"], a[href*="configure=scm_cookieconsent"]').first();
+  await cfg.waitFor({ state: 'attached', timeout: 30_000 });
+  await page.goto(await cfg.getAttribute('href'));
+  await page.locator('.scm-form, .scm-tabs, a[href*="scm_tab="]').first().waitFor();
+  return { page, configureUrl: page.url() };
+}
+
+/** Register a customer through the storefront form (optionally ticking the newsletter box). Leaves the customer logged in. */
+async function registerCustomer(page, { email, password = 'e2e-Passw0rd-Strong!42', newsletter = false } = {}) {
+  await go(page, '/registration');
+  const f = page.locator('#customer-form');
+  await f.locator('input[name="id_gender"]').first().check();
+  await f.locator('input[name="firstname"]').fill('Anna');
+  await f.locator('input[name="lastname"]').fill('Konto');
+  await f.locator('input[name="email"]').fill(email);
+  await f.locator('input[name="password"]').fill(password);
+  if (newsletter) { await f.locator('input[name="newsletter"]').check(); }
+  await f.locator('input[name="customer_privacy"]').check();
+  if (await f.locator('input[name="psgdpr"]').count()) { await f.locator('input[name="psgdpr"]').check(); }
+  await f.locator('footer button[type="submit"]').click();
+  await page.waitForURL((u) => !/registration|create_account/.test(u.href));
+}
+
+/**
+ * Snapshot rows (SELECT id-column, ...) before an arrangement and return a function that restores them.
+ * `table` and `idColumn` are fixed strings of the caller; `columns` are updated back by id.
+ */
+function snapshotRows(table, idColumn, columns, where) {
+  const rows = sql(`SELECT ${idColumn}, ${columns.join(', ')} FROM ${table} WHERE ${where}`);
+  return () => rows.forEach(([id, ...values]) => {
+    const set = columns.map((c, i) => `${c}='${esc(values[i])}'`).join(', ');
+    sql(`UPDATE ${table} SET ${set} WHERE ${idColumn}=${Number(id)}`);
+  });
+}
+
+module.exports = { test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

@@ -15,10 +15,19 @@ const PRE_GUARD_VERSION_REF = '94d97a6'; // 1.9.0, the last version without the 
 const STATES = 'SCM_COOKIE_PURCHASE_STATES';
 const SAVED = 'SCM_COOKIE_PURCHASE_STATES_SAVED';
 
+const SQL_NULL_MARKER = '<NULL>';
+
+/**
+ * Value of a configuration row: null when the row is missing, SQL_NULL_MARKER for a NULL value, else the text.
+ * The value is wrapped in brackets because sql() drops blank lines, which would hide an empty string.
+ */
 const configValue = (name) => {
-  const rows = sql(`SELECT value FROM ps_configuration WHERE name='${name}'`);
-  return rows.length ? rows[0][0] : null;
+  const rows = sql(`SELECT CONCAT('[', IFNULL(value, '${SQL_NULL_MARKER}'), ']') FROM ps_configuration WHERE name='${name}'`);
+  return rows.length ? rows[0][0].slice(1, -1) : null;
 };
+
+/** What stack('config') must be given to put a value read by configValue() back. */
+const configRestoreValue = (value) => (value === null || value === SQL_NULL_MARKER ? '' : value);
 
 const stateIdOf = (name) => Number(configValue(name));
 
@@ -99,8 +108,8 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(() => {
-  if (purchaseStatesBefore !== null) { stack('config', 'PURCHASE_STATES', purchaseStatesBefore); }
-  if (savedFlagBefore !== null) { stack('config', 'PURCHASE_STATES_SAVED', savedFlagBefore); }
+  if (purchaseStatesBefore !== null) { stack('config', 'PURCHASE_STATES', configRestoreValue(purchaseStatesBefore)); }
+  if (savedFlagBefore !== null) { stack('config', 'PURCHASE_STATES_SAVED', configRestoreValue(savedFlagBefore)); }
 });
 
 test.describe('order confirmation page', () => {
@@ -116,7 +125,7 @@ test.describe('order confirmation page', () => {
 
   test.afterEach(() => {
     setOrderState(order.idOrder, order.state);
-    stack('config', 'PURCHASE_STATES', purchaseStatesBefore === null ? '' : purchaseStatesBefore);
+    stack('config', 'PURCHASE_STATES', configRestoreValue(purchaseStatesBefore));
   });
 
   test('Order state outside the list: a bank-wire order awaiting payment sends no purchase', async ({ page, ga }) => {
@@ -204,8 +213,8 @@ test.describe('back office: Conversions tab', () => {
   });
 
   test.afterEach(() => {
-    stack('config', 'PURCHASE_STATES', purchaseStatesBefore === null ? '' : purchaseStatesBefore);
-    stack('config', 'PURCHASE_STATES_SAVED', savedFlagBefore === null ? '0' : savedFlagBefore);
+    stack('config', 'PURCHASE_STATES', configRestoreValue(purchaseStatesBefore));
+    stack('config', 'PURCHASE_STATES_SAVED', savedFlagBefore === null ? '0' : configRestoreValue(savedFlagBefore));
   });
 
   test('Empty state list: the configuration page warns that no purchase will be sent', async () => {
@@ -266,7 +275,7 @@ test.describe('back office: Conversions tab', () => {
     }
     await admin.locator('button[name="submitScmConversions"]').click();
     await admin.locator('#scm-conversions-form').waitFor();
-    expect(configValue(STATES)).toBe('');
+    expect(['', SQL_NULL_MARKER]).toContain(configValue(STATES)); // the row exists: an empty list is '' or NULL, never missing
     await expect(admin.locator('#scm-warning-no-purchase-states')).toBeVisible();
   });
 

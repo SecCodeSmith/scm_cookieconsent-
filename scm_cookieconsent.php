@@ -53,7 +53,7 @@ class Scm_Cookieconsent extends Module
     private static $CLARITY_SENSITIVE_PAGES = [
         'order', 'order-confirmation', 'authentication', 'registration', 'password',
         'my-account', 'identity', 'address', 'addresses', 'history', 'order-detail',
-        'order-slip', 'discount', 'guest-tracking',
+        'order-slip', 'discount', 'guest-tracking', 'order-follow', 'order-return',
     ];
 
     /** Pages (php_self) whose controller errors are reported as shop_error. */
@@ -1172,7 +1172,7 @@ class Scm_Cookieconsent extends Module
             'adsConversionLabel' => trim((string) $cfg['ADS_CONVERSION_LABEL']),
             'adsForceDirect'     => (bool) (int) $cfg['ADS_FORCE_DIRECT'],
             'clarityId'          => trim((string) $cfg['CLARITY_ID']),
-            'clarityMask'        => in_array($pageType, self::$CLARITY_SENSITIVE_PAGES, true),
+            'clarityMask'        => self::clarityMaskApplies($pageType, $this->context->controller),
             'pageType'           => $pageType,
         ];
 
@@ -1482,7 +1482,7 @@ class Scm_Cookieconsent extends Module
             $data['list'] = $this->buildGa4List($pageName, $idLang);
             if ($pageName === 'search') {
                 $data['search']      = $this->getGa4SearchTerm();
-                $data['searchEmpty'] = $data['list'] === null;
+                $data['searchEmpty'] = $data['list'] === null && $data['search'] !== '';
             }
         } elseif ($pageName === 'order' || $pageName === 'checkout') {
             $data['coupon']   = $this->getCartCouponString();
@@ -1497,6 +1497,16 @@ class Scm_Cookieconsent extends Module
         $controller = $this->context->controller;
 
         return isset($controller->php_self) ? (string) $controller->php_self : '';
+    }
+
+    /** Sensitive core pages, plus customer-only (auth) module pages such as GDPR or wishlist lists. */
+    private static function clarityMaskApplies($pageType, $controller)
+    {
+        if (in_array($pageType, self::$CLARITY_SENSITIVE_PAGES, true)) {
+            return true;
+        }
+
+        return $controller instanceof ModuleFrontController && $controller->auth === true;
     }
 
     private function requestIsPost()

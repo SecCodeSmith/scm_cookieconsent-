@@ -158,9 +158,20 @@
         }).join('');
     }
 
-    function redactMessage(message,typedValues) {
+    // NFKC folds fullwidth and compatibility characters to ASCII; the guard keeps old browsers working.
+    function normalised(text) {
+        var plain = String(text);
+        return typeof plain.normalize === 'function' ? plain.normalize('NFKC') : plain;
+    }
+
+    function decodeAtSignEntities(text) {
+        return text.replace(/&#0*64;|&#x0*40;|&commat;/gi, '@');
+    }
+
+    function redactMessage(message, typedValues) {
         var text = message === null || message === undefined ? '' : String(message);
-        text = redactTypedValues(text, typedValues || collectTypedValues());
+        text = decodeAtSignEntities(normalised(text));
+        text = redactTypedValues(text, (typedValues || collectTypedValues()).map(normalised));
         text = redactDigitRuns(redactEmailTokens(text));
         text = text.split(TYPED_MARK).join(REDACTED);
         return text.replace(/\s+/g, ' ').replace(/^ | $/g, '').substring(0, MAX_TEXT_LENGTH);

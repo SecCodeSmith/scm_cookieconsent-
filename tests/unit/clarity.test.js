@@ -101,27 +101,84 @@ for (const bootstrap of ['source', 'minified']) {
   });
 
   scenario('Withdrawal on the page', () => {
+    // Expectation changed from ['consent', false] to ['stop']: Clarity restarts
+    // cookieless tracking after a denied consent (clarity-js data/metadata.ts,
+    // leader-verified; contract section 1 updated in commit e4fbee9).
     const page = clarityPage(bootstrap, { consent: ANALYTICS });
     page.ready();
+    page.document.cookie = '_clck=abc; path=/';
+    page.document.cookie = '_clsk=def; path=/';
+    const before = page.clarityCalls().length;
+    page.grant({});
+
+    const afterWithdrawal = page.clarityCalls().slice(before);
+    assert.deepEqual(afterWithdrawal, [['stop']]);
+    const all = page.clarityCalls();
+    assert.equal(all.some((c) => c[0] === 'consent'), false, 'no consent call');
+    assert.equal(
+      all.some((c) => c[0] === 'consentv2' && c[1].analytics_Storage === 'denied'),
+      false,
+      'no consentv2 denied'
+    );
+    assert.equal(page.document.cookie.includes('_clck'), false, '_clck removed');
+    assert.equal(page.document.cookie.includes('_clsk'), false, '_clsk removed');
+
+    page.window.SCM_GCM.clarity('rage_click', true);
+    assert.equal(page.clarityCalls().length, all.length, 'later calls are no-ops');
+  });
+
+  scenario('Withdrawal with a Google tag on the page', () => {
+    const sequence = [];
+    const page = loadStorefront({
+      bootstrap,
+      consent: ANALYTICS,
+      tags: { clarityId: CLARITY_ID, gtmId: '', ga4Id: 'G-TEST1' },
+      beforeLoad(window) {
+        const layer = window.eval('[]');
+        const push = layer.push.bind(layer);
+        layer.push = function (entry) {
+          const args = Array.from(entry);
+          if (args[0] === 'consent' && args[1] === 'update') { sequence.push('gtag consent update'); }
+          return push(entry);
+        };
+        window.dataLayer = layer;
+        const recorder = function () {
+          if (arguments[0] === 'stop') { sequence.push('clarity stop'); }
+          (recorder.q = recorder.q || []).push(arguments);
+        };
+        window.clarity = recorder;
+      },
+    });
+    page.ready();
+    sequence.length = 0;
+    page.grant({});
+
+    assert.deepEqual(sequence, ['clarity stop', 'gtag consent update']);
+  });
+
+  scenario('Withdrawal before the tag has loaded', () => {
+    const page = clarityPage(bootstrap);
+    page.ready();
+    page.grant(ANALYTICS);
     page.grant({});
 
     const calls = page.clarityCalls();
-    assert.deepEqual(calls[calls.length - 1], ['consent', false]);
-    assert.equal(calls.filter((c) => c[0] === 'consent').length, 1);
-
-    const countAfterWithdrawal = calls.length;
-    page.window.SCM_GCM.clarity('rage_click', true);
-    assert.equal(page.clarityCalls().length, countAfterWithdrawal, 'later calls are no-ops');
+    assert.deepEqual(calls[calls.length - 1], ['stop']);
+    assert.equal(calls.filter((c) => c[0] === 'stop').length, 1);
   });
 
   scenario('Re-grant on the same page after a withdrawal', () => {
-    const page = clarityPage(bootstrap, { consent: ANALYTICS });
+    const page = clarityPage(bootstrap, { consent: ANALYTICS, tags: { pageType: 'cart' } });
     page.ready();
     page.grant({});
+    const stopIndex = page.clarityCalls().length;
     page.grant(ANALYTICS);
 
-    const calls = page.clarityCalls();
-    assert.deepEqual(calls[calls.length - 1], ['consentv2', { analytics_Storage: 'granted', ad_Storage: 'denied' }]);
+    assert.deepEqual(page.clarityCalls().slice(stopIndex), [
+      ['start'],
+      ['consentv2', { analytics_Storage: 'granted', ad_Storage: 'denied' }],
+      ['set', 'page_type', 'cart'],
+    ]);
     assert.deepEqual(clarityScripts(page), [CLARITY_SRC], 'no second script');
     page.window.SCM_GCM.clarity('dead_click', false);
     assert.deepEqual(page.clarityCalls().pop(), ['event', 'dead_click']);

@@ -293,6 +293,8 @@ test('Wishlist in GTM mode', () => {
   assert.equal(ecommerce.value, 9.9);
   assert.equal(ecommerce.items.length, 1);
   assert.equal(Object.hasOwn(entries[index], 'items'), false, 'items live under ecommerce only');
+  assert.deepEqual(Object.keys(entries[index]).sort(), ['ecommerce', 'event'], 'no top-level page_type');
+  assert.equal(ecommerce.page_type, 'product');
 });
 
 test('Wishlist in direct mode is a gtag event', () => {
@@ -916,7 +918,8 @@ test('Product added to a wishlist', () => {
   assert.equal(sent[0].ecommerce.items[0].item_variant, 'Size: M');
   assert.equal(sent[0].ecommerce.currency, 'USD');
   assert.equal(sent[0].ecommerce.value, 9.9);
-  assert.equal(sent[0].page_type, 'product');
+  assert.equal(sent[0].ecommerce.page_type, 'product');
+  assert.equal(Object.hasOwn(sent[0], 'page_type'), false, 'page_type lives inside ecommerce');
 });
 
 test('Wishlist bus announced after DOMContentLoaded', () => {

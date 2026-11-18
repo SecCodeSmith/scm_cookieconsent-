@@ -170,6 +170,10 @@ When the search results page shows no products, the storefront SHALL emit `searc
 - **WHEN** a visitor searches `zzqx` and no product matches
 - **THEN** `search` and `search_no_results` are each emitted once with `search_term: 'zzqx'`
 
+#### Scenario: Empty search
+- **WHEN** a visitor opens the search page with no search term
+- **THEN** no `search_no_results` event is emitted
+
 #### Scenario: Term with results
 - **WHEN** a search returns at least one product
 - **THEN** no `search_no_results` event is emitted

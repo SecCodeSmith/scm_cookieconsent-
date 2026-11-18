@@ -65,11 +65,11 @@ Load timing: every front-office file runs in `<head>`. `prestashop` (core JS) ap
 | `pageType` [`''`] | `php_self` |
 | `posted` [`false`] | `true` when the request method is POST |
 | `pageErrors` [`null`] | `{ count:int, message:string }`. Only on whitelisted pages with non-empty `controller->errors`. The message is the first error, raw (JS redacts). |
-| `searchEmpty` [`false`] | `true` on `search` with an empty listing |
+| `searchEmpty` [`false`] | `true` on `search` with an empty listing **and a non-empty search term** |
 | `unavailable` [`null`] | `{ item: GA4 item }` on product pages when `quantity <= 0` and back-orders are not allowed |
 | `leads` [`[]`] | Array of `{ source:'contact_form'\|'newsletter', location:'footer'\|'registration'\|'other'\|'', id:<12 hex> }` |
 
-- PHP sensitive pages for `clarityMask`: `order`, `order-confirmation`, `authentication`, `registration`, `password`, `my-account`, `identity`, `address`, `addresses`, `history`, `order-detail`, `order-slip`, `discount`, `guest-tracking`.
+- PHP sensitive pages for `clarityMask`: `order`, `order-confirmation`, `authentication`, `registration`, `password`, `my-account`, `identity`, `address`, `addresses`, `history`, `order-detail`, `order-slip`, `discount`, `guest-tracking`, `order-follow`, `order-return`, plus every module front controller with `auth === true` (customer-only module pages). Leader decision 2026-11-18, reviewer finding F4.
 - PHP `pageErrors` pages: `cart`, `order`, `order-confirmation`, `authentication`, `registration`, `password`, `address`, `identity`, `contact`.
 
 ## 4. Event payloads (all flat via `SCM_GCM.event`, except `add_to_wishlist` via `SCM_GCM.track`)
@@ -140,7 +140,7 @@ Load timing: every front-office file runs in `<head>`. `prestashop` (core JS) ap
   - otherwise page `product` gives `product`, page `contact` gives `contact_page`, and anything else gives `other`.
 - **Wishlist:**
   - subscribe to `window.WishlistEventBus.$on('addedToWishlist', fn)` if the bus exists at `DOMContentLoaded`, else on `prestashop.on('wishlistEventBusInit')`;
-  - emit on the first `showToast` with `detail.type === 'success'` within 5 s after `addedToWishlist`.
+  - emit on the first `showToast` **emitted on the same bus** (`WishlistEventBus.$on('showToast', fn)`, payload `{ detail: { type, message } }`) with `detail.type === 'success'` within 5 s after `addedToWishlist` (payload `{ detail: { productId, productAttributeId, listId } }`). It is a bus event, not a DOM event.
 - **Once-guards:**
   - leads: `sessionStorage` `scm_lead_<id>`;
   - other events: in-memory per page.

@@ -39,6 +39,10 @@ After the newsletter module confirms a new subscription, the storefront SHALL em
 - **WHEN** a visitor subscribes with a new e-mail in the footer form
 - **THEN** one `generate_lead` event is emitted with `lead_source: 'newsletter'` and `form_location: 'footer'`
 
+#### Scenario: Footer form sent without a page reload
+- **WHEN** the footer newsletter form confirms a subscription without reloading the page
+- **THEN** the `generate_lead` event is emitted on the visitor's next storefront page view; a visitor who leaves the shop first is not counted
+
 #### Scenario: Already subscribed
 - **WHEN** the module answers that the e-mail is already registered
 - **THEN** no `generate_lead` event is emitted

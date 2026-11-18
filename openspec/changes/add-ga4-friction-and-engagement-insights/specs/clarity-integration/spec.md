@@ -71,7 +71,7 @@ When a visitor withdraws analytics consent after Clarity was loaded, the storefr
 - **THEN** no request to any `clarity.ms` host is made
 
 ### Requirement: Sensitive pages are fully masked
-Before Clarity is loaded on checkout, order-confirmation, authentication, registration, password, my-account, identity, address, addresses, order history, order detail, credit slip, voucher and guest-tracking pages, the whole document SHALL be marked for Clarity masking. Other pages SHALL rely on Clarity's own masking of input fields.
+Before Clarity is loaded on checkout, order-confirmation, authentication, registration, password, my-account, identity, address, addresses, order history, order detail, credit slip, voucher, guest-tracking, merchandise-return pages and customer-only module pages, the whole document SHALL be marked for Clarity masking. Other pages SHALL rely on Clarity's own masking of input fields.
 
 #### Scenario: Checkout page
 - **WHEN** Clarity loads on the checkout page

@@ -1,0 +1,23 @@
+<section id="content" class="page-content">
+  <form action="https://shop.test/registration" id="customer-form" class="js-customer-form" method="post">
+    <section>
+      <input type="hidden" name="id_customer" value="">
+      <div class="form-group row">
+        <label class="col-md-3 form-control-label required">First name</label>
+        <div class="col-md-6"><input class="form-control" name="firstname" type="text" value="" required></div>
+      </div>
+      <div class="form-group row">
+        <label class="col-md-3 form-control-label required">Email</label>
+        <div class="col-md-6"><input class="form-control" name="email" type="email" value="" required></div>
+      </div>
+      <div class="form-group row">
+        <label class="col-md-3 form-control-label required">Phone</label>
+        <div class="col-md-6"><input class="form-control" name="phone" type="tel" value=""></div>
+      </div>
+    </section>
+    <footer class="form-footer clearfix">
+      <input type="hidden" name="submitCreate" value="1">
+      <button class="btn btn-primary form-control-submit float-xs-right" data-link-action="save-customer" type="submit">Save</button>
+    </footer>
+  </form>
+</section>

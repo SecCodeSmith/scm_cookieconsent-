@@ -1670,9 +1670,23 @@ class Scm_Cookieconsent extends Module
      * any token holding "@" and any run of six or more digits (with the usual
      * separators) becomes [redacted] before it reaches analytics.
      */
+    /**
+     * Fullwidth "＠" and "１２３" fold to "@" and "123" (Unicode NFKC) so the
+     * redaction rules see them. Without the intl extension the text is kept as is.
+     */
+    private static function foldCompatibilityCharacters($text)
+    {
+        if (!class_exists('Normalizer')) {
+            return $text;
+        }
+        $folded = Normalizer::normalize($text, Normalizer::FORM_KC);
+
+        return $folded === false ? $text : $folded;
+    }
+
     private static function redactPersonalData($text)
     {
-        $decoded = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $decoded = self::foldCompatibilityCharacters(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $withoutEmails = preg_replace('/\S*@\S*/u', self::REDACTED, $decoded);
         if ($withoutEmails === null) {
             return self::REDACTED;

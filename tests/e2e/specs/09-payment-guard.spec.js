@@ -308,6 +308,80 @@ test.describe('back office: Conversions tab', () => {
   });
 });
 
+test.describe('back office: employee with view but without the configure right', () => {
+  const VIEWER_EMAIL = 'e2e-viewer@example.com';
+  const VIEWER_PASSWORD = 'e2e-Passw0rd'; // same hash as the stack admin, copied below
+  const PROFILE_NAME = 'e2e-view-only';
+  const TAB_ROLE_READ = ['ADMINDASHBOARD', 'ADMINMODULES', 'ADMINMODULESSF'].map((tab) => `ROLE_MOD_TAB_${tab}_READ`);
+  const MODULE_ROLE_READ = 'ROLE_MOD_MODULE_SCM_COOKIECONSENT_READ';
+
+  const removeViewer = () => {
+    sql(`DELETE FROM ps_employee_shop WHERE id_employee IN (SELECT id_employee FROM ps_employee WHERE email='${VIEWER_EMAIL}')`);
+    sql(`DELETE FROM ps_employee WHERE email='${VIEWER_EMAIL}'`);
+    const profiles = `SELECT id_profile FROM ps_profile_lang WHERE name='${PROFILE_NAME}'`;
+    sql(`DELETE FROM ps_access WHERE id_profile IN (${profiles})`);
+    sql(`DELETE FROM ps_module_access WHERE id_profile IN (${profiles})`);
+    sql(`DELETE FROM ps_profile WHERE id_profile IN (${profiles})`);
+    sql(`DELETE FROM ps_profile_lang WHERE name='${PROFILE_NAME}'`);
+  };
+
+  const createViewer = () => {
+    const [[idProfile]] = sql('INSERT INTO ps_profile () VALUES (); SELECT LAST_INSERT_ID()');
+    sql(`INSERT INTO ps_profile_lang (id_lang, id_profile, name) SELECT id_lang, ${Number(idProfile)}, '${PROFILE_NAME}' FROM ps_lang`);
+    const tabRoles = TAB_ROLE_READ.map((slug) => `'${slug}'`).join(',');
+    sql(`INSERT INTO ps_access (id_profile, id_authorization_role) SELECT ${Number(idProfile)}, id_authorization_role FROM ps_authorization_role WHERE slug IN (${tabRoles})`);
+    sql(`INSERT INTO ps_module_access (id_profile, id_authorization_role) SELECT ${Number(idProfile)}, id_authorization_role FROM ps_authorization_role WHERE slug='${MODULE_ROLE_READ}'`);
+    sql(
+      'INSERT INTO ps_employee (id_profile, id_lang, lastname, firstname, email, passwd, last_passwd_gen, active, bo_theme, default_tab, stats_date_from, stats_date_to, stats_compare_from, stats_compare_to, stats_compare_option, preselect_date_range) ' +
+      `SELECT ${Number(idProfile)}, id_lang, 'Viewer', 'E2E', '${VIEWER_EMAIL}', passwd, last_passwd_gen, 1, bo_theme, default_tab, stats_date_from, stats_date_to, stats_compare_from, stats_compare_to, stats_compare_option, preselect_date_range FROM ps_employee WHERE id_employee=1`
+    );
+    sql(`INSERT INTO ps_employee_shop (id_employee, id_shop) SELECT id_employee, 1 FROM ps_employee WHERE email='${VIEWER_EMAIL}'`);
+  };
+
+  test.beforeAll(() => { removeViewer(); createViewer(); });
+  test.afterAll(() => {
+    removeViewer();
+    stack('config', 'PURCHASE_STATES', configRestoreValue(purchaseStatesBefore));
+    stack('config', 'PURCHASE_STATES_SAVED', savedFlagBefore === null ? '0' : configRestoreValue(savedFlagBefore));
+  });
+
+  test('Missing configure right: a POST with a valid token for that employee changes nothing', async ({ browser }) => {
+    const paid = stateIdOf('PS_OS_PAYMENT');
+    const bankWire = stateIdOf('PS_OS_BANKWIRE');
+    stack('config', 'PURCHASE_STATES', String(paid));
+    stack('config', 'PURCHASE_STATES_SAVED', '0');
+    expect(configValue(STATES)).toBe(String(paid)); // the setting exists, so "unchanged" is meaningful
+
+    const viewer = await browser.newPage({ baseURL: BASE_URL, viewport: { width: 1500, height: 1000 } });
+    try {
+      await viewer.goto(ADMIN);
+      await viewer.locator('#email').fill(VIEWER_EMAIL);
+      await viewer.locator('#passwd').fill(VIEWER_PASSWORD);
+      await viewer.locator('#submit_login').click();
+      await viewer.locator('#email').waitFor({ state: 'detached' }); // the login form is gone once the session exists
+
+      // The employee's own valid token comes from the core "invalid token" page that offers to proceed.
+      await viewer.goto(`${ADMIN}index.php?controller=AdminModules&configure=scm_cookieconsent&scm_tab=conversions`);
+      const proceed = viewer.locator('a[href*="token="]').filter({ hasText: /understand the risks/i }).first();
+      if (await proceed.count()) { await viewer.goto(await proceed.getAttribute('href')); }
+      expect(viewer.url()).toContain('token=');
+
+      // Posted by hand: depending on the PrestaShop version the form is or is not rendered for this employee.
+      const response = await viewer.request.post(viewer.url(), {
+        form: { submitScmConversions: '1', 'SCM_COOKIE_PURCHASE_STATES[]': String(bankWire) },
+      });
+      const body = await response.text();
+      expect(body).not.toContain('INVALID SECURITY TOKEN'); // the token was valid: only the missing right can be the reason
+      expect(body).not.toContain('Ustawienia konwersji zostały zapisane.');
+
+      expect(configValue(STATES)).toBe(String(paid));
+      expect(configValue(SAVED)).toBe('0');
+    } finally {
+      await viewer.close();
+    }
+  });
+});
+
 test.describe('install and upgrade seed the configuration', () => {
   const expectedDefaults = () => {
     const excluded = ['PS_OS_REFUND', 'PS_OS_CANCELED', 'PS_OS_ERROR'].map(stateIdOf);

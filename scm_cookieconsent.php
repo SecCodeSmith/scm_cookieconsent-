@@ -792,8 +792,24 @@ class Scm_Cookieconsent extends Module
             'configuration',
             ['value' => ''],
             '`name` = "' . pSQL(self::PURCHASE_STATES_KEY) . '"'
-                . Configuration::sqlRestriction(Shop::getContextShopGroupID(true), Shop::getContextShopID(true))
+                . $this->contextRowRestriction()
         );
+    }
+
+    /** SQL limiting a configuration write to the current shop context (Configuration::sqlRestriction is protected). */
+    private function contextRowRestriction()
+    {
+        $idShop      = (int) Shop::getContextShopID(true);
+        $idShopGroup = (int) Shop::getContextShopGroupID(true);
+
+        if ($idShop) {
+            return ' AND `id_shop` = ' . $idShop;
+        }
+        if ($idShopGroup) {
+            return ' AND `id_shop_group` = ' . $idShopGroup . ' AND (`id_shop` IS NULL OR `id_shop` = 0)';
+        }
+
+        return ' AND (`id_shop_group` IS NULL OR `id_shop_group` = 0) AND (`id_shop` IS NULL OR `id_shop` = 0)';
     }
 
     /** Order states (id and name) in the back-office employee's language. */

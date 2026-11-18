@@ -529,6 +529,9 @@ class Scm_Cookieconsent extends Module
         foreach ($defaults as $key => $value) {
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
+        if ($defaults['PURCHASE_STATES'] === '') {
+            $this->storeEmptyPurchaseStates();
+        }
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -586,29 +589,9 @@ class Scm_Cookieconsent extends Module
             }
         }
 
-        // POST handlers
-        if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
-        if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
-        if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
-        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
-        if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
-        if (Tools::isSubmit('submitScmConversions') && $this->requestIsPost()) { $output .= $this->saveConversions(); }
-        if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
-        if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
-
-        // GET handlers
-        if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
-        if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
-            $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
-        }
-        if (Tools::getValue('scm_reseed_defaults')) {
-            $added = $this->reseedDefaults();
-            $output .= $added > 0
-                ? $this->displayConfirmation(sprintf($this->l('Dodano %d brakujących kategorii domyślnych.'), $added))
-                : $this->displayConfirmation($this->l('Wszystkie kategorie domyślne są już obecne.'));
-        }
-        if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
-        if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
+        $output .= $this->canConfigure()
+            ? $this->handleRequestActions()
+            : $this->displayError($this->l('Brak uprawnień do konfiguracji tego modułu.'));
 
         $activeTab = Tools::getValue('scm_tab', 'settings');
         $editId    = (int) Tools::getValue('scm_edit_category');
@@ -646,6 +629,44 @@ class Scm_Cookieconsent extends Module
         $output .= $this->display(__FILE__, 'views/templates/admin/configure.tpl');
 
         return $output;
+    }
+
+    /** Runs the save, delete, toggle and bulk actions of the current request; returns their messages. */
+    private function handleRequestActions()
+    {
+        $output = '';
+
+        // POST handlers
+        if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
+        if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
+        if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
+        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
+        if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
+        if (Tools::isSubmit('submitScmConversions') && $this->requestIsPost()) { $output .= $this->saveConversions(); }
+        if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
+        if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
+
+        // GET handlers
+        if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
+        if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
+            $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
+        }
+        if (Tools::getValue('scm_reseed_defaults')) {
+            $added = $this->reseedDefaults();
+            $output .= $added > 0
+                ? $this->displayConfirmation(sprintf($this->l('Dodano %d brakujących kategorii domyślnych.'), $added))
+                : $this->displayConfirmation($this->l('Wszystkie kategorie domyślne są już obecne.'));
+        }
+        if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
+        if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
+
+        return $output;
+    }
+
+    /** Core 1.7 and 8 check the module configure right; 9.x does not, so check it here. */
+    private function canConfigure()
+    {
+        return (bool) $this->getPermission('configure');
     }
 
     /* -------- save handlers -------- */
@@ -751,7 +772,10 @@ class Scm_Cookieconsent extends Module
         $stateList = ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)));
         Configuration::updateValue(self::PURCHASE_STATES_KEY, $stateList);
         if ($stateList === '') {
-            $this->storeEmptyPurchaseStates();
+            if (!$this->storeEmptyPurchaseStates()) {
+                return $this->displayError($this->l('Nie udało się zapisać ustawień konwersji.'));
+            }
+            Configuration::set(self::PURCHASE_STATES_KEY, '');
         }
         Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
 
@@ -764,10 +788,11 @@ class Scm_Cookieconsent extends Module
      */
     private function storeEmptyPurchaseStates()
     {
-        Db::getInstance()->update(
+        return Db::getInstance()->update(
             'configuration',
             ['value' => ''],
             '`name` = "' . pSQL(self::PURCHASE_STATES_KEY) . '"'
+                . Configuration::sqlRestriction(Shop::getContextShopGroupID(true), Shop::getContextShopID(true))
         );
     }
 

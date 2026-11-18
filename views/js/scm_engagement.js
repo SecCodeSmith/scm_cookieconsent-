@@ -123,19 +123,21 @@
         }
     }
 
-    // sessionStorage "once" guard; storage blocked → once per page.
-    var onceMem = {};
-    function once(key) {
+    // sessionStorage once-guard, checked before and set after a successful emit.
+    // Storage blocked → once per page.
+    var sentMem = {};
+    function alreadySent(key) {
         try {
-            if (window.sessionStorage) {
-                if (window.sessionStorage.getItem(key)) { return false; }
-                window.sessionStorage.setItem(key, '1');
-                return true;
-            }
+            if (window.sessionStorage) { return !!window.sessionStorage.getItem(key); }
         } catch (e) {}
-        if (onceMem[key]) { return false; }
-        onceMem[key] = true;
-        return true;
+        return !!sentMem[key];
+    }
+
+    function markSent(key) {
+        try {
+            if (window.sessionStorage) { window.sessionStorage.setItem(key, '1'); return; }
+        } catch (e) {}
+        sentMem[key] = true;
     }
 
     var seenThisPage = {};
@@ -270,10 +272,14 @@
     /* ===== events ===== */
 
     function emitLead(lead) {
-        if (!lead || !lead.id || !lead.source || !once(LEAD_KEY_PREFIX + lead.id)) { return; }
+        if (!lead || !lead.id || !lead.source) { return; }
+        var key = LEAD_KEY_PREFIX + lead.id;
+        if (alreadySent(key)) { return; }
         var params = { lead_source: String(lead.source) };
         if (lead.location) { params.form_location = String(lead.location); }
-        if (pushFlat('generate_lead', params)) { mirrorToClarity('generate_lead'); }
+        if (!pushFlat('generate_lead', params)) { return; }
+        markSent(key);
+        mirrorToClarity('generate_lead');
     }
 
     function emitLeads() {

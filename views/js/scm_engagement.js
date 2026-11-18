@@ -365,19 +365,39 @@
         return payload;
     }
 
+    // blockwishlist 3.x/4.x emit showToast first and addedToWishlist second, in
+    // the same tick, and addedToWishlist fires even when the add failed. So the
+    // two are paired in either order, within a short window, on a success toast.
+    var lastToast = null;    // { type, at }
+
+    function isFresh(entry) {
+        return !!entry && Date.now() - entry.at <= WISHLIST_CONFIRM_WINDOW_MS;
+    }
+
+    function settleWishlistAdd() {
+        var add = pendingAdd;
+        var toast = lastToast;
+        if (!isFresh(add) || !isFresh(toast)) { return; }
+        pendingAdd = null;
+        lastToast = null;
+        if (toast.type === 'success') {
+            pushEcommerce('add_to_wishlist', wishlistPayload(wishlistItem(add.productId)));
+        }
+    }
+
     function onAddedToWishlist(e) {
         var detail = e && e.detail;
         if (!detail || detail.productId == null) { return; }
         pendingAdd = { productId: detail.productId, at: Date.now() };
+        settleWishlistAdd();
     }
 
     function onWishlistToast(e) {
-        var add = pendingAdd;
-        pendingAdd = null;
         var detail = e && e.detail;
-        if (!add || !detail || detail.type !== 'success') { return; }
-        if (Date.now() - add.at > WISHLIST_CONFIRM_WINDOW_MS) { return; }
-        pushEcommerce('add_to_wishlist', wishlistPayload(wishlistItem(add.productId)));
+        if (!detail) { return; }
+        lastToast = { type: detail.type, at: Date.now() };
+        if (detail.type !== 'success') { pendingAdd = null; }
+        settleWishlistAdd();
     }
 
     function bindWishlistBus() {

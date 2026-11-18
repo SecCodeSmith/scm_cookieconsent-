@@ -33,7 +33,7 @@ services:
       PS_INSTALL_AUTO: "1"
       PS_ERASE_DB: "0"   # the DB container is fresh per stack (down -v); the 8.1 installer does not re-create a dropped DB
       PS_DOMAIN: "localhost:${SCM_E2E_PORT:-8088}"
-      PS_FOLDER_ADMIN: admin-e2e
+      PS_FOLDER_ADMIN: ${SCM_E2E_ADMIN_FOLDER:-admin-e2e}
       PS_FOLDER_INSTALL: install-e2e
       PS_LANGUAGE: en
       PS_COUNTRY: PL

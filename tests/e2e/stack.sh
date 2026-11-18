@@ -21,6 +21,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 PORT="${SCM_E2E_PORT:-8088}"
 MODULE=scm_cookieconsent
+# The PrestaShop 9 console installer assumes the admin folder is called admin-dev once admin/ has been renamed
+# (Install::finalize), so a renamed folder such as admin-e2e fails there. 8.x keeps admin-e2e.
+case "${SCM_E2E_PS_TAG:-8.1-apache}" in
+    9*) export SCM_E2E_ADMIN_FOLDER="${SCM_E2E_ADMIN_FOLDER:-admin-dev}" ;;
+esac
+
 DC=(docker compose -f "$HERE/docker-compose.yml")
 
 shop_exec() { "${DC[@]}" exec -T shop "$@"; }

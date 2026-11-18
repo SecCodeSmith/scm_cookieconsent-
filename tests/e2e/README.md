@@ -81,3 +81,5 @@ Failures keep a trace in `test-results/` (`npx playwright show-trace <trace.zip>
   voucher is created by SQL.
 - Task 6.4 (manual GA4 DebugView / GTM Preview run) is not replaceable by these tests: the tests prove what
   the page pushes, not what Google receives.
+
+PrestaShop 9 images: the console installer only works when the renamed admin folder is called `admin-dev`, so `stack.sh` sets `SCM_E2E_ADMIN_FOLDER=admin-dev` for a 9.x `SCM_E2E_PS_TAG` (8.x keeps `admin-e2e`, which the specs use). `tests/smoke/smoke.sh` passes on 8.1.7, 8.2.2, 9.0.3 and 9.1.4; the Playwright specs run on 8.1.

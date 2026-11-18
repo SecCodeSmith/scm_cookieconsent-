@@ -183,6 +183,26 @@ test.describe('Z3: GET never changes state, POST needs the token', () => {
     expect(q('SCM_COOKIE_COMPANY_NAME')).toBe('ORIGINAL-NAME');
   });
 
+  // N7: the form token is bound to the back-office session (cookie session_id), on PrestaShop 8 and 9 alike.
+  test('a form token taken from another login session of the same employee is refused', async ({ browser }) => {
+    const other = await openConfigureAs(browser, ADMIN_EMAIL);
+    try {
+      await other.page.goto(withTab(other.configureUrl, 'categories'));
+      const foreignToken = await other.page.locator('input[name="scm_csrf"]').first().inputValue();
+      await page.goto(withTab(configureUrl, 'categories'));
+      const ownToken = await page.locator('input[name="scm_csrf"]').first().inputValue();
+      expect(foreignToken, 'two sessions must not share a form token').not.toBe(ownToken);
+
+      const state = categoryState();
+      await page.request.post(withTab(configureUrl, 'categories'), { form: { scm_csrf: foreignToken, submitScmToggleActive: categoryId, scm_toggle_active: categoryId } });
+      expect(categoryState(), 'the foreign token changed nothing').toBe(state);
+      await page.request.post(withTab(configureUrl, 'categories'), { form: { scm_csrf: ownToken, submitScmToggleActive: categoryId, scm_toggle_active: categoryId } });
+      expect(categoryState(), 'the own token still works').not.toBe(state);
+      await page.request.post(withTab(configureUrl, 'categories'), { form: { scm_csrf: ownToken, submitScmToggleActive: categoryId, scm_toggle_active: categoryId } });
+      expect(categoryState()).toBe(state);
+    } finally { await other.context.close(); }
+  });
+
   test('the toggle button on the page (POST with token) still works', async () => {
     await page.goto(withTab(configureUrl, 'categories'));
     const before = categoryState();

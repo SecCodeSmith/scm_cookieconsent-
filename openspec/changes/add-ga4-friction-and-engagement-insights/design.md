@@ -46,7 +46,8 @@ See proposal.md (Why). The current state that shapes the approach:
 - `applyClarityConsent(payload)` runs on the initial payload and inside `update()`. It makes no Clarity request before analytics consent and loads the tag on grant. On withdrawal it erases Clarity cookies and stops forwarding:
   - **Granted, first time.** If `clarityMask` is set, it puts `data-clarity-mask="true"` on `document.documentElement`. It then installs the queue stub and calls `clarity('consentv2', { analytics_Storage: 'granted', ad_Storage: payload.ad_storage })` and `clarity('set', 'page_type', …)`. Finally it injects the script, unless `script[src*="clarity.ms/tag/"]` already exists or `window.clarity` is a real loaded function. In that case it only sends the consent call.
   - **Granted again, with `ad_storage` changed.** It sends a new `consentv2`.
-  - **Withdrawn.** It calls `clarity('consent', false)` and sets `clarityStopped = true`. A v2 *denied* call is not used, because it restarts cookieless tracking and data would keep flowing after withdrawal. The next page does not load Clarity, because the stored consent is denied.
+  - **Withdrawn.** It calls `clarity('stop')`, deletes `_clck`/`_clsk` itself and sets the stopped state. This happens *before* the gtag consent update, so Clarity's own Google Consent Mode listener finds it inactive. Neither `consent(false)` nor a v2 *denied* call is used: in Clarity's source both clear cookies, stop, and restart tracking without cookies 250 ms later, so data would keep flowing after withdrawal. The next page does not load Clarity, because the stored consent is denied.
+    - *Changed during apply (2026-11-18):* the plan first used `consent(false)`. Implementer-bootstrap's reviewer found the restart (HIGH), and the leader verified it in `microsoft/clarity` `packages/clarity-js/src/data/metadata.ts` and `consent.ts`.
 - `SCM_GCM.clarity(name, prioritise)` is the only mirror entry point. It does nothing unless Clarity is loaded and not stopped. It calls `clarity('event', name)` and, when `prioritise` is true, `clarity('upgrade', name)`.
 - *Alternative:* rely on Clarity reading Google Consent Mode. Rejected: it only works with a Google tag on the page, and Microsoft's docs contradict each other.
 - *Alternative:* load Clarity in cookieless mode before consent. Rejected: data would reach Microsoft without consent, which breaks the module's UODO stance and the user's constraint.
@@ -119,7 +120,7 @@ See proposal.md (Why). The current state that shapes the approach:
 - [Clarity ID pattern is inferred] → Clear error text. The pattern can be widened with a test if a real ID fails.
 - [With only analytics consent, Clarity runs without cookies (it logs cookies only when both are granted), so each page is its own session] → Honest consent wins. This is documented for the merchant.
 - [GA4 quota or cardinality from `element`, `error_message`, `filter_query`] → 100-character cap, per-page caps, README advice to register only the dimensions needed.
-- [A Clarity tag injected by GTM without consent gating] → The module cannot control it. The module still sends consent calls (D3). The admin notice and README warn against adding Clarity in GTM as well.
+- [A Clarity tag injected by GTM without consent gating] → The module cannot control it. When the module did not start that Clarity, its consent calls reach the other instance only if it exposes `window.clarity` (D3). The admin notice and README warn against adding Clarity in GTM as well.
 
 ## Migration Plan
 

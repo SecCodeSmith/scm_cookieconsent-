@@ -60,11 +60,19 @@ With a Clarity ID set, the storefront SHALL NOT request any Clarity resource unt
 - **THEN** Clarity receives a new `consentv2` with `ad_Storage: 'granted'`
 
 ### Requirement: Consent withdrawal stops Clarity
-When a visitor withdraws analytics consent after Clarity was loaded, the storefront SHALL tell Clarity to erase its cookies and stop tracking. No further Clarity calls (tags, events) SHALL be made on that page, and later page views SHALL NOT load Clarity.
+When a visitor withdraws analytics consent after Clarity was loaded, the storefront SHALL stop Clarity completely, with no restart in cookieless mode, and SHALL delete the Clarity cookies `_clck` and `_clsk`. No further Clarity calls (tags, events) SHALL be made on that page, and later page views SHALL NOT load Clarity.
 
 #### Scenario: Withdrawal on the page
 - **WHEN** a visitor with Clarity running withdraws analytics consent in the banner
-- **THEN** Clarity receives the consent-revoke call, the `_clck` and `_clsk` cookies are gone and later friction events are not mirrored to Clarity
+- **THEN** Clarity receives a stop call and no consent-denied call, the `_clck` and `_clsk` cookies are gone, and later friction events are not mirrored to Clarity
+
+#### Scenario: Withdrawal with a Google tag on the page
+- **WHEN** Clarity is running next to a Google tag and the visitor withdraws analytics consent
+- **THEN** Clarity is stopped before the Google consent update is sent, so Clarity's own Consent Mode listener cannot restart it
+
+#### Scenario: Re-grant after withdrawal on the same page
+- **WHEN** the visitor grants analytics consent again on the same page
+- **THEN** Clarity is started again with a granted consent signal and `page_type`, and no second Clarity script is added
 
 #### Scenario: Next page after withdrawal
 - **WHEN** that visitor opens another page

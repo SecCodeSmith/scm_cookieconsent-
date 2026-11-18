@@ -48,8 +48,12 @@ Specs and design.md decide behaviour. This file fixes only the names, shapes and
   4. `clarity('set','page_type', TAGS.pageType)`;
   5. inject `<script async src="https://www.clarity.ms/tag/<encodeURIComponent(id)>">` before the first script. Skip step 5 when `window.clarity` existed before step 2, or when `script[src*="clarity.ms/tag/"]` is in the document.
 - **While running:** an `ad_storage` change sends a new `consentv2` with both keys.
-- **Withdrawal** (`analytics_storage` becomes denied while running): exactly one `clarity('consent', false)`, and the state becomes stopped. Later `SCM_GCM.clarity()` calls are no-ops.
-- **Re-grant on the same page after a stop:** `consentv2` granted again, running again. No second script.
+- **Order inside `update()`:** the Clarity branch runs **before** `gtag('consent','update', …)`. Clarity's Google Consent Mode listener calls `consentv2` directly; once Clarity is stopped, `consentv2` returns early (`!core.active()`).
+- **Withdrawal** (`analytics_storage` becomes denied while running, including before the tag has loaded): exactly one `clarity('stop')`. Never `consent, false` or `consentv2` denied: Clarity source `data/metadata.ts` restarts tracking without cookies 250 ms after a denied consent (leader-verified 2026-11-18, reviewer HIGH finding).
+  - The module then deletes the `_clck` and `_clsk` cookies itself: `path=/`, expired, for the bare host and each parent domain of `location.hostname`.
+  - The state becomes stopped, and later `SCM_GCM.clarity()` calls are no-ops.
+- **Before the tag has loaded:** the queued `stop` runs after Clarity's own `start` (Clarity moves `start` to the front of its queue).
+- **Re-grant on the same page after a stop:** in this order, `clarity('start')`, then `consentv2` with `analytics_Storage: 'granted'` and the current `ad_storage`, then `set page_type`. Running again, with no second script.
 - `identify` is never called.
 
 ## 2. Shared item helper from `scm_ecommerce.js` (added by the leader)

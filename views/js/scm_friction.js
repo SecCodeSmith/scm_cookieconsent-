@@ -313,8 +313,16 @@
     /* Cart page: a refused quantity change is answered with HTTP 200 { hasError: true, errors }, so the theme
        emits `updateCart` (not `handleError`). The product comes from prestashop.cart, the wanted quantity from its line input. */
 
+    // The theme sets prestashop.cart to the (cart-less) refusal answer before this module runs,
+    // so the last cart seen on a successful answer, or at subscription time, is kept here.
+    var knownCartProducts = [];
+
+    function rememberCartProducts(cart) {
+        if (cart && cart.products) { knownCartProducts = cart.products; }
+    }
+
     function cartLineProduct(idProduct) {
-        var products = (window.prestashop && prestashop.cart && prestashop.cart.products) || [];
+        var products = knownCartProducts;
         for (var i = 0; i < products.length; i++) {
             if (String(products[i].id_product) === String(idProduct)) { return products[i]; }
         }
@@ -350,6 +358,7 @@
 
     function onUpdateCartAnswer(e) {
         var resp = e && e.resp;
+        if (resp && resp.cart) { rememberCartProducts(resp.cart); }
         if (!resp || resp.hasError !== true) { return; }
         var reason = e.reason || {};
         var wish = cartLineWish;
@@ -784,6 +793,7 @@
             return;
         }
         subscribed = true;
+        rememberCartProducts(prestashop.cart);
         prestashop.on('handleError', onHandleError);
         prestashop.on('updateCart', onUpdateCartAnswer);
         prestashop.on('updateFacets', onUpdateFacets);

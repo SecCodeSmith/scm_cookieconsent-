@@ -1,0 +1,60 @@
+# Test contract: payment guard slice (team leader, binding)
+
+Scope of this slice: spec `conversion-tracking`, requirement **Purchase gated on order state**, without the ledger. The purchase is not rendered unless the order's current state is in the configured list. Recording the order as *held* and once-per-order emission come with the ledger slice. Until then, the existing `sessionStorage` guard stays untouched. Specs and design.md decide behaviour. This file fixes names, shapes and seams. Any change to it goes through the team leader.
+
+## 1. Configuration
+
+| Key | Value | Install | Upgrade 2.0.0 | Uninstall |
+|---|---|---|---|---|
+| `SCM_COOKIE_PURCHASE_STATES` | comma-separated positive `id_order_state`, unique, ascending, no spaces; `''` = empty list | seeded by `defaultStateIds()` | seeded only when `Configuration::hasKey()` is false | deleted |
+| `SCM_COOKIE_PURCHASE_STATES_SAVED` | `'0'` / `'1'` | `'0'` | `'0'` only when missing | deleted |
+
+- Both keys go into `installConfig()`, `uninstallConfig()` and `getAllConfig()` as `PURCHASE_STATES` and `PURCHASE_STATES_SAVED`.
+- Module version `2.0.0`. `upgrade/upgrade-2.0.0.php` defines `upgrade_module_2_0_0($module)` and returns `true` on success. It only adds missing keys: no hook changes, no table changes, nothing else read or written.
+
+## 2. Gate class (pure PHP, no PrestaShop calls)
+
+File `classes/ScmPurchaseStateGate.php`, loaded by `require_once` from `scm_cookieconsent.php`. PHP 7.1 syntax (the module's minimum: no typed properties, no arrow functions, no union types). It declares `final class ScmPurchaseStateGate`:
+
+| Member | Contract |
+|---|---|
+| `public static function parse($raw)` | `string` → `int[]`: split on `,`, trim, keep tokens matching `^[1-9][0-9]{0,9}$`, cast to int, unique, sort ascending. `''`, `null` or garbage → `[]`. |
+| `public static function serialize(array $ids)` | `int[]` → canonical string, e.g. `[5,2,2]` → `'2,5'`. Non-positive and non-integer values are dropped. |
+| `public static function defaultStateIds(array $orderStates, array $excludedIds)` | `$orderStates` are rows with `id_order_state` and `paid` (as returned by `OrderState::getOrderStates()`). Returns the ascending ids with `paid == 1` that are not in `$excludedIds`. |
+| `public function __construct(array $purchaseStateIds)` | Stores `parse(serialize(...))` of the input. |
+| `public function allows($currentStateId)` | `true` iff `(int) $currentStateId > 0` and it is in the list. An empty list never allows. |
+
+The excluded ids at install and upgrade are `PS_OS_REFUND`, `PS_OS_CANCELED` and `PS_OS_ERROR` (via `Configuration::get`).
+
+## 3. Hook behaviour
+
+`hookDisplayOrderConfirmation()` returns `''` (nothing rendered: no purchase script, no Ads conversion) when the loaded order's `current_state` is not allowed by a gate built from `SCM_COOKIE_PURCHASE_STATES`. The decision is taken before any payload is built. Allowed orders render exactly as today.
+
+## 4. Admin: Conversions tab
+
+- **Tab link.** `<li>` in `ul.scm-tabs` with `<a href="{$scm_form_action}&scm_tab=conversions" data-scm-tab="conversions">`, label `Konwersje`. Placed after `Integracje`.
+- **Form.** `<form method="post" id="scm-conversions-form" action="{$scm_form_action}&scm_tab=conversions">` with one checkbox per order state of the employee's language:
+  - `<input type="checkbox" name="SCM_COOKIE_PURCHASE_STATES[]" value="{id}" id="scm-purchase-state-{id}">`;
+  - its `<label for>` holds the escaped state name;
+  - checked when the id is in the list.
+- **Submit.** `<button type="submit" name="submitScmConversions">`.
+- **Save.** `saveConversions()` runs only when `Tools::isSubmit('submitScmConversions')` **and** `$_SERVER['REQUEST_METHOD'] === 'POST'`.
+  - Submitted ids are intersected with the ids of existing order states, then serialized and stored. `PURCHASE_STATES_SAVED` is set to `'1'`.
+  - Unknown ids are dropped silently. Saving with no box checked stores `''`.
+  - Confirmation text: `Ustawienia konwersji zostały zapisane.`
+- **Warnings** inside the tab, both escaped:
+  - `#scm-warning-no-purchase-states`: shown when the list is empty. Text contains `Żaden zakup nie zostanie wysłany`.
+  - `#scm-warning-states-unreviewed`: shown when `PURCHASE_STATES_SAVED` is `'0'`. Text contains `Sprawdź listę statusów`.
+- **Help text** (Polish): purchase is sent only for orders whose current status is checked. Payment-module statuses such as Tpay must be checked explicitly, and awaiting-payment statuses must stay unchecked.
+- **Token.** The existing `AdminModules` token in `scm_form_action` protects the page. A request without a valid token never reaches `getContent()` (core behaviour), and the e2e asserts the stored value is unchanged.
+
+## 5. Tests
+
+- **PHPUnit.**
+  - `composer.json` sets `require-dev phpunit/phpunit` pinned to exactly `9.6.22`, and `config.platform.php` to `7.3.0`. `composer.lock` and `phpunit.xml.dist` are committed.
+  - Tests live in `tests/php/` (`tests/unit` belongs to the JS suite) and are bootstrapped without PrestaShop. `vendor/` is git-ignored.
+  - Run in Docker: `docker run --rm -v "$PWD":/app -w /app composer:2 install` and `docker run --rm -v "$PWD":/app -w /app php:8.3-cli vendor/bin/phpunit`.
+  - `build.ps1` must keep `composer.json`, `composer.lock`, `phpunit.xml.dist`, `vendor/` and `tests/` out of the zip.
+- **e2e.** A new file `tests/e2e/specs/09-payment-guard.spec.js`. It does not edit `helpers.js` or `stack.sh` (another agent has uncommitted edits there); any helper it needs is local to the spec file.
+- **Isolated stack only.** Every Docker or stack command runs with `COMPOSE_PROJECT_NAME=scmcc-guard` and `SCM_E2E_PORT=8097`, forwarded into WSL with `WSLENV=COMPOSE_PROJECT_NAME/u:SCM_E2E_PORT/u`. **Never** touch project `scmcc-e2e` or port 8088: that stack belongs to another agent.
+- **Approved setup change in `03-checkout.spec.js`.** Before the order is placed, add the `PS_OS_BANKWIRE` state id to `SCM_COOKIE_PURCHASE_STATES` (via `stack config` and `sql`). No assertion changes. Reason: the bank-wire order is unpaid, and the guard intentionally suppresses it. The test's subject is the funnel, not the state policy. This goes in its own commit naming the reason.

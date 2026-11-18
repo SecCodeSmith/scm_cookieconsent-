@@ -74,12 +74,16 @@ When a visitor withdraws analytics consent after Clarity was loaded, the storefr
 - **WHEN** the visitor grants analytics consent again on the same page
 - **THEN** Clarity is started again with a granted consent signal and `page_type`, and no second Clarity script is added
 
+#### Scenario: Leftover Clarity cookies with consent denied
+- **WHEN** a page loads with a Clarity ID set, analytics consent not granted, and `_clck`/`_clsk` cookies left from an earlier visit (consent reset or expired)
+- **THEN** both cookies are deleted, and no Clarity request is made (red team F6, privacy L1)
+
 #### Scenario: Next page after withdrawal
 - **WHEN** that visitor opens another page
 - **THEN** no request to any `clarity.ms` host is made
 
 ### Requirement: Sensitive pages are fully masked
-Before Clarity is loaded on checkout, order-confirmation, authentication, registration, password, my-account, identity, address, addresses, order history, order detail, credit slip, voucher, guest-tracking, merchandise-return pages and customer-only module pages, the whole document SHALL be marked for Clarity masking. Other pages SHALL rely on Clarity's own masking of input fields.
+Before Clarity is loaded on checkout, order-confirmation, authentication, registration, password, my-account, identity, address, addresses, order history, order detail, credit slip, voucher, guest-tracking, merchandise-return, contact and cart pages and every module front-controller page, the whole document SHALL be marked for Clarity masking. Other pages SHALL rely on Clarity's own masking of input fields.
 
 #### Scenario: Checkout page
 - **WHEN** Clarity loads on the checkout page
@@ -97,11 +101,15 @@ The storefront SHALL NOT call Clarity's `identify` API. It SHALL NOT send Clarit
 - **THEN** no `identify` call is made and the only custom tag set is `page_type`
 
 ### Requirement: Stuck sessions are marked in Clarity
-While Clarity is running, every friction event and every `generate_lead` emitted to GA4 SHALL also be sent to Clarity as a custom event of the same name. A friction event SHALL also ask Clarity to prioritise the session's recording. Friction events SHALL still be capped per page.
+While Clarity is running, every friction event and every `generate_lead` emitted to GA4 SHALL also be sent to Clarity as a custom event of the same name. A friction event that reports a problem SHALL also ask Clarity to prioritise the session's recording. That covers every friction event except `scroll_depth` (red team F7, abuse L1). Friction events SHALL still be capped per page.
 
 #### Scenario: Rage click with Clarity running
 - **WHEN** a `rage_click` event is emitted while Clarity is running
 - **THEN** Clarity receives `event` `rage_click` and an `upgrade` call for the session
+
+#### Scenario: Scroll depth with Clarity running
+- **WHEN** `scroll_depth` is emitted while Clarity is running
+- **THEN** Clarity receives `event` `scroll_depth` and no `upgrade` call
 
 #### Scenario: Clarity not loaded
 - **WHEN** a `form_error` event is emitted while analytics consent is not granted

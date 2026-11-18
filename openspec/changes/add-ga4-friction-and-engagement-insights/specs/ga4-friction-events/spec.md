@@ -168,11 +168,15 @@ When a visitor has typed into at least one field of a tracked form and the page 
 - **THEN** no `form_abandon` event is emitted
 
 ### Requirement: Search with no results
-When the search results page shows no products, the storefront SHALL emit `search_no_results` once per page view with `search_term`, using the same trimming and safe encoding as the `search` event. The existing `search` event SHALL keep its current behaviour.
+When the search results page shows no products, the storefront SHALL emit `search_no_results` once per page view with `search_term`. The term SHALL use the same trimming, safe encoding and redaction as the `search` event.
 
 #### Scenario: Unknown term
 - **WHEN** a visitor searches `zzqx` and no product matches
 - **THEN** `search` and `search_no_results` are each emitted once with `search_term: 'zzqx'`
+
+#### Scenario: Search term with an e-mail
+- **WHEN** a visitor searches `jan.kowalski@example.com` or `600 123 456` and nothing matches
+- **THEN** both `search` and `search_no_results` carry `search_term: '[redacted]'` (red team F3, privacy M1)
 
 #### Scenario: Empty search
 - **WHEN** a visitor opens the search page with no search term
@@ -207,6 +211,13 @@ When a product page is shown, or a combination is switched, and the shown produc
 #### Scenario: Back-orders allowed
 - **WHEN** a product has zero stock but can still be ordered
 - **THEN** no `view_out_of_stock` event is emitted
+
+### Requirement: No events without the consent bootstrap
+When the module's head bootstrap (`SCM_GCM`) is missing, friction and engagement scripts SHALL emit nothing, and SHALL NOT push to `dataLayer` directly. Without the bootstrap no Consent Mode default exists, and another container could fire tags without consent (red team F8, privacy I1).
+
+#### Scenario: Bootstrap missing
+- **WHEN** `SCM_GCM` is absent and a cart error occurs
+- **THEN** no `cart_error` entry reaches `dataLayer` and no script error is thrown
 
 ### Requirement: Friction event cap per page
 A single page view SHALL emit at most 30 friction events in total. Events beyond the cap SHALL be dropped silently.

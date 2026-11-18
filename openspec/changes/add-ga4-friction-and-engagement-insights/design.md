@@ -125,6 +125,13 @@ See proposal.md (Why). The current state that shapes the approach:
 - [Accepted residual privacy gaps of `redactMessage`, friction reviewer finding I1] Partial echoes of a typed value are not caught. HTML entities in PHP-side messages are not decoded. A server-only echo of data not typed on the current page (e.g. a payment module printing the card-holder name after a redirect) is caught only by the e-mail and digit rules. → The red-team privacy pass checks these. The 100-character cap limits exposure.
 - [Programmatic clicks not filtered (`isTrusted`)] A filter would break synthetic test events. Script floods are bounded by the 30-event cap.
 
+- [Accepted residuals from the 1.9.0 red team, see build/red-team/2026-11-18-1.9.0.md]
+  - Element descriptors keep digit-free ids and classes (privacy L4). Those events are consent-gated.
+  - A self-forged `notifications` cookie can fake the visitor's own `shop_error` (abuse L2).
+  - `filter_query` and link paths on normal pages are attacker-influenceable report values (abuse info 4).
+  - A JS-running client can inflate its own leads (abuse info 5, authz info).
+  - Error and empty-result events and engagement clicks follow the module's existing Consent Mode stance: they are pushed and Consent Mode governs sending. Only the behaviour listeners are gated (privacy I1). The owner confirms this.
+
 ## Migration Plan
 
 1. Deploy 1.9.0. The upgrade adds `SCM_COOKIE_CLARITY_ID = ''` and the newsletter hook. All new GA4 events start immediately. Clarity stays off until an ID is saved.

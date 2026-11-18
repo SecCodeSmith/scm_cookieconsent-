@@ -104,7 +104,9 @@ See proposal.md (Why). The current state that shapes the approach:
 - **Version.** `1.9.0`.
 
 ### D10. Tests
-- **Unit.** `tests/unit/*.test.js` use `node:test` and `node:assert` (Node ≥ 18; the dev machine has 24). They need no npm dependency. A small fake-DOM loader in `tests/unit/support/` evaluates the IIFE files with `vm`, exposing `window.__SCM_TEST__`, fake elements, `prestashop.on/emit` and `dataLayer`. This replaces the previous change's uncommitted scratchpad harness for the new files. Command: `node --test tests/unit`.
+- **Unit.** `tests/unit/*.test.js` use `node:test` and `node:assert` (Node ≥ 18; the dev machine has 24). They load the IIFE files into **jsdom**, a single exact-pinned dev dependency in `tests/unit/package.json`; the lock file is committed. A loader in `tests/unit/support/load.js` exposes `window.__SCM_TEST__`, `prestashop.on/emit`, `dataLayer` and recorded Clarity calls. Command: `cd tests/unit && npm test`.
+  - *Decision changed during apply (leader, 2026-11-18):* this was "no npm dependency, hand-made fake DOM". The listeners depend on `MutationObserver`, `invalid` events, computed `cursor` and selector matching, and a fake DOM would test the fake instead of the code. jsdom is dev-only, never shipped (`build.ps1` excludes `tests/`), and goes through the `security-researcher-deps` check.
+  - Seams are fixed in `contract.md`.
 - **e2e.** New Playwright specs `06-friction`, `07-engagement`, `08-clarity` and an extended `01-upgrade` run in the existing PrestaShop 8.1 Docker stack. Requests to `www.clarity.ms/tag/*` are fulfilled with a local stub script that records `window.clarity` calls. Other `clarity.ms` hosts are aborted and counted, which is how the "no request before consent" checks are asserted.
 
 ## Risks / Trade-offs

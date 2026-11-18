@@ -367,6 +367,15 @@
         prestashop.on('updatedProduct', onUpdatedProduct);
     }
 
+    // Read-only seam for scm_friction.js / scm_engagement.js: one item shape,
+    // one variant/price mapping for every event the module sends.
+    window.SCM_ECOM = {
+        mapItem: mapItem,
+        listItem: function (idProduct) { return listMap[keyOf(idProduct, 0)] || null; },
+        listId: function () { return list ? list.id : ''; },
+        currency: currency
+    };
+
     document.addEventListener('click', onClick, true);
     document.addEventListener('change', onChange, true);
 

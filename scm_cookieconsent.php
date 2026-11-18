@@ -39,6 +39,8 @@ class Scm_Cookieconsent extends Module
     /** Clarity project IDs: lower-case letters and digits, defensive 8-12 range. */
     const CLARITY_ID_PATTERN = '/^[a-z0-9]{8,12}\z/';
 
+    const REDACTED = '[redacted]';
+
     /** Longest page error message handed to the storefront; generous so the JS scrub of typed values sees the whole text before its own 100-character cut. */
     const PAGE_ERROR_MAX_LENGTH = 2000;
 
@@ -1634,7 +1636,7 @@ class Scm_Cookieconsent extends Module
         return ['id' => $id, 'name' => $name, 'items' => $items];
     }
 
-    /** Search query as typed: trimmed, at most 100 characters. */
+    /** Search query as typed, personal data redacted: trimmed, at most 100 characters. */
     private function getGa4SearchTerm()
     {
         $q = Tools::getValue('s', Tools::getValue('search_query', ''));
@@ -1642,7 +1644,24 @@ class Scm_Cookieconsent extends Module
             return '';
         }
 
-        return Tools::substr(trim($q), 0, 100);
+        return Tools::substr(trim(self::redactPersonalData($q)), 0, 100);
+    }
+
+    /**
+     * Visitors paste e-mail addresses and phone numbers into the search box:
+     * any token holding "@" and any run of six or more digits (with the usual
+     * separators) becomes [redacted] before it reaches analytics.
+     */
+    private static function redactPersonalData($text)
+    {
+        $decoded = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $withoutEmails = preg_replace('/\S*@\S*/u', self::REDACTED, $decoded);
+        if ($withoutEmails === null) {
+            return self::REDACTED;
+        }
+        $withoutNumbers = preg_replace('/\d(?:[\s.\-\/()+]*\d){5,}/u', self::REDACTED, $withoutEmails);
+
+        return $withoutNumbers === null ? self::REDACTED : $withoutNumbers;
     }
 
     /** Applied voucher codes (fallback: voucher names), comma-separated. */

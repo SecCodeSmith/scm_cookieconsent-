@@ -365,7 +365,11 @@ var META = { metaPixelId: '123456789012345' };
     check('N1: the referrer secret appears nowhere in the dataLayer', json(h.log).indexOf('SECRETKEY') === -1);
     ['https://shop.example/password-recovery?token=SECRETTOKEN&id_customer=1',
      'https://shop.example/index.php?controller=guest-tracking&secure_key=SECRETKEY',
-     'https://pay.example/return?a=1&KEY=SECRETKEY#x'].forEach(function (r) {
+     'https://pay.example/return?a=1&KEY=SECRETKEY#x',
+     'https://pay.example/return?a=1&%6Bey=SECRETKEY',
+     'https://pay.example/return?a=1;key=SECRETKEY',
+     'https://pay.example/return?payment_intent_client_secret=SECRETKEY',
+     'https://shop.example/m/return?id_cart=5&email=SECRET%40example.com'].forEach(function (r) {
         var x = boot({ tags: DIRECT, stored: ALL, referrer: r });
         x.fireDomReady();
         check('N1: referrer ' + r.slice(8, 40) + ' is cut at the query', setRef(x).length === 1 && json(setRef(x)).indexOf('SECRET') === -1, json(setRef(x)));

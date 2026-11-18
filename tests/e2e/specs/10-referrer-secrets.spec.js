@@ -60,6 +60,16 @@ test('a payment gateway return page (any page whose query holds key / secure_key
   await expectNothingSecretLeft(page, requests, ga, ['GATEWAYSECRET99']);
 });
 
+test('a page whose query holds an e-mail address is a secret page', async ({ page }) => {
+  await page.goto('/contact-us?id_cart=5&email=jan%40example.com');
+  expect(await referrerPolicy(page)).toBe('origin');
+});
+
+test('a POST carrying a token field (contact form) does not make the answer a secret page', async ({ page }) => {
+  const response = await page.request.post('/contact-us', { form: { token: 'abc', id_contact: '2', message: 'x' } });
+  expect(await response.text()).not.toContain('name="referrer"');
+});
+
 test('an ordinary page sets no referrer policy', async ({ page }) => {
   await page.goto('/contact-us');
   expect(await page.locator('meta[name="referrer"]').count()).toBe(0);

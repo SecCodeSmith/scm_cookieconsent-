@@ -34,7 +34,18 @@
     // browsers to send only the origin as referrer from those pages; this covers a referrer that still has
     // it (an old page, a payment gateway). Google tags read it as page_referrer, Meta as rl: the first gets
     // the referrer without query, the second is not loaded, as on a secret page.
-    var referrerWithSecret = /[?&#](?:key|secure_key|token|reset_token|order_reference|email)=/i.test(document.referrer || '');
+    // Parameter names are compared decoded and lower-case (PHP reads %6Bey as key); `;` also separates parameters.
+    var SECRET_PARAMETERS = ['key', 'secure_key', 'token', 'reset_token', 'order_reference', 'email'];
+    function carriesSecret(address) {
+        var query = String(address || '').split('#')[0].split('?').slice(1).join('?');
+        return query.split(/[&;]/).some(function (part) {
+            var name = part.split('=')[0];
+            try { name = decodeURIComponent(name); } catch (e) {}
+            name = name.toLowerCase();
+            return SECRET_PARAMETERS.indexOf(name) > -1 || /_client_secret$/.test(name);
+        });
+    }
+    var referrerWithSecret = carriesSecret(document.referrer);
     var scrubbedReferrer = referrerWithSecret ? document.referrer.split(/[?#]/)[0] : '';
 
     // === 1. dataLayer + gtag() shim BEFORE GTM/gtag.js loads ===

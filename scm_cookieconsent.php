@@ -37,7 +37,7 @@ class Scm_Cookieconsent extends Module
      * Query parameters that mark any front page as carrying a secret: payment gateway return controllers
      * (module front controllers have no php_self) put id_cart/id_order together with key or secure_key in the URL.
      */
-    private static $SECRET_QUERY_PARAMETERS = ['key', 'secure_key', 'token', 'reset_token', 'order_reference'];
+    private static $SECRET_QUERY_PARAMETERS = ['key', 'secure_key', 'token', 'reset_token', 'order_reference', 'email'];
 
     /** Listing controllers (php_self) that emit view_item_list. */
     private static $GA4_LIST_PAGES = ['category', 'search', 'manufacturer', 'supplier', 'new-products', 'best-sales', 'prices-drop'];
@@ -1600,7 +1600,7 @@ class Scm_Cookieconsent extends Module
     private function queryHoldsSecretParameter()
     {
         foreach (self::$SECRET_QUERY_PARAMETERS as $parameter) {
-            if (Tools::getIsset($parameter)) {
+            if (isset($_GET[$parameter])) { // the URL leaks, a POST body does not (the contact form posts a token)
                 return true;
             }
         }

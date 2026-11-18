@@ -44,8 +44,9 @@ cfg="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'SCM_COOKIE_%'
 
 out="$(front)"; code="${out##*$'\n'}"
 [ "$code" = "200" ] && ok "front page answers 200 with the module installed" || fail "front page answers $code with the module installed"
-printf '%s' "$out" | grep -Fq 'id="scm-cookie-banner"' && ok "banner markup (#scm-cookie-banner) is on the front page" || fail "banner markup missing on the front page"
-printf '%s' "$out" | grep -Fq 'data-scm-gcm' && ok "Consent Mode bootstrap is on the front page" || fail "Consent Mode bootstrap missing on the front page"
+# grep -q on a pipe closes it early; with pipefail the writer then dies of SIGPIPE on a page above 64 KB and a present marker reads as missing, so the page is read as a here-string
+grep -Fq 'id="scm-cookie-banner"' <<<"$out" && ok "banner markup (#scm-cookie-banner) is on the front page" || fail "banner markup missing on the front page"
+grep -Fq 'data-scm-gcm' <<<"$out" && ok "Consent Mode bootstrap is on the front page" || fail "Consent Mode bootstrap missing on the front page"
 
 "$STACK" uninstall
 
@@ -60,7 +61,7 @@ hooks="$(sql "SELECT COUNT(*) FROM ps_hook_module hm JOIN ps_module m ON m.id_mo
 
 out="$(front)"; code="${out##*$'\n'}"
 [ "$code" = "200" ] && ok "front page answers 200 after uninstall" || fail "front page answers $code after uninstall"
-printf '%s' "$out" | grep -Fq 'id="scm-cookie-banner"' && fail "banner markup still on the front page after uninstall" || ok "banner markup gone after uninstall"
+grep -Fq 'id="scm-cookie-banner"' <<<"$out" && fail "banner markup still on the front page after uninstall" || ok "banner markup gone after uninstall"
 
 if [ "$FAILED" -ne 0 ]; then echo "SMOKE FAILED on $TAG"; exit 1; fi
 echo "SMOKE PASSED on $TAG"

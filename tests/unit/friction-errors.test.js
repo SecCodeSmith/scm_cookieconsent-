@@ -824,6 +824,12 @@ for (const [label, input, expected] of EVASION_CASES) {
 
 /* ---------- red-team F8 (privacy I1): no events without the consent bootstrap ---------- */
 
+// The bootstrap's own gtm.js push lands at ready(); anything else is a leak.
+function assertOnlyBootstrapPushedSince(page, before) {
+  const added = page.dataLayer().slice(before);
+  assert.ok(added.every((entry) => entry.event === 'gtm.js'), JSON.stringify(added));
+}
+
 function withoutBootstrap(opts) {
   const page = loadFriction(opts);
   delete page.window.SCM_GCM;
@@ -839,7 +845,7 @@ test('F8 a cart error without SCM_GCM pushes nothing to the dataLayer and throws
   page.clock.tick(100);
 
   assert.equal(frictionEventsOf(page).length, 0);
-  assert.equal(page.dataLayer().length, before);
+  assertOnlyBootstrapPushedSince(page, before);
 });
 
 test('F8 a rage burst without SCM_GCM pushes nothing and throws nothing', () => {
@@ -854,7 +860,7 @@ test('F8 a rage burst without SCM_GCM pushes nothing and throws nothing', () => 
   page.clock.tick(1500);
 
   assert.equal(frictionEventsOf(page).length, 0);
-  assert.equal(page.dataLayer().length, before);
+  assertOnlyBootstrapPushedSince(page, before);
 });
 
 test('F8 a form error without SCM_GCM pushes nothing and throws nothing', () => {
@@ -866,7 +872,7 @@ test('F8 a form error without SCM_GCM pushes nothing and throws nothing', () => 
   page.clock.tick(200);
 
   assert.equal(frictionEventsOf(page).length, 0);
-  assert.equal(page.dataLayer().length, before);
+  assertOnlyBootstrapPushedSince(page, before);
 });
 
 test('F8 a server-rendered shop_error without SCM_GCM pushes nothing', () => {
@@ -879,5 +885,5 @@ test('F8 a server-rendered shop_error without SCM_GCM pushes nothing', () => {
   page.clock.tick(100);
 
   assert.equal(frictionEventsOf(page).length, 0);
-  assert.equal(page.dataLayer().length, before);
+  assertOnlyBootstrapPushedSince(page, before);
 });

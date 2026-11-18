@@ -37,15 +37,16 @@ Default texts and default cookie categories ship in **Polish, English, German an
 - **Cookie categories** store their name and description per language (`scm_cookie_categories_lang` table). The CRUD form in the **Cookie categories** tab shows one field per installed language; empty translations inherit the default-language value.
 - The front-office banner always renders in the visitor's current shop language.
 
-## Admin panel (7 tabs)
+## Admin panel (8 tabs)
 
 1. **Settings** — data controller (name, address, e-mail), privacy policy URL, consent lifetime, banner position, reopen widget visibility
 2. **Texts** — title, intro, all button labels, toggle labels and the legal footer — each editable per language
 3. **Cookie categories** — full CRUD with per-language name/description: add, edit, enable/disable, delete (required categories are protected)
 4. **Integrations** — GTM / GA4 / Google Ads / Meta Pixel IDs with format validation, the **Google Ads conversion label (purchase)** and a *send Ads conversions directly from the module* switch, plus a status table that tells you whether conversions are sent by the module, expected from your GTM container, or missing a label; the module injects the tags itself in the correct order
-5. **Consent Mode v2** — enable switch, `wait_for_update`, `url_passthrough`, `ads_data_redaction`, `security_storage`, regional scoping, signal map
-6. **Appearance** — brand colors (primary + accent) with instant preview
-7. **GDPR help** — compliance checklists, key legal bases, links to UODO, EUR-Lex, EDPB
+5. **Conversions** — the order states for which the purchase event is sent (see *Conversions and order states*)
+6. **Consent Mode v2** — enable switch, `wait_for_update`, `url_passthrough`, `ads_data_redaction`, `security_storage`, regional scoping, signal map
+7. **Appearance** — brand colors (primary + accent) with instant preview
+8. **GDPR help** — compliance checklists, key legal bases, links to UODO, EUR-Lex, EDPB
 
 ## Requirements
 
@@ -294,6 +295,23 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 - **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
 - **Do not add Clarity in GTM as well.** If a Clarity tag is already on the page, from GTM or from the theme, the module does not load a second one. It sends its consent calls to the existing tag.
 
+## Conversions and order states (2.0.0)
+
+The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page only when the order's **current status** is checked in the **Conversions** tab. An order in any other status (for example an unpaid bank transfer) sends nothing.
+
+- On install and upgrade the list is seeded with the statuses marked *paid* in PrestaShop, minus refunded, cancelled and payment error. The tab shows a warning (*Sprawdź listę statusów*) until you save it once.
+- **Check the statuses of your payment modules explicitly.** Statuses added by modules such as Tpay (for example *payment accepted*) have module-specific names and may not be marked as paid, so they are not in the default list.
+- **Leave awaiting-payment statuses unchecked** (bank transfer, cash on delivery not yet paid, awaiting Tpay payment).
+- With no status checked, no purchase is sent at all; the tab says so (*Żaden zakup nie zostanie wysłany*).
+- The list is saved by a POST request from the module page in the back office and is protected by the standard back-office token and access rights.
+
+## Upgrade to 2.0.0 (BREAKING)
+
+**Breaking change:** the purchase event and the module's Google Ads conversion are no longer sent for orders outside the checked order states. Before 2.0.0 they were sent for every order that reached the confirmation page, including unpaid ones.
+
+- The upgrade adds `SCM_COOKIE_PURCHASE_STATES` (the paid states minus refund, cancelled and payment error) and `SCM_COOKIE_PURCHASE_STATES_SAVED` (`0`) only when they are missing. Hooks, tables, consent categories, banner texts and Consent Mode settings are not changed.
+- After the upgrade, open the **Conversions** tab, check the statuses of your payment modules (for example Tpay) and save, otherwise purchases from those orders are not reported.
+
 ## Upgrade to 1.9.0
 
 - The upgrade adds the configuration key `SCM_COOKIE_CLARITY_ID` (empty, so Clarity stays off) when it is missing.
@@ -321,6 +339,8 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 | `SCM_COOKIE_ADS_FORCE_DIRECT` | `0` (with GTM the container owns the Ads tag) |
 | `SCM_COOKIE_META_PIXEL_ID` | *(empty — Meta Pixel disabled)* |
 | `SCM_COOKIE_CLARITY_ID` | *(empty — Microsoft Clarity disabled)* |
+| `SCM_COOKIE_PURCHASE_STATES` | comma-separated order state ids that send the purchase (paid states without refund, cancelled and error) |
+| `SCM_COOKIE_PURCHASE_STATES_SAVED` | `0` until the list is saved once in the Conversions tab, then `1` |
 | `SCM_COOKIE_GCM_*` | Consent Mode v2 settings (`GCM_ENABLED=1`, `GCM_WAIT_MS=500`, …) |
 | `SCM_COOKIE_TXT_*` | banner texts, stored **per language** (PL/EN/DE/FR defaults) |
 
@@ -329,6 +349,9 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 ```text
 scm_cookieconsent/
 ├── scm_cookieconsent.php
+├── classes/
+│   └── ScmPurchaseStateGate.php       — purchase order-state gate (pure PHP)
+├── upgrade/                          — upgrade scripts
 ├── views/
 │   ├── css/
 │   │   ├── scm_cookieconsent.css      — banner styles (front)

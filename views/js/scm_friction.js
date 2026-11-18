@@ -63,6 +63,7 @@
     var SELECTORS = {
         productDetails: '#product-details[data-product]',
         quantityWanted: '#quantity_wanted',
+        cartLineQuantity: 'input.js-cart-line-product-quantity',
         checkoutStep: '.checkout-step[id]',
         searchForm: '#search_widget form, form[data-search-controller-url], form[action*="controller=search"]',
         voucherForm: 'form[data-link-action="add-voucher"]',
@@ -290,19 +291,61 @@
         return redactMessage(first || resp.error || '');
     }
 
-    function onHandleError(e) {
-        if (!e || CART_ERROR_EVENT_TYPES.indexOf(e.eventType) === -1) { return; }
-        var productData = readProductDetails();
+    function emitCartError(resp, requestedQty, productData, itemSource) {
         var params = {
-            error_type: classifyCartError(requestedQuantity(), productData),
-            error_message: cartErrorMessage(e.resp)
+            error_type: classifyCartError(requestedQty, productData),
+            error_message: cartErrorMessage(resp)
         };
-        if (productData) {
-            var item = itemOf(productData);
+        if (itemSource) {
+            var item = itemOf(itemSource);
             params.item_id = item.item_id;
             params.item_variant = item.item_variant;
         }
         emitFriction('cart_error', params);
+    }
+
+    function onHandleError(e) {
+        if (!e || CART_ERROR_EVENT_TYPES.indexOf(e.eventType) === -1) { return; }
+        var productData = readProductDetails();
+        emitCartError(e.resp, requestedQuantity(), productData, productData);
+    }
+
+    /* Cart page: a refused quantity change is answered with HTTP 200 { hasError: true, errors }, so the theme
+       emits `updateCart` (not `handleError`). The product comes from prestashop.cart, the wanted quantity from its line input. */
+
+    function cartLineProduct(idProduct) {
+        var products = (window.prestashop && prestashop.cart && prestashop.cart.products) || [];
+        for (var i = 0; i < products.length; i++) {
+            if (String(products[i].id_product) === String(idProduct)) { return products[i]; }
+        }
+        return null;
+    }
+
+    function stockViewOf(cartProduct) {
+        return {
+            quantity: cartProduct.quantity_available,
+            minimal_quantity: cartProduct.minimal_quantity,
+            allow_oosp: cartProduct.allow_oosp
+        };
+    }
+
+    function wantedLineQuantity(idProduct, cartProduct) {
+        var inputs = document.querySelectorAll(SELECTORS.cartLineQuantity + '[data-product-id="' + String(idProduct).replace(/\D/g, '') + '"]');
+        for (var i = 0; i < inputs.length; i++) {
+            var wanted = parseInt(inputs[i].value, 10);
+            if (wanted > 0 && wanted !== Number(cartProduct.quantity)) { return wanted; }
+        }
+        return Number(cartProduct.quantity) || 1;
+    }
+
+    function onUpdateCartAnswer(e) {
+        var resp = e && e.resp;
+        if (!resp || resp.hasError !== true) { return; }
+        var reason = e.reason || {};
+        var idProduct = reason.productId || reason.idProduct;
+        var cartProduct = idProduct ? cartLineProduct(idProduct) : null;
+        if (!cartProduct) { emitCartError(resp, 1, null, null); return; }
+        emitCartError(resp, wantedLineQuantity(idProduct, cartProduct), stockViewOf(cartProduct), cartProduct);
     }
 
     /* ===== voucher_rejected ===== */
@@ -358,16 +401,33 @@
         });
     }
 
+    // The login error is rendered in the page notification area, outside the form: with exactly one
+    // tracked form on the page it belongs to that form.
+    function outsideFormErrorCount() {
+        var nodes = document.querySelectorAll(SELECTORS.errorMessages);
+        var count = 0;
+        for (var i = 0; i < nodes.length; i++) {
+            if (!closestMatching(nodes[i], 'form')) { count++; }
+        }
+        return count;
+    }
+
     function reportServerFormErrors() {
         var forms = document.querySelectorAll('form');
+        var tracked = [];
+        var reported = false;
         for (var i = 0; i < forms.length; i++) {
             var formId = formIdOf(forms[i]);
             if (!formId) { continue; }
+            tracked.push(formId);
             var names = markedFieldNames(forms[i]);
             var messages = forms[i].querySelectorAll(SELECTORS.errorMessages).length;
             if (!names.length && !messages) { continue; }
+            reported = true;
             emitFormError(formId, names, Math.max(messages, 1));
         }
+        var outside = outsideFormErrorCount();
+        if (!reported && tracked.length === 1 && outside) { emitFormError(tracked[0], [], outside); }
     }
 
     var invalidByForm = [];
@@ -599,6 +659,7 @@
         var viewport = window.innerHeight || 0;
         if (!height || height <= viewport) { return 0; }
         var top = window.pageYOffset || window.scrollY || 0;
+        if (top <= 0) { return 0; } // the first screen is not "scrolled"
         return ((top + viewport) / height) * 100;
     }
 
@@ -628,7 +689,8 @@
     function filterQueryOf(url) {
         var found = /[?&]q=([^&#]*)/.exec(String(url || ''));
         if (!found) { return ''; }
-        try { return cut(decodeURIComponent(found[1])); } catch (e) { return cut(found[1]); }
+        var raw = found[1].split('+').join(' ');
+        try { return cut(decodeURIComponent(raw)); } catch (e) { return cut(raw); }
     }
 
     function currentListId() {
@@ -710,6 +772,7 @@
         }
         subscribed = true;
         prestashop.on('handleError', onHandleError);
+        prestashop.on('updateCart', onUpdateCartAnswer);
         prestashop.on('updateFacets', onUpdateFacets);
         prestashop.on('updateProductList', onUpdateProductList);
         prestashop.on('updatedProduct', onUpdatedProduct);

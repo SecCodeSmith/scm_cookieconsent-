@@ -6,15 +6,15 @@
     "semantic_hash": "ec1c122bc38fb5b9914ce1829f295ad3"
   },
   "build.ps1": {
-    "mtime": 1793637914.228824,
-    "seen": 1793637916.4499705,
-    "ast_hash": "cda3de6fef5742824fe5486702311cdf",
+    "mtime": 1795042595.525754,
+    "seen": 1795046455.2041836,
+    "ast_hash": "08cb7179f7013c16b12175c05efeb318",
     "semantic_hash": ""
   },
   "scm_cookieconsent.php": {
-    "mtime": 1793811250.2715504,
-    "seen": 1793811306.4930716,
-    "ast_hash": "6dde26a757f16b08a67f788beb25d636",
+    "mtime": 1795042614.941333,
+    "seen": 1795046455.2041883,
+    "ast_hash": "64fdfe1b3c04231a0a14cd5351fb7d86",
     "semantic_hash": ""
   },
   "upgrade/upgrade-1.5.0.php": {
@@ -42,15 +42,15 @@
     "semantic_hash": "bc58359454e8b2ec276d598f6ae3cbfe"
   },
   "views/js/scm_ecommerce.js": {
-    "mtime": 1793811149.4096477,
-    "seen": 1793811306.4930804,
-    "ast_hash": "a4e313d728a22bcf2aa36f24d563f4de",
+    "mtime": 1795034184.3766043,
+    "seen": 1795046455.2042513,
+    "ast_hash": "1ab2f1bc949b605dbecf96705d3b657a",
     "semantic_hash": ""
   },
   "views/js/src/gcm_bootstrap.src.js": {
-    "mtime": 1793810807.1815758,
-    "seen": 1793811306.4930813,
-    "ast_hash": "75cfb13c010e20952db7c0f469419fa2",
+    "mtime": 1795042281.6680439,
+    "seen": 1795046455.2042556,
+    "ast_hash": "0a6a2e6c03236496628c1e4d89a13acb",
     "semantic_hash": ""
   },
   ".claude/skills/openspec-apply-change/SKILL.md": {
@@ -102,9 +102,9 @@
     "semantic_hash": "67d88e9d0760c3ba54c75dfd9551c1c5"
   },
   "README.md": {
-    "mtime": 1793811235.155099,
-    "seen": 1793811306.4930892,
-    "ast_hash": "d15aee64186401e2efee790775a9375a",
+    "mtime": 1795042507.3628511,
+    "seen": 1795046455.2042704,
+    "ast_hash": "a391fab174d4f10b243d8f83a272aae3",
     "semantic_hash": ""
   },
   "openspec/changes/add-google-ads-conversion-tracking/.openspec.yaml": {
@@ -210,9 +210,273 @@
     "semantic_hash": ""
   },
   "openspec/changes/complete-ga4-ecommerce-measurement/tasks.md": {
-    "mtime": 1793811299.5471828,
-    "seen": 1793811306.4930985,
-    "ast_hash": "b200db36eceecdfd21e0f29403054254",
+    "mtime": 1793816218.6216989,
+    "seen": 1795046455.2043047,
+    "ast_hash": "719b9ae8c05dd882afd75539a288da68",
+    "semantic_hash": ""
+  },
+  "tests/e2e/package.json": {
+    "mtime": 1793813046.9238477,
+    "seen": 1795046455.204191,
+    "ast_hash": "1768aa514e57a2198dac838c2d02f39e",
+    "semantic_hash": ""
+  },
+  "tests/e2e/playwright.config.js": {
+    "mtime": 1793815363.2791607,
+    "seen": 1795046455.204193,
+    "ast_hash": "df75936e52699421b10b2ef7c034a5c4",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/01-upgrade.spec.js": {
+    "mtime": 1795035015.5529275,
+    "seen": 1795046455.2041948,
+    "ast_hash": "54b662e98eae9e1fd620dbd24dd30456",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/02-catalog.spec.js": {
+    "mtime": 1793813957.4146411,
+    "seen": 1795046455.2041965,
+    "ast_hash": "3de0ad50d72ce9f44ba73c6df8c2af0b",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/03-checkout.spec.js": {
+    "mtime": 1793816035.0907779,
+    "seen": 1795046455.204198,
+    "ast_hash": "c8b79893cc2f40b4a535b45cef294ce6",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/04-account.spec.js": {
+    "mtime": 1793815742.850877,
+    "seen": 1795046455.2042,
+    "ast_hash": "bdc5d486f20302b474861ea5f6dbc38e",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/05-admin.spec.js": {
+    "mtime": 1793815540.462674,
+    "seen": 1795046455.2042015,
+    "ast_hash": "b9913efc8c3b9b9cc9aacc87b4f45c39",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/06-friction.spec.js": {
+    "mtime": 1795042455.423769,
+    "seen": 1795046455.204206,
+    "ast_hash": "b8d943095c673f4fe7cac841a8c5c131",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/07-engagement.spec.js": {
+    "mtime": 1795034929.116577,
+    "seen": 1795046455.2042077,
+    "ast_hash": "3175411a2a869ea3bbd3a0a5b8ded023",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/08-clarity.spec.js": {
+    "mtime": 1795042455.4247992,
+    "seen": 1795046455.2042086,
+    "ast_hash": "d6d008ebab6e25aab1d9f59360d5a844",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/helpers.js": {
+    "mtime": 1795045897.367063,
+    "seen": 1795046455.2042103,
+    "ast_hash": "72cab4ee6fe836eaed6e11ac0d1d6fcd",
+    "semantic_hash": ""
+  },
+  "tests/e2e/stack.sh": {
+    "mtime": 1795034492.0548975,
+    "seen": 1795046455.2042115,
+    "ast_hash": "3e90a4696f14605da307c92b07af8edb",
+    "semantic_hash": ""
+  },
+  "tests/unit/bootstrap-consent.test.js": {
+    "mtime": 1795034424.727464,
+    "seen": 1795046455.2042127,
+    "ast_hash": "c65ffa623b500109cf2b3251a1f7ba03",
+    "semantic_hash": ""
+  },
+  "tests/unit/clarity.test.js": {
+    "mtime": 1795042258.1608427,
+    "seen": 1795046455.204214,
+    "ast_hash": "01b230affe1fad9bccff6407112b3590",
+    "semantic_hash": ""
+  },
+  "tests/unit/engagement.test.js": {
+    "mtime": 1795042592.7310927,
+    "seen": 1795046455.2042153,
+    "ast_hash": "b234ceb0e0adf2c18c5869dd5d75279a",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/helpers.js": {
+    "mtime": 1795039440.5966125,
+    "seen": 1795046455.2042167,
+    "ast_hash": "75578531bdaab5b3b580f6264a9e7831",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/generate-update-dataLayer.js": {
+    "mtime": 1795034351.7961092,
+    "seen": 1795046455.2042205,
+    "ast_hash": "4570b1d5036dc5816917a90fb2868b37",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/update-cases.js": {
+    "mtime": 1795034351.8182511,
+    "seen": 1795046455.2042258,
+    "ast_hash": "c7dd119049a17179285e9998f82e688e",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/update-dataLayer.json": {
+    "mtime": 1795034354.3236465,
+    "seen": 1795046455.2042272,
+    "ast_hash": "dd20424179a4848cda62d4e829ab396c",
+    "semantic_hash": ""
+  },
+  "tests/unit/friction-behaviour.test.js": {
+    "mtime": 1795042273.2219954,
+    "seen": 1795046455.2042286,
+    "ast_hash": "bb30627f5e1a1508e5eb89295f4ec4f4",
+    "semantic_hash": ""
+  },
+  "tests/unit/friction-errors.test.js": {
+    "mtime": 1795042414.1952026,
+    "seen": 1795046455.2042298,
+    "ast_hash": "c92d5cfbe9077d0018339a7bfbab7017",
+    "semantic_hash": ""
+  },
+  "tests/unit/package.json": {
+    "mtime": 1795034310.4280963,
+    "seen": 1795046455.2042313,
+    "ast_hash": "2f6f0a77fc017599574914a5181371b3",
+    "semantic_hash": ""
+  },
+  "tests/unit/smoke.test.js": {
+    "mtime": 1795034337.7837646,
+    "seen": 1795046455.2042325,
+    "ast_hash": "da0e84c18171db52ca1c302ef6200767",
+    "semantic_hash": ""
+  },
+  "tests/unit/support/load.js": {
+    "mtime": 1795034440.8061526,
+    "seen": 1795046455.2042336,
+    "ast_hash": "ee8a047e351379bfd073b002dbf8fc22",
+    "semantic_hash": ""
+  },
+  "upgrade/upgrade-1.9.0.php": {
+    "mtime": 1795034380.022585,
+    "seen": 1795046455.2042458,
+    "ast_hash": "72e7bd9f791ee97f0dab99ac3e4c95d5",
+    "semantic_hash": ""
+  },
+  "views/js/scm_engagement.js": {
+    "mtime": 1795042618.2696266,
+    "seen": 1795046455.2042527,
+    "ast_hash": "730bdbe13b9df791948e120fb18ba2bf",
+    "semantic_hash": ""
+  },
+  "views/js/scm_friction.js": {
+    "mtime": 1795042355.88657,
+    "seen": 1795046455.204254,
+    "ast_hash": "f4fd6d118d642c1341f88d99350ff5c1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/.openspec.yaml": {
+    "mtime": 1795031594.2828884,
+    "seen": 1795046455.2042718,
+    "ast_hash": "e381aee74037cbb6e7cff9bd8b737b62",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/contract.md": {
+    "mtime": 1795039421.772444,
+    "seen": 1795046455.2042732,
+    "ast_hash": "cde6d15aa2748a012a18618fa3832767",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/design.md": {
+    "mtime": 1795042189.9436526,
+    "seen": 1795046455.2042744,
+    "ast_hash": "c8c3ad6fa38db67fb7f9e37338a73920",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/proposal.md": {
+    "mtime": 1795031626.866235,
+    "seen": 1795046455.2042756,
+    "ast_hash": "33bd045bf2f7ca4c2c7425930098849d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/specs/clarity-integration/spec.md": {
+    "mtime": 1795042189.8667192,
+    "seen": 1795046455.2042773,
+    "ast_hash": "09beb1ddb4c1a2b2d8dbbd6e1d26a77b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/specs/ga4-engagement-events/spec.md": {
+    "mtime": 1795042189.8576572,
+    "seen": 1795046455.2042782,
+    "ast_hash": "b42051318a02cfb7fc377c5184161217",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/specs/ga4-friction-events/spec.md": {
+    "mtime": 1795042189.8526573,
+    "seen": 1795046455.2042797,
+    "ast_hash": "fd67f7e41f8bec4ce057b5bbcd093eff",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ga4-friction-and-engagement-insights/tasks.md": {
+    "mtime": 1795043667.4014392,
+    "seen": 1795046455.2042809,
+    "ast_hash": "75046c59abf54b5a7695f0da178e1595",
+    "semantic_hash": ""
+  },
+  "tests/e2e/README.md": {
+    "mtime": 1795038058.8637195,
+    "seen": 1795046455.2043078,
+    "ast_hash": "87412c3cc5cf7f8a2ad5a07751d93351",
+    "semantic_hash": ""
+  },
+  "tests/e2e/docker-compose.yml": {
+    "mtime": 1795042444.7223244,
+    "seen": 1795046455.204309,
+    "ast_hash": "153b7e0de9fe2d6d8fdc2167acf64389",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/cart-voucher.html": {
+    "mtime": 1795034687.7521317,
+    "seen": 1795046455.20431,
+    "ast_hash": "ad434bda0e94ed76013ff6cb59a2d46c",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/checkout-addresses-step-postcode-error.html": {
+    "mtime": 1795034687.6500168,
+    "seen": 1795046455.2043114,
+    "ast_hash": "600744e54c169363ac7f7ec309c48aad",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/checkout-addresses-step-two-errors.html": {
+    "mtime": 1795034687.6751359,
+    "seen": 1795046455.2043126,
+    "ast_hash": "c1ee794f0ae5e406cf338a9d52df87f8",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/checkout-addresses-step.html": {
+    "mtime": 1795034687.626865,
+    "seen": 1795046455.2043135,
+    "ast_hash": "e659379e575e60437f16f5b0ea75cf26",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/login-form-failed.html": {
+    "mtime": 1795034687.6977897,
+    "seen": 1795046455.2043147,
+    "ast_hash": "c49d40aad7ffac813ac4b66024fc5698",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/registration-form.html": {
+    "mtime": 1795034687.7229705,
+    "seen": 1795046455.2043157,
+    "ast_hash": "34239c923324492f9dcf37dab66ce997",
+    "semantic_hash": ""
+  },
+  "tests/unit/fixtures/friction/search-widget.html": {
+    "mtime": 1795034687.7822187,
+    "seen": 1795046455.2043166,
+    "ast_hash": "923b3ae8f8dceca88902a70b9fb42f22",
     "semantic_hash": ""
   }
 }

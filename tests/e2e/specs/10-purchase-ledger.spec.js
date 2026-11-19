@@ -249,6 +249,16 @@ test.describe('order confirmation page', () => {
     expect(row.reference).toBe(order.reference);
   });
 
+  test('A page that carries the purchase is never stored in the browser cache (no replay on back/forward)', async ({ page, ga }) => {
+    const documentResponse = page.waitForResponse((r) => r.request().resourceType() === 'document'
+      && r.url().includes('order-confirmation') && r.status() === 200);
+    await openConfirmation(page, ga, order.confirmationUrl);
+    await ga.waitFor('purchase');
+
+    const cacheControl = (await documentResponse).headers()['cache-control'] || '';
+    expect(cacheControl).toContain('no-store');
+  });
+
   test('Reload: no second purchase, even when the browser storage is gone', async ({ page, ga }) => {
     await openConfirmation(page, ga, order.confirmationUrl);
     await ga.waitFor('purchase');

@@ -6,7 +6,7 @@
 #   ./stack.sh install            install the module through the PrestaShop console
 #   ./stack.sh uninstall          uninstall the module (ignored when it is not installed)
 #   ./stack.sh upgrade            run the module upgrade scripts (after a sync of newer code)
-#   ./stack.sh reset              up + sync + (re)install + clear cache — a clean starting point
+#   ./stack.sh reset [git-ref]    up + sync (working tree or git ref) + (re)install + clear cache, a clean start
 #   ./stack.sh config KEY VALUE   set SCM_COOKIE_<KEY> in ps_configuration
 #   ./stack.sh sql "SQL"          run SQL against the shop database (prints tab-separated rows)
 #   ./stack.sh down               stop and delete the stack (database included)
@@ -73,7 +73,7 @@ case "$cmd" in
     reset)
         "${DC[@]}" up -d; wait_shop
         if console prestashop:module uninstall "$MODULE" >/dev/null 2>&1; then echo "Uninstalled previous $MODULE"; fi
-        sync_module ""
+        sync_module "${1:-}"
         console prestashop:module install "$MODULE"
         cache_clear ;;
     config)

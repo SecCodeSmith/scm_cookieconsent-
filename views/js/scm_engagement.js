@@ -13,8 +13,8 @@
  *   add_to_wishlist  — wishlist module confirmed an add (ecommerce shape)
  *
  * Routing: flat events go through window.SCM_GCM.event(), the wishlist event
- * through the ecommerce shape; if the bootstrap is missing (ad blocker) the GTM
- * shape is pushed straight onto window.dataLayer. Listeners never cancel,
+ * through the ecommerce shape. If the bootstrap is missing nothing is emitted.
+ * Listeners never cancel,
  * stop or delay a click. Only generate_lead is mirrored to Clarity.
  *
  * ES5 / no dependencies / IIFE / no Element.closest, no Object.assign (IE 11).
@@ -34,6 +34,7 @@
     var WISHLIST_CONFIRM_WINDOW_MS = 5000;
     var RETRY_MS = 400;
     var LEAD_KEY_PREFIX = 'scm_lead_';
+    var MAX_EVENTS_PER_PAGE = 30;
 
     var SELECTORS = {
         thumbnail: '.js-thumb, [data-ps-ref="product-thumbnail"]',
@@ -86,27 +87,34 @@
         return out;
     }
 
-    function pushFlat(name, params) {
-        var payload = withPageType(params);
-        if (window.SCM_GCM && typeof window.SCM_GCM.event === 'function') {
-            window.SCM_GCM.event(name, payload);
-            return;
-        }
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push(copyInto({ event: name }, payload));
+    // Without the consent bootstrap there is no Consent Mode default, so nothing
+    // is emitted (and nothing is thrown, the click goes on).
+    function bootstrapOf(method) {
+        var gcm = window.SCM_GCM;
+        return gcm && typeof gcm[method] === 'function' ? gcm : null;
     }
 
-    // Ecommerce shape: page_type travels inside the ecommerce params in every
-    // mode. Without the bootstrap (ad blocker) the GTM pair is pushed directly.
+    // One budget for every engagement event of a page view, so a looping
+    // script or a hammered link cannot flood the property.
+    var eventsSent = 0;
+    function reserveEventSlot() {
+        if (eventsSent >= MAX_EVENTS_PER_PAGE) { return false; }
+        eventsSent += 1;
+        return true;
+    }
+
+    function pushFlat(name, params) {
+        var gcm = bootstrapOf('event');
+        if (!gcm || !reserveEventSlot()) { return false; }
+        gcm.event(name, withPageType(params));
+        return true;
+    }
+
+    // Ecommerce shape: page_type travels inside the ecommerce params in every mode.
     function pushEcommerce(name, ecommerce) {
-        var payload = withPageType(ecommerce);
-        if (window.SCM_GCM && typeof window.SCM_GCM.track === 'function') {
-            window.SCM_GCM.track(name, payload);
-            return;
-        }
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({ ecommerce: null });
-        window.dataLayer.push({ event: name, ecommerce: payload });
+        var gcm = bootstrapOf('track');
+        if (!gcm || !reserveEventSlot()) { return; }
+        gcm.track(name, withPageType(ecommerce));
     }
 
     function mirrorToClarity(name) {
@@ -115,19 +123,21 @@
         }
     }
 
-    // sessionStorage "once" guard; storage blocked → once per page.
-    var onceMem = {};
-    function once(key) {
+    // sessionStorage once-guard, checked before and set after a successful emit.
+    // Storage blocked → once per page.
+    var sentMem = {};
+    function alreadySent(key) {
         try {
-            if (window.sessionStorage) {
-                if (window.sessionStorage.getItem(key)) { return false; }
-                window.sessionStorage.setItem(key, '1');
-                return true;
-            }
+            if (window.sessionStorage) { return !!window.sessionStorage.getItem(key); }
         } catch (e) {}
-        if (onceMem[key]) { return false; }
-        onceMem[key] = true;
-        return true;
+        return !!sentMem[key];
+    }
+
+    function markSent(key) {
+        try {
+            if (window.sessionStorage) { window.sessionStorage.setItem(key, '1'); return; }
+        } catch (e) {}
+        sentMem[key] = true;
     }
 
     var seenThisPage = {};
@@ -262,10 +272,13 @@
     /* ===== events ===== */
 
     function emitLead(lead) {
-        if (!lead || !lead.id || !lead.source || !once(LEAD_KEY_PREFIX + lead.id)) { return; }
+        if (!lead || !lead.id || !lead.source) { return; }
+        var key = LEAD_KEY_PREFIX + lead.id;
+        if (alreadySent(key)) { return; }
         var params = { lead_source: String(lead.source) };
         if (lead.location) { params.form_location = String(lead.location); }
-        pushFlat('generate_lead', params);
+        if (!pushFlat('generate_lead', params)) { return; }
+        markSent(key);
         mirrorToClarity('generate_lead');
     }
 
@@ -307,12 +320,32 @@
         pushFlat('contact_click', { method: method, link_location: linkLocation(link) });
     }
 
+    // Customer-only pages (clarityMask) may carry tracking numbers, customer
+    // file names and e-mails in paths: only domain / extension leave the page.
+    function onSensitivePage() {
+        var gcm = window.SCM_GCM;
+        return !!(gcm && gcm.tags && gcm.tags.clarityMask);
+    }
+
     function emitDocument(link, info) {
+        var extension = info.isAttachment ? 'attachment' : info.file_extension;
+        if (onSensitivePage()) {
+            pushFlat('document_download', { file_extension: extension });
+            return;
+        }
         pushFlat('document_download', {
-            file_extension: info.isAttachment ? 'attachment' : info.file_extension,
+            file_extension: extension,
             file_name: fileNameOf(link, info),
             link_url: info.link_url
         });
+    }
+
+    function emitOutbound(info) {
+        if (onSensitivePage()) {
+            pushFlat('outbound_click', { link_domain: info.link_domain });
+            return;
+        }
+        pushFlat('outbound_click', { link_domain: info.link_domain, link_url: info.link_url });
     }
 
     // A click yields at most one link event: share, contact, document, outbound.
@@ -323,7 +356,7 @@
         var info = linkInfo(link.href, window.location.hostname);
         if (info.isAttachment || info.file_extension) { emitDocument(link, info); return; }
         if (isWebUrl(link.href) && !info.internal) {
-            pushFlat('outbound_click', { link_domain: info.link_domain, link_url: info.link_url });
+            emitOutbound(info);
         }
     }
 
@@ -365,19 +398,39 @@
         return payload;
     }
 
+    // blockwishlist 3.x/4.x emit showToast first and addedToWishlist second, in
+    // the same tick, and addedToWishlist fires even when the add failed. So the
+    // two are paired in either order, within a short window, on a success toast.
+    var lastToast = null;    // { type, at }
+
+    function isFresh(entry) {
+        return !!entry && Date.now() - entry.at <= WISHLIST_CONFIRM_WINDOW_MS;
+    }
+
+    function settleWishlistAdd() {
+        var add = pendingAdd;
+        var toast = lastToast;
+        if (!isFresh(add) || !isFresh(toast)) { return; }
+        pendingAdd = null;
+        lastToast = null;
+        if (toast.type === 'success') {
+            pushEcommerce('add_to_wishlist', wishlistPayload(wishlistItem(add.productId)));
+        }
+    }
+
     function onAddedToWishlist(e) {
         var detail = e && e.detail;
         if (!detail || detail.productId == null) { return; }
         pendingAdd = { productId: detail.productId, at: Date.now() };
+        settleWishlistAdd();
     }
 
     function onWishlistToast(e) {
-        var add = pendingAdd;
-        pendingAdd = null;
         var detail = e && e.detail;
-        if (!add || !detail || detail.type !== 'success') { return; }
-        if (Date.now() - add.at > WISHLIST_CONFIRM_WINDOW_MS) { return; }
-        pushEcommerce('add_to_wishlist', wishlistPayload(wishlistItem(add.productId)));
+        if (!detail) { return; }
+        lastToast = { type: detail.type, at: Date.now() };
+        if (detail.type !== 'success') { pendingAdd = null; }
+        settleWishlistAdd();
     }
 
     function bindWishlistBus() {

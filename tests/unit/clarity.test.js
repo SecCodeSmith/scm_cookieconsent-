@@ -301,4 +301,48 @@ for (const bootstrap of ['source', 'minified']) {
     assert.deepEqual(page.clarityCalls(), []);
     assert.equal(page.window.clarity, undefined);
   });
+
+  const withLeftoverCookies = (window) => {
+    window.document.cookie = '_clck=abc; path=/';
+    window.document.cookie = '_clsk=def; path=/';
+  };
+  const clarityCookiesPresent = (page) => /_cl(c|s)k=/.test(page.document.cookie);
+
+  scenario('Leftover Clarity cookies with consent denied: no stored consent', () => {
+    const page = clarityPage(bootstrap, { beforeLoad: withLeftoverCookies });
+    page.ready();
+
+    assert.equal(clarityCookiesPresent(page), false, '_clck and _clsk removed');
+    assert.deepEqual(page.clarityCalls(), []);
+    assert.deepEqual(clarityScripts(page), []);
+  });
+
+  scenario('Leftover Clarity cookies with consent denied: stored consent without analytics', () => {
+    const page = clarityPage(bootstrap, { consent: MARKETING, beforeLoad: withLeftoverCookies });
+    page.ready();
+
+    assert.equal(clarityCookiesPresent(page), false, '_clck and _clsk removed');
+    assert.deepEqual(page.clarityCalls(), []);
+    assert.deepEqual(clarityScripts(page), []);
+  });
+
+  scenario('Leftover Clarity cookies deleted by update() with analytics denied', () => {
+    const page = clarityPage(bootstrap);
+    page.ready();
+    withLeftoverCookies(page.window);
+    page.grant({});
+
+    assert.equal(clarityCookiesPresent(page), false, '_clck and _clsk removed');
+    assert.deepEqual(page.clarityCalls(), [], 'Clarity never loaded, no call');
+    assert.deepEqual(clarityScripts(page), []);
+  });
+
+  scenario('Clarity cookies are left alone when the integration is off', () => {
+    const page = loadStorefront({ bootstrap, tags: { clarityId: '' }, beforeLoad: withLeftoverCookies });
+    page.ready();
+    page.grant({});
+
+    assert.match(page.document.cookie, /_clck=abc/);
+    assert.match(page.document.cookie, /_clsk=def/);
+  });
 }

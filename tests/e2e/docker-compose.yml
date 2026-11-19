@@ -22,7 +22,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${SCM_E2E_PORT:-8088}:80"
+      - "127.0.0.1:${SCM_E2E_PORT:-8088}:80"
     environment:
       DB_SERVER: db
       DB_NAME: prestashop

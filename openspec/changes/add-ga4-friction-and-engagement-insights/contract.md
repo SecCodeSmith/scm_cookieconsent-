@@ -159,3 +159,19 @@ Load timing: every front-office file runs in `<head>`. `prestashop` (core JS) ap
 - **Registration:** `hookActionCustomerAccountAdd` additionally appends `newsletter:registration` when `newCustomer->newsletter`.
 - **Reading leads:** `takePendingLeads()` returns whitelisted entries only and clears the key. The contact lead is added when `php_self === 'contact'`, the request is a POST with `submitMessage`, and `controller->success` is not empty.
 - **Assets:** register `scm_friction.js` (priority 170) and `scm_engagement.js` (priority 180) next to `scm_ecommerce.js`, with the legacy fallback.
+
+## 8. Rules added after the first real-shop e2e run (leader, 2026-11-18)
+
+These close the e2e findings in cf9c006. Each rule gets a red unit test before the code changes.
+
+- **R1, browser-blocked submits:** an `invalid` event counts only within 1 s after a user submit attempt on the same form (`submit` event, a `click`/`pointerdown` on a `[type=submit]` or `button:not([type])` inside it, or Enter `keydown` in one of its fields). `invalid` events from scripts calling `checkValidity()` / `reportValidity()` on re-renders are ignored. All `invalid` events of one attempt are flushed as ONE `form_error` after a 50 ms quiet window.
+- **R2, server-rendered errors:** these are scanned once per page view, at `DOMContentLoaded`, only when `SCM_EC.posted`. AJAX re-renders (checkout step refresh, `updatedAddressForm`) never trigger a scan.
+- **R3, withdrawal:** after analytics consent is withdrawn, no behaviour event is emitted. This includes bursts or dead-click watches already in progress: pending timers drop their event if `granted('analytics_storage')` is false when they fire.
+- **R4, rage-click input:** rage clicks are counted from `pointerdown`, because browsers dispatch it even on disabled buttons. A `click` counts only when no `pointerdown` happened in the previous 500 ms (synthetic or keyboard clicks). Dead clicks stay on `click`.
+- **R5, `filter_query`:** it comes from the URL argument of `prestashop.emit('updateFacets', url)` (the requested facet URL, `q` parameter), remembered until the next `updateProductList`. It falls back to `current_url`.
+- **R6, `form_abandon` fields:** a field counts as filled only after it received a `focusin` (user focus) earlier in the page view. Programmatic `change`/`input` events on unfocused fields are ignored. A form that was submitted in this page view never reports `form_abandon`.
+- **R7, `pageErrors`:** PHP de-duplicates identical messages before counting.
+- **R8, wishlist signal:** pairing is order-independent.
+  - Facts (blockwishlist v3.0.1 and v4.0.0, `ChooseList.vue` `select()`): `showToast` `{detail:{type}}` is emitted first and `addedToWishlist` second, in the same tick. `addedToWishlist` fires even when the add failed.
+  - Rule: remember the last `showToast` `{type, at}` and the last `addedToWishlist` `{productId, productAttributeId, at}`. Emit `add_to_wishlist` once when both exist within 5000 ms and the toast type is `success`, whichever of the two arrives second. Then consume both.
+  - An `error` toast clears the pending add, and nothing is emitted.

@@ -22,7 +22,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ANALYTICS, MODES, fixture, product, productDetailsHtml, loadFriction, eventsOf,
-  frictionEventsOf, flushMutations, click, typeInto, markInvalid, submit, handleError,
+  frictionEventsOf, flushMutations, click, typeInto, pointerDown, markInvalid, submit, handleError,
 } = require('./fixtures/friction/helpers');
 
 const STOCK_MESSAGE_PL = 'Nie ma wystarczającej ilości produktu w magazynie.';
@@ -235,14 +235,16 @@ for (const mode of MODES) {
     const emailOfRegistration = page.document.querySelector('#customer-form [name="email"]');
     const emailOfLogin = page.document.querySelector('#login-form [name="email"]');
 
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, emailOfRegistration);
-    page.clock.tick(10);
+    page.clock.tick(100);
+    submit(page, page.document.getElementById('login-form'));
     markInvalid(page, emailOfLogin);
-    page.clock.tick(10);
+    page.clock.tick(100);
     assert.equal(eventsOf(page, 'form_error').length, 0, 'nothing is delivered before resolution');
 
     page.ready();
-    page.clock.tick(10);
+    page.clock.tick(100);
     const delivered = eventsOf(page, 'form_error');
     assert.deepEqual(delivered.map((p) => p.form_id), ['customer-form', 'login-form']);
     assert.equal(delivered.length, 2, 'delivered once each');
@@ -311,9 +313,10 @@ for (const mode of MODES) {
     typeInto(page, page.document.querySelector('[name="firstname"]'), 'Zbigniew Kowalski');
     typeInto(page, page.document.querySelector('[name="phone"]'), '600123456');
     page.ready();
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, page.document.querySelector('[name="email"]'));
     handleError(page, 'updateCart', { errors: ['Zbigniew Kowalski jan@example.com 600123456'] });
-    page.clock.tick(50);
+    page.clock.tick(100);
 
     const sent = JSON.stringify(frictionEventsOf(page));
     assert.ok(frictionEventsOf(page).length >= 2, 'friction events were produced');
@@ -520,8 +523,9 @@ for (const mode of MODES) {
   scenario('Browser blocks an empty required field', () => {
     const page = loadFriction({ mode, pageName: 'registration', html: fixture('registration-form') });
     page.ready();
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, page.document.querySelector('[name="email"]'));
-    page.clock.tick(10);
+    page.clock.tick(100);
 
     const delivered = eventsOf(page, 'form_error');
     assert.equal(delivered.length, 1);
@@ -533,9 +537,10 @@ for (const mode of MODES) {
   scenario('Two blocked fields of one submit give one form_error', () => {
     const page = loadFriction({ mode, pageName: 'registration', html: fixture('registration-form') });
     page.ready();
+    submit(page, page.document.getElementById('customer-form'));
     markInvalid(page, page.document.querySelector('[name="firstname"]'));
     markInvalid(page, page.document.querySelector('[name="email"]'));
-    page.clock.tick(10);
+    page.clock.tick(100);
 
     const delivered = eventsOf(page, 'form_error');
     assert.equal(delivered.length, 1);
@@ -622,8 +627,9 @@ for (const mode of MODES) {
       handleError(page, 'updateCart', { errors: ['error ' + i] });
     }
     for (let i = 0; i < 20; i++) {
+      submit(page, page.document.getElementById('customer-form'));
       markInvalid(page, page.document.querySelector('[name="email"]'));
-      page.clock.tick(10);
+      page.clock.tick(100);
     }
 
     assert.equal(frictionEventsOf(page).length, 30);
@@ -678,10 +684,206 @@ test('form_error: digits in the form id are reported as n', () => {
     html: '<form id="address-form-12" action="/address"><input name="postcode" required></form>',
   });
   page.ready();
+  submit(page, page.document.getElementById('address-form-12'));
   markInvalid(page, page.document.querySelector('[name="postcode"]'));
-  page.clock.tick(10);
+  page.clock.tick(100);
 
   const delivered = eventsOf(page, 'form_error');
   assert.equal(delivered.length, 1);
   assert.equal(delivered[0].form_id, 'address-form-n');
+});
+
+/* ---------- contract section 8: R1 and R2 (browser-blocked submits, server-rendered errors) ---------- */
+
+const SIX_FIELD_FORM = '<form id="contact-form" action="/contact" method="post">' +
+  ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].map((n) => '<input name="' + n + '" required>').join('') +
+  '<button type="submit" id="send">Send</button></form>';
+
+function sixFieldPage() {
+  const page = loadFriction({ pageName: 'contact', html: SIX_FIELD_FORM });
+  page.document.getElementById('send').addEventListener('click', (event) => event.preventDefault());
+  page.ready();
+  return page;
+}
+
+function invalidFields(page, names) {
+  names.forEach((name) => markInvalid(page, page.document.querySelector('[name="' + name + '"]')));
+}
+
+test('R1 invalid events from a script checkValidity() without a submit attempt emit no form_error', () => {
+  const page = loadFriction({ pageName: 'registration', html: fixture('registration-form') });
+  page.ready();
+  page.document.getElementById('customer-form').checkValidity();
+  page.clock.tick(200);
+  page.document.getElementById('customer-form').reportValidity();
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+test('R1 a user submit attempt gives exactly one form_error listing all six fields', () => {
+  const page = sixFieldPage();
+  click(page, page.document.getElementById('send'));
+  invalidFields(page, ['f1', 'f2', 'f3']);
+  page.clock.tick(20);
+  invalidFields(page, ['f4', 'f5', 'f6']);
+  page.clock.tick(100);
+
+  const delivered = eventsOf(page, 'form_error');
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].form_id, 'contact-form');
+  assert.deepEqual(fields(delivered[0]).sort(), ['f1', 'f2', 'f3', 'f4', 'f5', 'f6']);
+});
+
+for (const [how, attempt] of [
+  ['submit event', (page) => submit(page, page.document.getElementById('contact-form'))],
+  ['pointerdown on the submit button', (page) => pointerDown(page, page.document.getElementById('send'))],
+  ['Enter keydown in a field', (page) => page.document.querySelector('[name="f1"]').dispatchEvent(
+    new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))],
+]) {
+  test('R1 a user submit attempt by ' + how + ' counts', () => {
+    const page = sixFieldPage();
+    attempt(page);
+    invalidFields(page, ['f1', 'f2']);
+    page.clock.tick(100);
+
+    assert.equal(eventsOf(page, 'form_error').length, 1);
+  });
+}
+
+test('R1 an attempt older than one second does not count', () => {
+  const page = sixFieldPage();
+  click(page, page.document.getElementById('send'));
+  page.clock.tick(1500);
+  invalidFields(page, ['f1', 'f2']);
+  page.clock.tick(100);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+test('R2 a checkout re-render with error markup after DOMContentLoaded adds no form_error', () => {
+  const page = loadFriction({
+    pageName: 'checkout',
+    ec: { posted: true },
+    html: fixture('checkout-addresses-step-postcode-error'),
+  });
+  page.ready();
+  page.clock.tick(10);
+  assert.equal(eventsOf(page, 'form_error').length, 1, 'the initial scan reports the posted errors once');
+
+  page.document.body.innerHTML = fixture('checkout-addresses-step-postcode-error');
+  page.emit('updatedAddressForm', {});
+  page.emit('changedCheckoutStep', {});
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 1);
+});
+
+test('R2 error markup that appears only after an AJAX re-render is never scanned', () => {
+  const page = loadFriction({ pageName: 'checkout', ec: { posted: true }, html: fixture('checkout-addresses-step') });
+  page.ready();
+  page.clock.tick(10);
+  page.document.body.innerHTML = fixture('checkout-addresses-step-postcode-error');
+  page.emit('updatedAddressForm', {});
+  page.emit('changedCheckoutStep', {});
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+test('R2 a GET page with error markup and a re-render emits nothing', () => {
+  const page = loadFriction({
+    pageName: 'checkout',
+    ec: { posted: false },
+    html: fixture('checkout-addresses-step-postcode-error'),
+  });
+  page.ready();
+  page.emit('updatedAddressForm', {});
+  page.emit('changedCheckoutStep', {});
+  page.clock.tick(200);
+
+  assert.equal(eventsOf(page, 'form_error').length, 0);
+});
+
+/* ---------- red-team F5 (privacy L2): Unicode and entity evasion of redaction ---------- */
+
+const EVASION_CASES = [
+  ['fullwidth at sign', 'jan＠x.pl', '[redacted]'],
+  ['fullwidth digits', '１２３４５６７８', '[redacted]'],
+  ['numeric entity for @ as literal text', 'Email jan&#64;example.com taken', 'Email [redacted] taken'],
+  ['named entity for @ as literal text', 'Email jan&commat;example.com taken', 'Email [redacted] taken'],
+  ['fullwidth e-mail inside a sentence', 'Mail jan＠example.com rejected', 'Mail [redacted] rejected'],
+];
+
+for (const [label, input, expected] of EVASION_CASES) {
+  test('F5 redactMessage normalises before matching: ' + label, () => {
+    const { hooks } = frictionHooks();
+    assert.equal(hooks.redactMessage(input), expected);
+  });
+}
+
+/* ---------- red-team F8 (privacy I1): no events without the consent bootstrap ---------- */
+
+// The bootstrap's own gtm.js push lands at ready(); anything else is a leak.
+function assertOnlyBootstrapPushedSince(page, before) {
+  const added = page.dataLayer().slice(before);
+  assert.ok(added.every((entry) => entry.event === 'gtm.js'), JSON.stringify(added));
+}
+
+function withoutBootstrap(opts) {
+  const page = loadFriction(opts);
+  delete page.window.SCM_GCM;
+  assert.equal(page.window.SCM_GCM, undefined, 'the bootstrap is gone');
+  return page;
+}
+
+test('F8 a cart error without SCM_GCM pushes nothing to the dataLayer and throws nothing', () => {
+  const page = withoutBootstrap({ html: productDetailsHtml(product({ quantity: 3 }), 5) });
+  const before = page.dataLayer().length;
+  page.ready();
+  handleError(page, 'addProductToCart', { errors: [STOCK_MESSAGE_PL] });
+  page.clock.tick(100);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assertOnlyBootstrapPushedSince(page, before);
+});
+
+test('F8 a rage burst without SCM_GCM pushes nothing and throws nothing', () => {
+  const page = withoutBootstrap({
+    consent: ANALYTICS,
+    html: '<button id="add" class="btn" type="button">Add</button>',
+  });
+  const before = page.dataLayer().length;
+  page.ready();
+  const button = page.document.getElementById('add');
+  for (let i = 0; i < 4; i++) { click(page, button, 100, 100); page.clock.tick(100); }
+  page.clock.tick(1500);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assertOnlyBootstrapPushedSince(page, before);
+});
+
+test('F8 a form error without SCM_GCM pushes nothing and throws nothing', () => {
+  const page = withoutBootstrap({ pageName: 'registration', html: fixture('registration-form') });
+  const before = page.dataLayer().length;
+  page.ready();
+  submit(page, page.document.getElementById('customer-form'));
+  markInvalid(page, page.document.querySelector('[name="email"]'));
+  page.clock.tick(200);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assertOnlyBootstrapPushedSince(page, before);
+});
+
+test('F8 a server-rendered shop_error without SCM_GCM pushes nothing', () => {
+  const page = withoutBootstrap({
+    pageName: 'checkout',
+    ec: { pageErrors: { count: 1, message: 'Payment failed' } },
+  });
+  const before = page.dataLayer().length;
+  page.ready();
+  page.clock.tick(100);
+
+  assert.equal(frictionEventsOf(page).length, 0);
+  assertOnlyBootstrapPushedSince(page, before);
 });

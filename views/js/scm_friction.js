@@ -39,6 +39,7 @@
 
     var ANALYTICS_SIGNAL = 'analytics_storage';
     var MAX_EVENTS_PER_PAGE = 30;
+    var NON_PRIORITY_EVENT = 'scroll_depth';
     var MAX_DEAD_CLICKS_PER_PAGE = 5;
     var MAX_TEXT_LENGTH = 100;
     var RAGE_MIN_CLICKS = 3;
@@ -55,11 +56,15 @@
     var TYPED_INPUT_TYPES = ['text', 'email', 'tel', 'search', 'number', 'url', 'textarea'];
     var MIN_REDACTED_DIGITS = 6;
     var RETRY_SUBSCRIBE_MS = 400;
+    var SUBMIT_ATTEMPT_WINDOW_MS = 1000;
+    var INVALID_QUIET_WINDOW_MS = 50;
+    var POINTER_CLICK_PAIR_MS = 500;
     var CART_ERROR_EVENT_TYPES = ['addProductToCart', 'updateCart', 'updateProductInCart', 'updateProductQuantityInCart'];
 
     var SELECTORS = {
         productDetails: '#product-details[data-product]',
         quantityWanted: '#quantity_wanted',
+        cartLineQuantity: 'input.js-cart-line-product-quantity',
         checkoutStep: '.checkout-step[id]',
         searchForm: '#search_widget form, form[data-search-controller-url], form[action*="controller=search"]',
         voucherForm: 'form[data-link-action="add-voucher"]',
@@ -80,8 +85,6 @@
 
     function currentEc() { return window.SCM_EC || {}; }
 
-    function dl() { window.dataLayer = window.dataLayer || []; return window.dataLayer; }
-
     function pageType() {
         try {
             if (window.prestashop && prestashop.page && prestashop.page.page_name) {
@@ -98,24 +101,24 @@
 
     /* ===== Delivery: one emitter, cap, Clarity mirror ===== */
 
-    function deliver(name, payload) {
-        if (window.SCM_GCM && typeof window.SCM_GCM.event === 'function') {
-            window.SCM_GCM.event(name, payload);
-            return;
-        }
-        var obj = { event: name };
-        for (var k in payload) { if (hasOwn(payload, k)) { obj[k] = payload[k]; } }
-        dl().push(obj);
+    function consentBootstrapReady() {
+        return !!(window.SCM_GCM && typeof window.SCM_GCM.event === 'function');
     }
 
+    function deliver(name, payload) {
+        window.SCM_GCM.event(name, payload);
+    }
+
+    // scroll_depth fires on every long page: it is mirrored but never upgrades the recording.
     function mirrorToClarity(name) {
         if (window.SCM_GCM && typeof window.SCM_GCM.clarity === 'function') {
-            window.SCM_GCM.clarity(name, true);
+            window.SCM_GCM.clarity(name, name !== NON_PRIORITY_EVENT);
         }
     }
 
     function emitFriction(name, params) {
-        if (eventsSent >= MAX_EVENTS_PER_PAGE) { return; }
+        // Without the consent bootstrap nothing is sent: a direct dataLayer push would bypass consent routing.
+        if (!consentBootstrapReady() || eventsSent >= MAX_EVENTS_PER_PAGE) { return; }
         eventsSent++;
         var payload = { page_type: pageType() };
         for (var k in params) {
@@ -155,9 +158,20 @@
         }).join('');
     }
 
-    function redactMessage(message,typedValues) {
+    // NFKC folds fullwidth and compatibility characters to ASCII; the guard keeps old browsers working.
+    function normalised(text) {
+        var plain = String(text);
+        return typeof plain.normalize === 'function' ? plain.normalize('NFKC') : plain;
+    }
+
+    function decodeAtSignEntities(text) {
+        return text.replace(/&#0*64;|&#x0*40;|&commat;/gi, '@');
+    }
+
+    function redactMessage(message, typedValues) {
         var text = message === null || message === undefined ? '' : String(message);
-        text = redactTypedValues(text, typedValues || collectTypedValues());
+        text = decodeAtSignEntities(normalised(text));
+        text = redactTypedValues(text, (typedValues || collectTypedValues()).map(normalised));
         text = redactDigitRuns(redactEmailTokens(text));
         text = text.split(TYPED_MARK).join(REDACTED);
         return text.replace(/\s+/g, ' ').replace(/^ | $/g, '').substring(0, MAX_TEXT_LENGTH);
@@ -287,19 +301,83 @@
         return redactMessage(first || resp.error || '');
     }
 
-    function onHandleError(e) {
-        if (!e || CART_ERROR_EVENT_TYPES.indexOf(e.eventType) === -1) { return; }
-        var productData = readProductDetails();
+    function emitCartError(resp, requestedQty, productData, itemSource) {
         var params = {
-            error_type: classifyCartError(requestedQuantity(), productData),
-            error_message: cartErrorMessage(e.resp)
+            error_type: classifyCartError(requestedQty, productData),
+            error_message: cartErrorMessage(resp)
         };
-        if (productData) {
-            var item = itemOf(productData);
+        if (itemSource) {
+            var item = itemOf(itemSource);
             params.item_id = item.item_id;
             params.item_variant = item.item_variant;
         }
         emitFriction('cart_error', params);
+    }
+
+    function onHandleError(e) {
+        if (!e || CART_ERROR_EVENT_TYPES.indexOf(e.eventType) === -1) { return; }
+        var productData = readProductDetails();
+        emitCartError(e.resp, requestedQuantity(), productData, productData);
+    }
+
+    /* Cart page: a refused quantity change is answered with HTTP 200 { hasError: true, errors }, so the theme
+       emits `updateCart` (not `handleError`). The product comes from prestashop.cart, the wanted quantity from its line input. */
+
+    // The theme sets prestashop.cart to the (cart-less) refusal answer before this module runs,
+    // so the last cart seen on a successful answer, or at subscription time, is kept here.
+    var knownCartProducts = [];
+
+    function rememberCartProducts(cart) {
+        if (cart && cart.products) { knownCartProducts = cart.products; }
+    }
+
+    function cartLineProduct(idProduct) {
+        var products = knownCartProducts;
+        for (var i = 0; i < products.length; i++) {
+            if (String(products[i].id_product) === String(idProduct)) { return products[i]; }
+        }
+        return null;
+    }
+
+    function stockViewOf(cartProduct) {
+        return {
+            quantity: cartProduct.quantity_available,
+            minimal_quantity: cartProduct.minimal_quantity,
+            allow_oosp: cartProduct.allow_oosp
+        };
+    }
+
+    function wantedLineQuantity(idProduct, cartProduct) {
+        var inputs = document.querySelectorAll(SELECTORS.cartLineQuantity + '[data-product-id="' + String(idProduct).replace(/\D/g, '') + '"]');
+        for (var i = 0; i < inputs.length; i++) {
+            var wanted = parseInt(inputs[i].value, 10);
+            if (wanted > 0 && wanted !== Number(cartProduct.quantity)) { return wanted; }
+        }
+        return Number(cartProduct.quantity) || 1;
+    }
+
+    // The theme resets the line input to the stock-side quantity before it emits updateCart,
+    // so the quantity the visitor asked for is remembered when the input changes.
+    var cartLineWish = null;
+
+    function onCartLineChanged(e) {
+        var field = e && e.target;
+        if (!isElement(field) || !matches(field, SELECTORS.cartLineQuantity)) { return; }
+        cartLineWish = { productId: field.getAttribute('data-product-id'), wanted: parseInt(field.value, 10) };
+    }
+
+    function onUpdateCartAnswer(e) {
+        var resp = e && e.resp;
+        if (resp && resp.cart) { rememberCartProducts(resp.cart); }
+        if (!resp || resp.hasError !== true) { return; }
+        var reason = e.reason || {};
+        var wish = cartLineWish;
+        var idProduct = reason.productId || reason.idProduct || (wish && wish.productId);
+        var cartProduct = idProduct ? cartLineProduct(idProduct) : null;
+        if (!cartProduct) { emitCartError(resp, 1, null, null); return; }
+        var wanted = wish && String(wish.productId) === String(idProduct) && wish.wanted > 0
+            ? wish.wanted : wantedLineQuantity(idProduct, cartProduct);
+        emitCartError(resp, wanted, stockViewOf(cartProduct), cartProduct);
     }
 
     /* ===== voucher_rejected ===== */
@@ -355,20 +433,64 @@
         });
     }
 
+    // The login error is rendered in the page notification area, outside the form: with exactly one
+    // tracked form on the page it belongs to that form.
+    function outsideFormErrorCount() {
+        var nodes = document.querySelectorAll(SELECTORS.errorMessages);
+        var count = 0;
+        for (var i = 0; i < nodes.length; i++) {
+            if (!closestMatching(nodes[i], 'form')) { count++; }
+        }
+        return count;
+    }
+
     function reportServerFormErrors() {
         var forms = document.querySelectorAll('form');
+        var tracked = [];
+        var reported = false;
         for (var i = 0; i < forms.length; i++) {
             var formId = formIdOf(forms[i]);
             if (!formId) { continue; }
+            tracked.push(formId);
             var names = markedFieldNames(forms[i]);
             var messages = forms[i].querySelectorAll(SELECTORS.errorMessages).length;
             if (!names.length && !messages) { continue; }
+            reported = true;
             emitFormError(formId, names, Math.max(messages, 1));
         }
+        var outside = outsideFormErrorCount();
+        if (!reported && tracked.length === 1 && outside) { emitFormError(tracked[0], [], outside); }
     }
 
     var invalidByForm = [];
     var invalidFlushTimer = null;
+    var submitAttempts = [];
+
+    function noteSubmitAttempt(form) {
+        if (!form) { return; }
+        submitAttempts = submitAttempts.filter(function (attempt) { return attempt.form !== form; });
+        submitAttempts.push({ form: form, at: Date.now() });
+    }
+
+    function recentSubmitAttempt(form) {
+        var now = Date.now();
+        return submitAttempts.some(function (attempt) {
+            return attempt.form === form && now - attempt.at <= SUBMIT_ATTEMPT_WINDOW_MS;
+        });
+    }
+
+    function isSubmitControl(el) {
+        return isElement(el) && (el.getAttribute('type') === 'submit' || matches(el, 'button:not([type])'));
+    }
+
+    function onSubmitControlPress(e) {
+        var control = closestMatching(e && e.target, '[type="submit"], button:not([type])');
+        if (control && isSubmitControl(control)) { noteSubmitAttempt(formOf(control)); }
+    }
+
+    function onEnterKey(e) {
+        if (e && e.key === 'Enter') { noteSubmitAttempt(formOf(e.target)); }
+    }
 
     function flushInvalidFields() {
         var batches = invalidByForm;
@@ -390,11 +512,12 @@
         var field = e && e.target;
         var form = formOf(field);
         var formId = formIdOf(form);
-        if (!formId) { return; }
+        if (!formId || !recentSubmitAttempt(form)) { return; }
         var batch = batchFor(form, formId);
         var name = fieldName(field.getAttribute && field.getAttribute('name'));
         if (name && batch.names.indexOf(name) === -1) { batch.names.push(name); }
-        if (!invalidFlushTimer) { invalidFlushTimer = window.setTimeout(flushInvalidFields, 0); }
+        if (invalidFlushTimer) { window.clearTimeout(invalidFlushTimer); }
+        invalidFlushTimer = window.setTimeout(flushInvalidFields, INVALID_QUIET_WINDOW_MS);
     }
 
     /* ===== form_abandon ===== */
@@ -410,9 +533,18 @@
         return record;
     }
 
+    var focusedFields = [];
+    var submittedForms = [];
+
+    function onFocusIn(e) {
+        var field = e && e.target;
+        if (field && focusedFields.indexOf(field) === -1) { focusedFields.push(field); }
+    }
+
     function onFieldEdited(e) {
         if (!behaviourAllowed()) { return; }
         var field = e && e.target;
+        if (focusedFields.indexOf(field) === -1 || submittedForms.indexOf(formOf(field)) !== -1) { return; }
         var name = fieldName(field && field.getAttribute && field.getAttribute('name'));
         var form = formOf(field);
         var formId = formIdOf(form);
@@ -447,6 +579,8 @@
         var form = e && e.target;
         if (!isElement(form)) { return; }
         forgetDirtyForm(form);
+        submittedForms.push(form);
+        noteSubmitAttempt(form);
         if (matches(form, SELECTORS.voucherForm)) { watchVoucherAnswer(); }
     }
 
@@ -525,9 +659,19 @@
         }, function () { deadWatchActive = false; });
     }
 
+    var lastPointerDownAt = -Infinity;
+
+    // pointerdown is dispatched even on disabled buttons; a click right after one is the same press.
+    function onPointerDown(e) {
+        if (!behaviourAllowed() || !e || !isElement(e.target)) { return; }
+        lastPointerDownAt = Date.now();
+        recordRageClick(e, lastPointerDownAt);
+    }
+
     function onClick(e) {
         if (!behaviourAllowed() || !e || !isElement(e.target)) { return; }
-        recordRageClick(e, Date.now());
+        var now = Date.now();
+        if (now - lastPointerDownAt > POINTER_CLICK_PAIR_MS) { recordRageClick(e, now); }
         watchDeadClick(e.target);
     }
 
@@ -547,6 +691,7 @@
         var viewport = window.innerHeight || 0;
         if (!height || height <= viewport) { return 0; }
         var top = window.pageYOffset || window.scrollY || 0;
+        if (top <= 0) { return 0; } // the first screen is not "scrolled"
         return ((top + viewport) / height) * 100;
     }
 
@@ -576,7 +721,8 @@
     function filterQueryOf(url) {
         var found = /[?&]q=([^&#]*)/.exec(String(url || ''));
         if (!found) { return ''; }
-        try { return cut(decodeURIComponent(found[1])); } catch (e) { return cut(found[1]); }
+        var raw = found[1].split('+').join(' ');
+        try { return cut(decodeURIComponent(raw)); } catch (e) { return cut(raw); }
     }
 
     function currentListId() {
@@ -585,11 +731,17 @@
         return fromHelper || (list && list.id) || '';
     }
 
+    var requestedFacetUrl = '';
+
+    function onUpdateFacets(url) { requestedFacetUrl = typeof url === 'string' ? url : ''; }
+
     function onUpdateProductList(data) {
+        var facetUrl = requestedFacetUrl;
+        requestedFacetUrl = '';
         if (!data || Object.prototype.toString.call(data.products) !== '[object Array]' || data.products.length) { return; }
         emitFriction('filter_no_results', {
             item_list_id: currentListId(),
-            filter_query: filterQueryOf(data.current_url)
+            filter_query: filterQueryOf(facetUrl) || filterQueryOf(data.current_url)
         });
     }
 
@@ -651,7 +803,10 @@
             return;
         }
         subscribed = true;
+        rememberCartProducts(prestashop.cart);
         prestashop.on('handleError', onHandleError);
+        prestashop.on('updateCart', onUpdateCartAnswer);
+        prestashop.on('updateFacets', onUpdateFacets);
         prestashop.on('updateProductList', onUpdateProductList);
         prestashop.on('updatedProduct', onUpdatedProduct);
     }
@@ -665,6 +820,14 @@
         };
     }
 
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerdown', onSubmitControlPress, true);
+    document.addEventListener('click', onSubmitControlPress, true);
+    document.addEventListener('keydown', onEnterKey, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('change', onCartLineChanged, true);
+    document.addEventListener('input', onCartLineChanged, true);
+    document.addEventListener('keyup', onCartLineChanged, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('submit', onSubmit, true);
     document.addEventListener('invalid', onInvalid, true);

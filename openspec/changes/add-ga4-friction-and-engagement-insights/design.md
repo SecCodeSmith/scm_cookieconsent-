@@ -90,7 +90,7 @@ See proposal.md (Why). The current state that shapes the approach:
   - *Registration.* `hookActionCustomerAccountAdd` also stores `newsletter:registration` when `newCustomer->newsletter` is true.
   - *Reading the token.* `takePendingLead()` validates it against the whitelist, clears it, and returns `{ source, location, id }`. JS de-dupes on the random id, as for `login`.
   - *Alternative:* extend the existing single-value user-event cookie. Rejected: registration can need both `sign_up` and a lead, and changing that value's format would alter the `ga4-user-events` contract.
-- **Wishlist.** On `prestashop.on('wishlistEventBusInit')`, or immediately if `window.WishlistEventBus` exists, the listener subscribes to `addedToWishlist` and stores `{productId, productAttributeId}` with a timestamp. The next `showToast` with `detail.type === 'success'` within 5 s emits `add_to_wishlist`. The item comes from the product page JSON or the list map when it matches. Otherwise it is `{ item_id }` only, and `value` is the item price or omitted. With blockwishlist 3.x or older (no bus), nothing is emitted; this is documented.
+- **Wishlist** (pairing made order-independent by contract §8 R8 after the real-shop run: the module emits the toast *before* `addedToWishlist`, and emits `addedToWishlist` even on failure). On `prestashop.on('wishlistEventBusInit')`, or immediately if `window.WishlistEventBus` exists, the listener subscribes to `addedToWishlist` and stores `{productId, productAttributeId}` with a timestamp. The next `showToast` with `detail.type === 'success'` within 5 s emits `add_to_wishlist`. The item comes from the product page JSON or the list map when it matches. Otherwise it is `{ item_id }` only, and `value` is the item price or omitted. With blockwishlist 3.x or older (no bus), nothing is emitted; this is documented.
 - **No collision with automatic names.** `outbound_click` and `document_download` deliberately avoid enhanced measurement's `click` and `file_download`, so a stream with enhanced measurement on gets two distinct event names rather than double-counted ones. The README tells merchants which to use.
 
 ### D8. Clarity mirroring
@@ -124,6 +124,13 @@ See proposal.md (Why). The current state that shapes the approach:
 
 - [Accepted residual privacy gaps of `redactMessage`, friction reviewer finding I1] Partial echoes of a typed value are not caught. HTML entities in PHP-side messages are not decoded. A server-only echo of data not typed on the current page (e.g. a payment module printing the card-holder name after a redirect) is caught only by the e-mail and digit rules. → The red-team privacy pass checks these. The 100-character cap limits exposure.
 - [Programmatic clicks not filtered (`isTrusted`)] A filter would break synthetic test events. Script floods are bounded by the 30-event cap.
+
+- [Accepted residuals from the 1.9.0 red team, see build/red-team/2026-11-18-1.9.0.md]
+  - Element descriptors keep digit-free ids and classes (privacy L4). Those events are consent-gated.
+  - A self-forged `notifications` cookie can fake the visitor's own `shop_error` (abuse L2).
+  - `filter_query` and link paths on normal pages are attacker-influenceable report values (abuse info 4).
+  - A JS-running client can inflate its own leads (abuse info 5, authz info).
+  - Error and empty-result events and engagement clicks follow the module's existing Consent Mode stance: they are pushed and Consent Mode governs sending. Only the behaviour listeners are gated (privacy I1). The owner confirms this.
 
 ## Migration Plan
 

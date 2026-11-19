@@ -24,7 +24,7 @@ wsl -d Debian -e bash -lc 'cd /mnt/c/Users/Kuba/Desktop/RORO/scm_cookieconsent/t
 | command | effect |
 | --- | --- |
 | `up` | start PrestaShop + MariaDB, wait until the shop answers |
-| `reset` | up + sync working tree + (re)install module - a clean starting point (module 1.8.0) |
+| `reset [git-ref]` | up + sync working tree (or a git ref such as `HEAD`) + (re)install module - a clean starting point |
 | `sync [git-ref]` | copy the module into the shop (working tree, or a git ref such as `HEAD`) |
 | `install` / `uninstall` / `upgrade` | module lifecycle through the PrestaShop console |
 | `config KEY VALUE` | set `SCM_COOKIE_<KEY>` |
@@ -54,6 +54,7 @@ Failures keep a trace in `test-results/` (`npx playwright show-trace <trace.zip>
   works for both shapes (GTM object `{event, ecommerce}` / flat `{event, ...}` and gtag command
   `{gtag:['event', name, params]}`); `ga.waitFor(name, n)`; JS dialogs are recorded too. Google/Meta network
   requests are blocked.
+- fixture `clarity`: the Clarity tag is served by a local stub, every other `clarity.ms` / `c.bing.com` request is aborted and counted; `clarity.calls()` lists every `window.clarity(...)` call, `clarity.order()` the order of mask attribute and tag insertion. `chooseConsent(page, ['analytics'])` makes a choice through the real banner; `setClarity(id)`, `openAdminConfig(browser)`, `registerCustomer()`, `snapshotRows()` (arrange and restore shop data).
 - `stack()`, `sql()`, `setMode()`, `go()` (opens a URL and accepts the cookie banner), `createVoucher()`,
   `addToCart()`, `fillGuest()`, `fillAddress()`, `chooseCarrier()`.
 
@@ -61,11 +62,14 @@ Failures keep a trace in `test-results/` (`npx playwright show-trace <trace.zip>
 
 | spec | OpenSpec task | proves |
 | --- | --- | --- |
-| `01-upgrade.spec.js` | 6.1 | 1.7.0 (git HEAD) installs without `actionAuthentication` / `actionCustomerAccountAdd`; the 1.8.0 upgrade registers both; version is 1.8.0 |
+| `01-upgrade.spec.js` | 6.1 | 1.7.0 (commit b7ce1d8) installs without the later hooks; 1.8.0 (f6c76f3) registers `actionAuthentication` / `actionCustomerAccountAdd`; 1.9.0 (HEAD) registers `actionNewsletterRegistrationAfter`, creates `SCM_COOKIE_CLARITY_ID` and leaves the consent categories, texts and every `SCM_COOKIE_GCM_*` / `SCM_COOKIE_TXT_*` row byte-identical |
 | `02-catalog.spec.js` | 3.1, 5.3 | category `view_item_list` (id/name/index = displayed miniatures); facet filter re-emits; `select_item` with list and index recorded before navigation; `view_item` with combination label + discount; size switch emits a second `view_item`; `search` (trimmed term, `search` list); empty query silent; script-like query reported verbatim, no dialog; GTM mode: search is flat, no `ecommerce`, no `{ecommerce:null}` before it |
 | `03-checkout.spec.js` | 4.2, 6.4 (checkout) | `add_to_cart` variant equals `view_item` variant; `view_cart`; voucher `E2E10` -> `begin_checkout.coupon`; guest checkout (Poland, "My carrier") -> `add_shipping_info` with tier + coupon, and SQL check of `ps_cart.checkout_session_data` (`*delivery*` step complete); `add_payment_info` (`ps_wirepayment`) once; `purchase` with order reference, coupon, EUR, base item name + variant; no second `purchase` on reload; no `sign_up` for guests; `remove_from_cart` of a deleted line |
 | `04-account.spec.js` | 5.1, 5.2 | registration -> exactly one `sign_up`, no `login`, none after reload; logout/login -> one `login`; wrong password -> none; no e-mail/hash/customer id in any event; GTM mode: `login` is flat |
 | `05-admin.spec.js` | 3.5 | back-office config page, Integrations tab ("Jak to dziala" lists `add_shipping_info`), Consent Mode tab (GTM how-to "Krok 4" with the new trigger names) and GDPR help tab render without Smarty/PHP errors |
+| `06-friction.spec.js` | 3.4, 4.4 | friction events in both tag modes: `cart_error`, `voucher_rejected`, `form_error`, `shop_error`, no personal data; behaviour events only under analytics consent (`rage_click`, `dead_click`, `scroll_depth`, `form_abandon`); `search_no_results`, `filter_no_results`, `view_out_of_stock` |
+| `07-engagement.spec.js` | 5.4 | `generate_lead` (contact form, newsletter footer / registration), `contact_click`, `outbound_click`, `document_download`, `select_content`, `share`, `add_to_wishlist` in both tag modes; shop data is arranged with `sql()` and restored |
+| `08-clarity.spec.js` | 2.6 | Clarity admin setting (valid, rejected, wrong token, empty), no request before analytics consent, `consentv2` first, withdrawal, masking on sensitive pages, no `identify`, friction mirrored to Clarity |
 
 ## Notes
 

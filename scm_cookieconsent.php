@@ -49,6 +49,8 @@ class Scm_Cookieconsent extends Module
     /** Clarity project IDs: lower-case letters and digits, defensive 8-12 range. */
     const CLARITY_ID_PATTERN = '/^[a-z0-9]{8,12}\z/';
 
+    const REDACTED = '[redacted]';
+
     /** Longest page error message handed to the storefront; generous so the JS scrub of typed values sees the whole text before its own 100-character cut. */
     const PAGE_ERROR_MAX_LENGTH = 2000;
 
@@ -64,6 +66,7 @@ class Scm_Cookieconsent extends Module
         'order', 'order-confirmation', 'authentication', 'registration', 'password',
         'my-account', 'identity', 'address', 'addresses', 'history', 'order-detail',
         'order-slip', 'discount', 'guest-tracking', 'order-follow', 'order-return',
+        'contact', 'cart',
     ];
 
     /** Pages (php_self) whose controller errors are reported as shop_error. */
@@ -795,8 +798,7 @@ class Scm_Cookieconsent extends Module
 
     private function saveConversions()
     {
-        $emitFrom = Tools::getValue(self::EMIT_FROM_KEY);
-        $emitFrom = is_string($emitFrom) ? trim($emitFrom) : '';
+        $emitFrom = self::postedText(self::EMIT_FROM_KEY);
         if (!self::isValidDateTime($emitFrom)) {
             return $this->displayError($this->l('Nieprawidłowa data rozpoczęcia wysyłki zakupów. Użyj formatu RRRR-MM-DD GG:MM:SS; nic nie zostało zapisane.'));
         }
@@ -849,15 +851,23 @@ class Scm_Cookieconsent extends Module
         return ScmPurchaseStateGate::serialize(ScmPurchaseStateGate::defaultStateIds($states, $excluded));
     }
 
+    /** A posted field as trimmed text; arrays (name[]=x) and missing fields give '' so validation reports them. */
+    private static function postedText($field)
+    {
+        $value = Tools::getValue($field);
+
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
     private function saveIntegrations()
     {
-        $gtm  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GTM_ID')));
-        $ga4  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GA4_ID')));
-        $ads  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_ID')));
-        $meta = trim(Tools::getValue(self::CONFIG_PREFIX . 'META_PIXEL_ID'));
-        $clarity = Tools::strtolower(trim(Tools::getValue(self::CONFIG_PREFIX . 'CLARITY_ID')));
+        $gtm  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'GTM_ID'));
+        $ga4  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'GA4_ID'));
+        $ads  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'ADS_ID'));
+        $meta = self::postedText(self::CONFIG_PREFIX . 'META_PIXEL_ID');
+        $clarity = Tools::strtolower(self::postedText(self::CONFIG_PREFIX . 'CLARITY_ID'));
         // Conversion labels are case-sensitive — never uppercase them.
-        $label = trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL'));
+        $label = self::postedText(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL');
         $force = (int) Tools::getValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') ? 1 : 0;
 
         $errors = [];
@@ -1619,14 +1629,14 @@ class Scm_Cookieconsent extends Module
         return isset($controller->php_self) ? (string) $controller->php_self : '';
     }
 
-    /** Sensitive core pages, plus customer-only (auth) module pages such as GDPR or wishlist lists. */
+    /** Sensitive core pages, plus every module page (GDPR, wishlist, payment and checkout modules). */
     private static function clarityMaskApplies($pageType, $controller)
     {
         if (in_array($pageType, self::$CLARITY_SENSITIVE_PAGES, true)) {
             return true;
         }
 
-        return $controller instanceof ModuleFrontController && $controller->auth === true;
+        return $controller instanceof ModuleFrontController;
     }
 
     private function requestIsPost()
@@ -1652,18 +1662,38 @@ class Scm_Cookieconsent extends Module
             return null;
         }
 
-        $errors = $this->collectPageErrors();
-        if (!$errors) {
+        $messages = self::distinctErrorMessages($this->collectPageErrors());
+        if (!$messages) {
             return null;
         }
 
-        $first   = reset($errors);
-        $message = is_scalar($first) ? trim(strip_tags((string) $first)) : '';
-
         return [
-            'count'   => count($errors),
-            'message' => Tools::substr($message, 0, self::PAGE_ERROR_MAX_LENGTH),
+            'count'   => count($messages),
+            'message' => Tools::substr($messages[0], 0, self::PAGE_ERROR_MAX_LENGTH),
         ];
+    }
+
+    /**
+     * Entities are decoded before the tags are stripped, so an address hidden as
+     * &#64; reaches the storefront as "@" and the JS redaction recognises it.
+     */
+    private static function plainErrorText($error)
+    {
+        return trim(strip_tags(html_entity_decode($error, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    }
+
+    /** Tag-stripped, trimmed, non-empty error texts; each distinct text once (core may add one twice). */
+    private static function distinctErrorMessages(array $errors)
+    {
+        $messages = [];
+        foreach ($errors as $error) {
+            $message = is_scalar($error) ? self::plainErrorText((string) $error) : '';
+            if ($message !== '') {
+                $messages[] = $message;
+            }
+        }
+
+        return array_values(array_unique($messages));
     }
 
     /**
@@ -1743,7 +1773,7 @@ class Scm_Cookieconsent extends Module
         return ['id' => $id, 'name' => $name, 'items' => $items];
     }
 
-    /** Search query as typed: trimmed, at most 100 characters. */
+    /** Search query as typed, personal data redacted: trimmed, at most 100 characters. */
     private function getGa4SearchTerm()
     {
         $q = Tools::getValue('s', Tools::getValue('search_query', ''));
@@ -1751,7 +1781,38 @@ class Scm_Cookieconsent extends Module
             return '';
         }
 
-        return Tools::substr(trim($q), 0, 100);
+        return Tools::substr(trim(self::redactPersonalData($q)), 0, 100);
+    }
+
+    /**
+     * Visitors paste e-mail addresses and phone numbers into the search box:
+     * any token holding "@" and any run of six or more digits (with the usual
+     * separators) becomes [redacted] before it reaches analytics.
+     */
+    /**
+     * Fullwidth "＠" and "１２３" fold to "@" and "123" (Unicode NFKC) so the
+     * redaction rules see them. Without the intl extension the text is kept as is.
+     */
+    private static function foldCompatibilityCharacters($text)
+    {
+        if (!class_exists('Normalizer')) {
+            return $text;
+        }
+        $folded = Normalizer::normalize($text, Normalizer::FORM_KC);
+
+        return $folded === false ? $text : $folded;
+    }
+
+    private static function redactPersonalData($text)
+    {
+        $decoded = self::foldCompatibilityCharacters(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $withoutEmails = preg_replace('/\S*@\S*/u', self::REDACTED, $decoded);
+        if ($withoutEmails === null) {
+            return self::REDACTED;
+        }
+        $withoutNumbers = preg_replace('/\d(?:[\s.\-\/()+]*\d){5,}/u', self::REDACTED, $withoutEmails);
+
+        return $withoutNumbers === null ? self::REDACTED : $withoutNumbers;
     }
 
     /** Applied voucher codes (fallback: voucher names), comma-separated. */

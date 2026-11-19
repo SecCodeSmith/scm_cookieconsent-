@@ -7,7 +7,11 @@ Defines the GA4 events the storefront emits for conversions that are not purchas
 ## ADDED Requirements
 
 ### Requirement: Delivery of engagement events
-Engagement events SHALL be routed by the existing tag mode and pending queue. `add_to_wishlist` carries `items`, so it SHALL use the ecommerce shape: GTM gets `{ ecommerce: null }` followed by `{ event, ecommerce }`, and direct mode gets a `gtag` event. Every other engagement event SHALL use the flat shape with no `ecommerce` key. Every engagement event SHALL carry `page_type`.
+Engagement events SHALL be routed by the existing tag mode and pending queue. `add_to_wishlist` carries `items`, so it SHALL use the ecommerce shape: GTM gets `{ ecommerce: null }` followed by `{ event, ecommerce }`, and direct mode gets a `gtag` event. Every other engagement event SHALL use the flat shape with no `ecommerce` key. Every engagement event SHALL carry `page_type`. A page view SHALL emit at most 30 engagement events. Further events SHALL be dropped silently (red team F10).
+
+#### Scenario: Click-to-contact hammered
+- **WHEN** a script clicks a `tel:` link 100 times on one page
+- **THEN** at most 30 engagement events reach `dataLayer`
 
 #### Scenario: Lead in GTM mode
 - **WHEN** the ecommerce target is `gtm` and a contact form is sent
@@ -116,6 +120,17 @@ When the wishlist module confirms that a product was added to a wishlist, the st
 #### Scenario: Guest asked to log in
 - **WHEN** a guest clicks the wishlist button and the module asks them to log in
 - **THEN** no `add_to_wishlist` event is emitted
+
+### Requirement: Link details withheld on sensitive pages
+On the pages masked for Clarity (checkout, order confirmation, account, order history and detail, guest tracking, contact, cart and module pages), `outbound_click` SHALL carry only `link_domain` with no `link_url`. `document_download` SHALL carry only `file_extension`, with no `file_name` or `link_url`. Paths there can hold parcel numbers, e-mails or customer file names (red team F9, privacy M2).
+
+#### Scenario: Carrier tracking link on the order detail page
+- **WHEN** a customer clicks `https://tracking.carrier.example/parcel/PL123456789012/jan%40x.pl` on the order detail page
+- **THEN** `outbound_click` carries `link_domain: 'tracking.carrier.example'` and no `link_url`
+
+#### Scenario: Customer file on the order page
+- **WHEN** a customer clicks `/upload/Jan_Kowalski_ID_card.pdf` on the order detail page
+- **THEN** `document_download` carries `file_extension: 'pdf'` and no `file_name` or `link_url`
 
 ### Requirement: Engagement listeners never change page behaviour
 The click listeners SHALL NOT call `preventDefault`, stop propagation or delay navigation. They SHALL keep working when the Google tag is blocked or absent.

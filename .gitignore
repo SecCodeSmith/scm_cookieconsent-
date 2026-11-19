@@ -28,8 +28,8 @@ playwright-report/
 # Unit test dependencies
 tests/unit/node_modules/
 
-# PHPUnit
-.phpunit.result.cache
+# Local red-team reports (never committed)
+build/red-team/
 
 # PHP test tooling lives under tests/php so the module copy and the zip never carry it
 tests/php/vendor/

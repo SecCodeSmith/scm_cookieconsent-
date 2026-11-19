@@ -438,10 +438,13 @@
         currentPayload = copyOf(payload);
         consentGeneration++;
         var grant = tagGrant(payload);
-        var pushUpdate = function () { if (GCM.enabled) { gtag('consent', 'update', payload); } };
+        // Clarity right before the consent update: its own Consent Mode listener would otherwise
+        // see the update first and send consentv2 denied.
+        var pushUpdate = function () {
+            isolated(applyClarityConsent, payload);
+            if (GCM.enabled) { gtag('consent', 'update', payload); }
+        };
 
-        // Clarity first: its own Consent Mode listener would otherwise see the update as a denial.
-        isolated(applyClarityConsent, payload);
         if (grant) { loadTags(payload, pushUpdate); } else { pushUpdate(); }
         isolated(applyMetaConsent, payload);
         // Custom event for GTM triggers (fire tags on consent change)

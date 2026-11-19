@@ -15,7 +15,14 @@ function stack(...args) {
   const quoted = args.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
   const distro = process.env.SCM_E2E_WSL_DISTRO || 'Debian';
   const cmd = `cd '${wslPath(E2E_DIR)}' && ./stack.sh ${quoted}`;
-  return execFileSync('wsl', ['-d', distro, '-e', 'bash', '-lc', cmd], { encoding: 'utf8' }).replace(/\0/g, '');
+  try {
+    return execFileSync('wsl', ['-d', distro, '-e', 'bash', '-lc', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+      .replace(/\0/g, '');
+  } catch (err) {
+    // execFileSync's message is only "Command failed: <cmd>"; the cause (MariaDB, Docker, WSL) is the exit code and stderr.
+    const stderr = String(err.stderr || '').replace(/\0/g, '').trim();
+    throw new Error(`stack ${args[0]} failed (exit ${err.status}, signal ${err.signal}): ${stderr || '(no stderr)'}\n${err.message}`);
+  }
 }
 
 /** Run SQL in the shop DB; returns rows as arrays of strings. */

@@ -306,6 +306,7 @@ The 1.9.0 change edits `scm_cookieconsent.php`, `configure.tpl`, `gcm_bootstrap.
 - [The theme source is not under version control] → The first theme task imports `child_hummingbird` from production into git and diffs it against the saved page.
 - [The consent banner covers the purchase area on a first visit, and most Ads visitors are first-time] → The spec measures with consent already stored. The banner's phone layout is an Open Question.
 - [A full-page cache serves the confirmation page] → Core does not cache `order-confirmation`. The audit checks any cache module's exclusions, and e2e checks a second render.
+- [The order state changes from paid to an error state between the state check and the claim in the same request (review finding 7)] → Accepted residual risk. The window is one request, paid-then-error transitions are rare, and Google Ads de-duplicates on `transaction_id`. Revisit if the reconciliation tab shows emitted orders that end in an error state.
 - [A client-forged consent cookie] → It affects only the visitor's own data, so the risk is accepted.
 - [Lab results on Docker differ from production] → The lab is a regression gate only. Pass or fail is decided by field p75.
 

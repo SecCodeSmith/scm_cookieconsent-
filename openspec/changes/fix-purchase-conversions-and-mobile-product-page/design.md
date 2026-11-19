@@ -294,6 +294,15 @@ The 1.9.0 change edits `scm_cookieconsent.php`, `configure.tpl`, `gcm_bootstrap.
 3. The test loader contract of 1.9.0 (`contract.md`) is reused as is. Any extension, such as a `trackingDiagnostic` option, goes through the team leader.
 4. This change uses `SCM_GCM.granted()` from 1.9.0 and does not redefine it.
 
+### D16: Integration with the live consent-mode-basic 1.9.0 (team leader, 2026-11-19)
+Two branches were numbered 1.9.0: `openspec/consent-mode-basic` (PR #1, a18be76, **live on the shop**) and `feat/ga4-friction-engagement` (38f83ce, never released). Both are merged into this 2.0.0 branch.
+1. **Upgrade numbering.** `upgrade-1.9.0.php` is PR #1's file, unchanged, because it has already run on the live shop. The friction branch's 1.9.0 steps (register `actionNewsletterRegistrationAfter`, add an empty `SCM_COOKIE_CLARITY_ID`) move into `upgrade-2.0.0.php`, because PrestaShop never runs a second 1.9.0 script on a shop that is already at 1.9.0. Both steps are idempotent. The e2e upgrade chain is 1.7.0 → 1.8.0 → 1.9.0 (a18be76) → 2.0.0.
+2. **Head bootstrap.** PR #1's consent-mode-basic loader (no optional request before a grant, an in-page queue, delivery-time guards) is the base. The friction branch's additions are layered on top unchanged: `granted()`, `onConsent()`, the Clarity state machine (applied before the consent `update`), and isolated Meta and Clarity sinks.
+3. **Purchase once per order.** PR #1 guarded the purchase in `sessionStorage` at delivery, so a buyer who reloaded the confirmation page before any consent choice could still be counted after a late grant. This change requires server-side de-duplication with no browser storage. The ledger wins: the order is claimed when the confirmation page first renders. The live spec requirement "Once-only guards are recorded at delivery" is modified accordingly (`specs/consent-gated-tag-loading`).
+   - **Why nothing is lost in practice:** PR #1's first-visit banner is a modal, so a buyer cannot click through checkout without a choice. A buyer who granted gets the purchase once. A buyer who rejected gets none, which is correct under basic mode.
+   - **Residual case:** the consent cookie expires or is deleted during checkout. The purchase is then held, and is lost if no grant follows on that page. It can only undercount, the reconciliation view shows it as an order without emission, and it is covered by the first risk below.
+   - **Test change:** the second half of PR #1's `06-consent-basic` test cleared the choice and the guard of an order that was already delivered, and expected a second delivery. It now expects none.
+
 ## Risks / Trade-offs
 
 - [The claim is taken but the browser never delivers it (blocker, tab closed before GTM loads, JS error)] → It can only undercount, never duplicate. Compare emitted purchases with Ads conversions daily for 14 days. A persistent gap above 10 % triggers D11's server-side follow-up.

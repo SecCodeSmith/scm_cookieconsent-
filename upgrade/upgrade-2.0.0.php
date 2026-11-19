@@ -7,8 +7,13 @@
  * two settings only when they are missing: the list is seeded with the paid
  * states (minus refund, cancelled and payment error) and flagged as not yet
  * reviewed. Also creates the purchase ledger table and sets the emission start
- * time to now when no non-empty value exists. No hook, consent or banner setting
- * is read or written.
+ * time to now when no non-empty value exists.
+ *
+ * Friction, engagement and Clarity events: registers actionNewsletterRegistrationAfter
+ * and adds the empty SCM_COOKIE_CLARITY_ID key. That work was first numbered 1.9.0
+ * on its own branch, but the live shop already runs the consent-mode-basic 1.9.0,
+ * so PrestaShop would never run a second 1.9.0 script there. Both steps are
+ * idempotent. No consent or banner setting is read or written.
  *
  * @author    SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl>
  * @copyright 2026 SCM Jakub Berechowski
@@ -21,6 +26,13 @@ if (!defined('_PS_VERSION_')) {
 
 function upgrade_module_2_0_0($module)
 {
+    if (!Configuration::hasKey('SCM_COOKIE_CLARITY_ID')) {
+        Configuration::updateValue('SCM_COOKIE_CLARITY_ID', '', true);
+    }
+    if (!$module->registerHook('actionNewsletterRegistrationAfter')) {
+        return false;
+    }
+
     if (!Configuration::hasKey('SCM_COOKIE_PURCHASE_STATES')) {
         Configuration::updateValue('SCM_COOKIE_PURCHASE_STATES', $module->defaultPurchaseStates(), true);
     }

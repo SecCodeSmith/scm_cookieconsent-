@@ -96,6 +96,20 @@ if ((Test-Path $jsSrc) -and (Test-Path $jsMin)) {
     }
 }
 
+# --- Minified bootstrap drift check ----------------------------------------
+# The head bootstrap is printed from a minified copy inside gcm_bootstrap.tpl. Re-minify the
+# readable source (pinned terser, -c -m) and fail the build when the template payload differs,
+# so an edit of views/js/src/gcm_bootstrap.src.js can never ship without its minified copy.
+# Fix a mismatch with: node tests/unit/check-bootstrap-min.js --write
+$node = Get-Command node -ErrorAction SilentlyContinue
+if (-not $node) {
+    throw "node is required to verify the minified bootstrap (tests/unit/check-bootstrap-min.js)."
+}
+& node (Join-Path $ModuleRoot 'tests/unit/check-bootstrap-min.js')
+if ($LASTEXITCODE -ne 0) {
+    throw "views/templates/hook/gcm_bootstrap.tpl is out of date with views/js/src/gcm_bootstrap.src.js - run: node tests/unit/check-bootstrap-min.js --write"
+}
+
 # --- Stage a clean copy ------------------------------------------------------
 $stagingRoot = Join-Path ([System.IO.Path]::GetTempPath()) "scm_cookieconsent-build-$([guid]::NewGuid())"
 $staging     = Join-Path $stagingRoot $ModuleName

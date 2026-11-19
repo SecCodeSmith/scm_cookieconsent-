@@ -16,7 +16,7 @@ A professional cookie consent module for PrestaShop **1.7 / 8.x / 9.x** — comp
 | ✅ | **Meta Pixel** loaded only after marketing consent (`ad_storage=granted`) — zero requests to Meta before consent; `fbq consent grant/revoke` |
 | ✅ | `scm_consent_update` dataLayer event after every consent change — ready-made GTM trigger |
 | ✅ | **Full GA4 recommended event set** for shops: product lists and clicks, product views, cart, checkout steps (shipping, payment), purchase with vouchers, login, sign-up and search — no personal data |
-| ✅ | **GA4 friction and engagement events** (1.9.0): cart, voucher and form errors, rage and dead clicks, scroll depth, empty search and filter results, leads, click-to-contact, downloads — behaviour events only under analytics consent, no personal data |
+| ✅ | **GA4 friction and engagement events** (2.0.0): cart, voucher and form errors, rage and dead clicks, scroll depth, empty search and filter results, leads, click-to-contact, downloads — behaviour events only under analytics consent, no personal data |
 | ✅ | Optional **Microsoft Clarity** — loaded only after analytics consent, sensitive pages masked, withdrawal stops it, no identification |
 | ✅ | Three banner positions: bottom bar, centered modal, bottom-left panel |
 | ✅ | Active cookie removal on rejection (wildcard `*` support) |
@@ -183,9 +183,9 @@ Every ecommerce event except `view_item_list` and `select_item` carries `currenc
 
 Supported Consent Mode signals: `analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization`, `functionality_storage`, `personalization_storage`, `security_storage`.
 
-### GA4 friction and engagement events (1.9.0)
+### GA4 friction and engagement events (2.0.0)
 
-The module sends the events below in addition to the events above. Every event carries `page_type` (the storefront page name, such as `product`, `checkout` or `cart`). Optional parameters are left out when they have no value.
+The module sends the events below in addition to the events above. Like every other event they are delivered only after the visitor grants a category that loads a tag (Consent Mode basic, see above); until then they wait on the page and are dropped on a reject. Every event carries `page_type` (the storefront page name, such as `product`, `checkout` or `cart`). Optional parameters are left out when they have no value.
 
 In GTM and `none` mode the events use the flat shape `{ event, … }`, with no `ecommerce` key. In direct `gtag.js` mode each event is sent as `gtag('event', name, params)`. Only `add_to_wishlist` uses the ecommerce shape.
 
@@ -339,16 +339,17 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 
 **Breaking change:** the purchase event and the module's Google Ads conversion are no longer sent for orders outside the checked order states. Before 2.0.0 they were sent for every order that reached the confirmation page, including unpaid ones.
 
-- The upgrade adds `SCM_COOKIE_PURCHASE_STATES` (the paid states minus refund, cancelled and payment error) and `SCM_COOKIE_PURCHASE_STATES_SAVED` (`0`) only when they are missing. Hooks, tables, consent categories, banner texts and Consent Mode settings are not changed.
+- The upgrade adds `SCM_COOKIE_PURCHASE_STATES` (the paid states minus refund, cancelled and payment error) and `SCM_COOKIE_PURCHASE_STATES_SAVED` (`0`) only when they are missing. Consent categories, banner texts and Consent Mode settings are not changed.
 - The upgrade creates the ledger table `scm_cookie_purchase` and sets `SCM_COOKIE_EMIT_FROM` to the time of the upgrade when it has no value, so orders placed before the upgrade do not send a purchase.
 - After the upgrade, open the **Conversions** tab, check the statuses of your payment modules (for example Tpay) and save, otherwise purchases from those orders are not reported.
 
+- Friction, engagement and Clarity events (first built as 1.9.0 on a separate branch, released with 2.0.0): the upgrade adds the configuration key `SCM_COOKIE_CLARITY_ID` (empty, so Clarity stays off) when it is missing and registers the hook `actionNewsletterRegistrationAfter`, used to send `generate_lead` for newsletter sign-ups.
+- After the upgrade, register the custom dimensions and mark `generate_lead` as a key event in GA4 (see above). Add the Clarity ID only if you use Clarity, and then update the analytics category text and the privacy policy.
+
 ## Upgrade to 1.9.0
 
-- The upgrade adds the configuration key `SCM_COOKIE_CLARITY_ID` (empty, so Clarity stays off) when it is missing.
-- The upgrade registers the hook `actionNewsletterRegistrationAfter`. It is used to send `generate_lead` for newsletter sign-ups.
-- Consent categories, cookie lists, banner texts and Consent Mode settings are not changed by the upgrade.
-- After the upgrade, register the custom dimensions and mark `generate_lead` as a key event in GA4 (see above). Add the Clarity ID only if you use Clarity, and then update the analytics category text and the privacy policy.
+- Consent Mode basic and the two-screen banner: see *Google Consent Mode v2* above.
+- A consent lifetime above 365 days is reduced to 365; `SCM_COOKIE_SHOW_FOOTER_LINK` (`1`) and the texts of the settings screen are added when they are missing, in every shop language.
 
 ## Security notes
 

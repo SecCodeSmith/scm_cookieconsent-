@@ -13,14 +13,20 @@ if (!defined('_PS_VERSION_')) {
 }
 
 require_once dirname(__FILE__) . '/classes/ScmPurchaseStateGate.php';
+require_once dirname(__FILE__) . '/classes/ScmSqlExecutor.php';
+require_once dirname(__FILE__) . '/classes/ScmPrestaShopSqlExecutor.php';
+require_once dirname(__FILE__) . '/classes/ScmPurchaseLedger.php';
 
 class Scm_Cookieconsent extends Module
 {
     const TABLE          = 'scm_cookie_categories';
     const TABLE_LANG     = 'scm_cookie_categories_lang';
+    const TABLE_PURCHASE = 'scm_cookie_purchase';
     const CONFIG_PREFIX  = 'SCM_COOKIE_';
     const PURCHASE_STATES_KEY = 'SCM_COOKIE_PURCHASE_STATES';
     const PURCHASE_STATES_SAVED_KEY = 'SCM_COOKIE_PURCHASE_STATES_SAVED';
+    const EMIT_FROM_KEY = 'SCM_COOKIE_EMIT_FROM';
+    const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
 
     /**
      * Guards renderBannerAndEcommerce() so the banner is emitted exactly once
@@ -188,6 +194,7 @@ class Scm_Cookieconsent extends Module
             // GA4 generate_lead for newsletter sign-ups (see hookActionNewsletterRegistrationAfter)
             && $this->registerHook('actionNewsletterRegistrationAfter')
             && $this->createTable()
+            && $this->createPurchaseTable()
             && $this->seedDefaults()
             && $this->installConfig();
 
@@ -255,12 +262,37 @@ class Scm_Cookieconsent extends Module
             && Db::getInstance()->execute($sqlLang);
     }
 
+    /** Purchase ledger table; also created by upgrade-2.0.0.php, so the SQL lives in one public place. */
+    public static function purchaseTableSql()
+    {
+        return 'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_PURCHASE . '` (
+            `id_order`         INT UNSIGNED NOT NULL,
+            `order_reference`  VARCHAR(32) NOT NULL,
+            `first_view_at`    DATETIME NOT NULL,
+            `first_view_state` INT UNSIGNED NOT NULL,
+            `last_view_at`     DATETIME NOT NULL,
+            `emitted_at`       DATETIME NULL DEFAULT NULL,
+            `emitted_state`    INT UNSIGNED NULL DEFAULT NULL,
+            `value_basis`      VARCHAR(16) NULL DEFAULT NULL,
+            `value`            DECIMAL(20,6) NULL DEFAULT NULL,
+            `diagnostic_at`    DATETIME NULL DEFAULT NULL,
+            PRIMARY KEY (`id_order`)
+        ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4';
+    }
+
+    private function createPurchaseTable()
+    {
+        return Db::getInstance()->execute(self::purchaseTableSql());
+    }
+
     private function dropTable()
     {
         return Db::getInstance()->execute(
             'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE . '`'
         ) && Db::getInstance()->execute(
             'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_LANG . '`'
+        ) && Db::getInstance()->execute(
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_PURCHASE . '`'
         );
     }
 
@@ -487,7 +519,7 @@ class Scm_Cookieconsent extends Module
             'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN',
             'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
             'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
-            'PURCHASE_STATES', 'PURCHASE_STATES_SAVED',
+            'PURCHASE_STATES', 'PURCHASE_STATES_SAVED', 'EMIT_FROM',
         ];
     }
 
@@ -524,6 +556,7 @@ class Scm_Cookieconsent extends Module
             // Conversions: purchase is sent only for these order states
             'PURCHASE_STATES'       => $this->defaultPurchaseStates(),
             'PURCHASE_STATES_SAVED' => '0',
+            'EMIT_FROM'             => date(self::DATE_TIME_FORMAT),
         ];
 
         foreach ($defaults as $key => $value) {
@@ -762,18 +795,34 @@ class Scm_Cookieconsent extends Module
 
     private function saveConversions()
     {
+        $emitFrom = trim((string) Tools::getValue(self::EMIT_FROM_KEY));
+        if (!self::isValidDateTime($emitFrom)) {
+            return $this->displayError($this->l('Nieprawidłowa data rozpoczęcia wysyłki zakupów. Użyj formatu RRRR-MM-DD GG:MM:SS; nic nie zostało zapisane.'));
+        }
+
         $submitted = Tools::getValue(self::PURCHASE_STATES_KEY);
         $submitted = is_array($submitted) ? array_map('intval', $submitted) : [];
         $knownIds  = array_map('intval', array_column($this->getOrderStatesForEmployee(), 'id_order_state'));
 
         $stateList = ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)));
         $saved = Configuration::updateValue(self::PURCHASE_STATES_KEY, $stateList)
+            && Configuration::updateValue(self::EMIT_FROM_KEY, $emitFrom)
             && Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
         if (!$saved) {
             return $this->displayError($this->l('Nie udało się zapisać ustawień konwersji.'));
         }
 
         return $this->displayConfirmation($this->l('Ustawienia konwersji zostały zapisane.'));
+    }
+
+    private static function isValidDateTime($value)
+    {
+        if (preg_match('/^d{4}-d{2}-d{2} d{2}:d{2}:d{2}$/', $value) !== 1) {
+            return false;
+        }
+        $parsed = DateTime::createFromFormat(self::DATE_TIME_FORMAT, $value);
+
+        return $parsed !== false && $parsed->format(self::DATE_TIME_FORMAT) === $value;
     }
 
     /** Order states (id and name) in the back-office employee's language. */
@@ -1928,11 +1977,42 @@ class Scm_Cookieconsent extends Module
             return '';
         }
 
+    if (self::orderPredatesEmissionStart($order)) {
+            return '';
+        }
+
+        $now    = date(self::DATE_TIME_FORMAT);
+        $ledger = $this->purchaseLedger();
+        $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
+
         $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)));
         if (!$gate->allows((int) $order->current_state)) {
             return '';
         }
 
+        $purchase = $this->buildPurchasePayload($order);
+        if (!$ledger->claim((int) $order->id, (int) $order->current_state, ScmPurchaseLedger::BASIS_GROSS_TOTAL, $purchase['value'], $now)) {
+            return '';
+        }
+
+        $this->context->smarty->assign('scm_purchase', $this->jsonForScript($purchase));
+
+        return $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
+    }
+
+    private static function orderPredatesEmissionStart(Order $order)
+    {
+        return strcmp((string) $order->date_add, (string) Configuration::get(self::EMIT_FROM_KEY)) < 0;
+    }
+
+    private function purchaseLedger()
+    {
+        return new ScmPurchaseLedger(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_PURCHASE);
+    }
+
+    /** GA4 purchase payload of a loaded order. */
+    private function buildPurchasePayload(Order $order)
+    {
         $currency = new Currency((int) $order->id_currency);
         $idLang   = (int) $this->context->language->id;
 
@@ -1989,9 +2069,7 @@ class Scm_Cookieconsent extends Module
         }
         $purchase['items'] = $items;
 
-        $this->context->smarty->assign('scm_purchase', $this->jsonForScript($purchase));
-
-        return $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
+        return $purchase;
     }
 
     /** Voucher codes used by the order (fallback: the name stored on the order). */

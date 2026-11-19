@@ -9,8 +9,7 @@
  * spin until the same wall-clock instant, so their UPDATE statements reach the server together.
  * The invariant (exactly one winner, one row) must hold for every round, whatever the interleaving.
  *
- * find() is not used here: ScmSqlExecutor cannot read rows (see the ambiguity in ScmPurchaseLedgerTest),
- * so the assertions read the table through PDO.
+ * Assertions read the table through PDO; find() is checked against that read.
  */
 use PHPUnit\Framework\TestCase;
 
@@ -148,6 +147,8 @@ final class ScmPurchaseLedgerIntegrationTest extends TestCase
         $this->assertSame('gross_total', $row['value_basis']);
         $this->assertSame('49.990000', $row['value']);
         $this->assertSame(1, $this->rowCount());
+        $this->assertSame($row, $this->ledger->find(9), 'find() returns the claimed row');
+        $this->assertNull($this->ledger->find(10));
     }
 
     public function testClaimWithoutARowIsLost()

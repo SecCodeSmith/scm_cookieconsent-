@@ -40,6 +40,13 @@ final class PdoSqlExecutor implements ScmSqlExecutor
         return $this->lastAffectedRows;
     }
 
+    public function fetchRow($sql)
+    {
+        $row = $this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
     public function quote($value)
     {
         return $this->pdo->quote((string) $value);

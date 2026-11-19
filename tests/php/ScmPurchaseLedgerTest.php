@@ -4,9 +4,7 @@
  * ScmPurchaseLedger is pure PHP (PHP 7.1 syntax in production): it only talks to a ScmSqlExecutor,
  * here a fake that records the SQL and returns scripted affected rows.
  *
- * Ambiguity recorded for the leader: the contract lists find() on the ledger, but ScmSqlExecutor
- * (execute, affectedRows, quote) has no way to read a row, so find() cannot be exercised through the
- * fake and is not unit tested. The integration suite reads the rows with PDO instead.
+ * find() reads through ScmSqlExecutor::fetchRow() (contract section 7): the fake returns scripted rows.
  *
  * Assumptions where the contract is silent (kept loose on purpose):
  * - the table name may or may not be wrapped in backticks;
@@ -26,6 +24,8 @@ final class FakeSqlExecutor implements ScmSqlExecutor
     public $affectedRowsCalls = 0;
     /** @var bool[] */
     public $executeResults;
+    /** @var array[]|null[] */
+    public $fetchRowScript = [];
 
     public function __construct(array $affectedRowsScript = [], array $executeResults = [])
     {
@@ -45,6 +45,13 @@ final class FakeSqlExecutor implements ScmSqlExecutor
         ++$this->affectedRowsCalls;
 
         return $this->affectedRowsScript ? array_shift($this->affectedRowsScript) : 0;
+    }
+
+    public function fetchRow($sql)
+    {
+        $this->statements[] = $sql;
+
+        return $this->fetchRowScript ? array_shift($this->fetchRowScript) : null;
     }
 
     public function quote($value)
@@ -259,6 +266,34 @@ final class ScmPurchaseLedgerTest extends TestCase
             $sql = new FakeSqlExecutor([1]);
             $this->assertTrue($this->ledger($sql)->claim(5, 2, $basis, 10, self::NOW));
         }
+    }
+
+    public function testFindReturnsTheRowFromTheExecutor()
+    {
+        $row = ['id_order' => '12', 'order_reference' => 'ABCDEFGHI', 'emitted_at' => null];
+        $sql = new FakeSqlExecutor();
+        $sql->fetchRowScript = [$row];
+
+        $this->assertSame($row, $this->ledger($sql)->find(12));
+
+        $this->assertCount(1, $sql->statements);
+        $select = self::oneLine($sql->statements[0]);
+        $this->assertMatchesRegularExpression('/^SELECT .* FROM `?' . self::TABLE . '`? WHERE `?id_order`? ?= ?12$/i', $select);
+    }
+
+    public function testFindReturnsNullWhenThereIsNoRow()
+    {
+        $this->assertNull($this->ledger(new FakeSqlExecutor())->find(99));
+    }
+
+    public function testFindCastsTheIdToInt()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->find('5 OR 1=1');
+
+        $this->assertStringNotContainsString('OR 1=1', $sql->statements[0]);
+        $this->assertMatchesRegularExpression('/WHERE `?id_order`? ?= ?5$/i', self::oneLine($sql->statements[0]));
     }
 
     public function testLedgerIsFinal()

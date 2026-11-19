@@ -1,0 +1,2 @@
+# Shell scripts run inside WSL/Linux; a CRLF checkout (core.autocrlf=true) breaks their shebang.
+*.sh text eol=lf

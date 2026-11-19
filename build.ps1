@@ -119,7 +119,8 @@ New-Item -ItemType Directory -Path $staging -Force | Out-Null
 $excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude',
     '.github', 'test-results', 'playwright-report', 'build')
 $excludeFiles = @(
-    'build.ps1', '.gitignore', 'CLAUDE.md', '*.map', 'Thumbs.db', '.DS_Store', '*.swp', '*~',
+    # '.git' is a FILE (gitdir pointer) in a git worktree checkout
+    '.git', '.gitattributes', 'build.ps1', '.gitignore', 'CLAUDE.md', '*.map', 'Thumbs.db', '.DS_Store', '*.swp', '*~',
     'config.inc.php', 'config_*.inc.php'
 )
 robocopy $ModuleRoot $staging /E /XD $excludeDirs /XF $excludeFiles /NFL /NDL /NJH /NJS | Out-Null

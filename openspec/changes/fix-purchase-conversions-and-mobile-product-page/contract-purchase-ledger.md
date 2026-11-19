@@ -101,3 +101,8 @@ Builds on the payment guard slice (`contract-payment-guard.md`, which stays bind
 - That change is leader-approved, as a setup change only. The assertions stay the same.
 
 **Isolated stack only**: `COMPOSE_PROJECT_NAME=scmcc-guard`, `SCM_E2E_PORT=8097`, `WSLENV`. Never touch `scmcc-e2e` or port 8088. The stack runs 2.0.0 from the guard slice. Re-install, or sync `94d97a6` then upgrade, so the new table exists.
+
+## 7. Amendments (team leader, after the red round)
+
+- **`ScmSqlExecutor` gains `public function fetchRow($sql)`.** It returns the first row as an assoc array, or `null` when there is none. In the PrestaShop executor it is `Db::getInstance()->getRow($sql)`, with `false` mapped to `null`. `ScmPurchaseLedger::find($idOrder)` uses it with an int-cast id. Reason: `find()` needs a read path that unit tests can fake, and the reconciliation slice will read through the same seam.
+- **Accepted as written in the test docblock.** The table name may be backticked. `recordView()` returns `false` if either statement fails. `claim()` writes the value as an unquoted number.

@@ -303,6 +303,9 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 - **Check the statuses of your payment modules explicitly.** Statuses added by modules such as Tpay (for example *payment accepted*) have module-specific names and may not be marked as paid, so they are not in the default list.
 - **Leave awaiting-payment statuses unchecked** (bank transfer, cash on delivery not yet paid, awaiting Tpay payment).
 - With no status checked, no purchase is sent at all; the tab says so (*Żaden zakup nie zostanie wysłany*).
+- **Once per order.** The module keeps a small ledger table (`scm_cookie_purchase`, one row per order). The first time the confirmation page is opened for an order in a checked status, the purchase (and the direct Google Ads conversion) is sent and the order is marked as emitted. Reloads, other browsers and concurrent opens send nothing more.
+- **Held orders.** An order opened while its status is not checked (for example awaiting payment) is recorded as *held* and sends nothing. When its status becomes checked and the confirmation page is opened again, the purchase is sent once. The module does not send purchases without a page view.
+- **Emission start time.** Orders placed before the *Zakupy od* time in the Conversions tab (default: the moment of install or upgrade) never send a purchase and get no ledger row, so old orders do not reappear after an upgrade. The value must be a valid `RRRR-MM-DD GG:MM:SS` date in shop time; an invalid value saves nothing.
 - The list is saved by a POST request from the module page in the back office and is protected by the standard back-office token and access rights.
 
 ## Upgrade to 2.0.0 (BREAKING)
@@ -310,6 +313,7 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 **Breaking change:** the purchase event and the module's Google Ads conversion are no longer sent for orders outside the checked order states. Before 2.0.0 they were sent for every order that reached the confirmation page, including unpaid ones.
 
 - The upgrade adds `SCM_COOKIE_PURCHASE_STATES` (the paid states minus refund, cancelled and payment error) and `SCM_COOKIE_PURCHASE_STATES_SAVED` (`0`) only when they are missing. Hooks, tables, consent categories, banner texts and Consent Mode settings are not changed.
+- The upgrade creates the ledger table `scm_cookie_purchase` and sets `SCM_COOKIE_EMIT_FROM` to the time of the upgrade when it has no value, so orders placed before the upgrade do not send a purchase.
 - After the upgrade, open the **Conversions** tab, check the statuses of your payment modules (for example Tpay) and save, otherwise purchases from those orders are not reported.
 
 ## Upgrade to 1.9.0
@@ -341,6 +345,7 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 | `SCM_COOKIE_CLARITY_ID` | *(empty — Microsoft Clarity disabled)* |
 | `SCM_COOKIE_PURCHASE_STATES` | comma-separated order state ids that send the purchase (paid states without refund, cancelled and error) |
 | `SCM_COOKIE_PURCHASE_STATES_SAVED` | `0` until the list is saved once in the Conversions tab, then `1` |
+| `SCM_COOKIE_EMIT_FROM` | shop-time date (`Y-m-d H:i:s`); purchases are sent only for orders placed from then on (install or upgrade time) |
 | `SCM_COOKIE_GCM_*` | Consent Mode v2 settings (`GCM_ENABLED=1`, `GCM_WAIT_MS=500`, …) |
 | `SCM_COOKIE_TXT_*` | banner texts, stored **per language** (PL/EN/DE/FR defaults) |
 
@@ -350,7 +355,10 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 scm_cookieconsent/
 ├── scm_cookieconsent.php
 ├── classes/
-│   └── ScmPurchaseStateGate.php       — purchase order-state gate (pure PHP)
+│   ├── ScmPurchaseStateGate.php       — purchase order-state gate (pure PHP)
+│   ├── ScmPurchaseLedger.php          — once-per-order ledger (pure PHP)
+│   ├── ScmSqlExecutor.php             — SQL seam interface
+│   └── ScmPrestaShopSqlExecutor.php   — seam over Db::getInstance()
 ├── upgrade/                          — upgrade scripts
 ├── views/
 │   ├── css/
@@ -381,6 +389,7 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | Table | Purpose |
 | --- | --- |
 | `scm_cookie_categories` | cookie categories (base data + default-language name/description) |
+| `scm_cookie_purchase` | purchase ledger: one row per order (first and last view, state, emitted at, value) |
 | `scm_cookie_categories_lang` | per-language category name/description |
 
 ## Hooks

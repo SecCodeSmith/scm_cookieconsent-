@@ -23,8 +23,8 @@
 
 ## 4. Purchase ledger, state gate and emission start time
 
-- [ ] 4.1 Write red tests for the claim: first render emits, reload does not, held order then paid emits once, state outside the list holds, empty list never emits, order before `EMIT_FROM` never emits
-- [ ] 4.2 Write a red integration test against MariaDB in Docker where two connections claim the same order concurrently and exactly one wins with one row
+- [x] 4.1 Write red tests for the claim: first render emits, reload does not, held order then paid emits once, state outside the list holds, empty list never emits, order before `EMIT_FROM` never emits
+- [x] 4.2 Write a red integration test against MariaDB in Docker where two connections claim the same order concurrently and exactly one wins with one row
 - [ ] 4.3 Implement the claim (`INSERT IGNORE` + conditional `UPDATE` + `Affected_Rows()`), render `ecommerce_purchase.tpl` only on a won claim as a JSON data island with safe flags, and remove its `sessionStorage` guard; verify 4.1 and 4.2 green
 - [ ] 4.4 Write red tests and implement the `begin_checkout` once-per-cart claim and the throttled purge of rows older than 30 days; verify a checkout reload emits no second `begin_checkout`
 - [ ] 4.5 Add Playwright e2e on the Docker stack: confirmation reload, second browser context, cleared storage, two parallel requests (`Promise.all`), unpaid state then state change then reload, no cookie or storage key written for the purchase; verify all green

@@ -111,7 +111,7 @@ for (const [label, clicks, expected] of BURST_CASES) {
 /* ---------- Behaviour listeners run only under analytics consent ---------- */
 
 test('Analytics consent not given', () => {
-  const page = loadFriction({ html: BUTTON });
+  const page = loadFriction({ html: BUTTON, consent: null });
   page.ready();
   rageBurst(page, page.document.getElementById('add-to-cart'), 5, 100);
 
@@ -128,6 +128,7 @@ test('Analytics consent not given (only marketing granted)', () => {
 
 test('Analytics consent not given: dead click, scroll depth and form_abandon stay silent', async () => {
   const page = scrollablePage({
+    consent: null,
     html: '<img id="cover" class="img-fluid" src="/p.jpg" alt="">' + fixture('registration-form'),
   });
   page.ready();
@@ -144,7 +145,7 @@ test('Analytics consent not given: dead click, scroll depth and form_abandon sta
 });
 
 test('Consent granted during the visit', () => {
-  const page = scrollablePage({ pageName: 'category' });
+  const page = scrollablePage({ consent: null, pageName: 'category' });
   page.ready();
   page.scrollTo(SIXTY_PERCENT_Y);
   assert.deepEqual(percentages(page), [], 'nothing before consent');
@@ -157,7 +158,7 @@ test('Consent granted during the visit', () => {
 });
 
 test('Consent granted during the visit starts rage click detection without a reload', () => {
-  const page = loadFriction({ html: BUTTON });
+  const page = loadFriction({ html: BUTTON, consent: null });
   page.ready();
   page.grant(ANALYTICS);
   rageBurst(page, page.document.getElementById('add-to-cart'), 4, 100);
@@ -656,6 +657,7 @@ test('Behaviour friction is mirrored too (rage_click)', () => {
 
 test('Friction event while Clarity is not running is not mirrored', () => {
   const page = clarityPage({
+    consent: MARKETING,
     pageName: 'checkout',
     ec: { pageErrors: { count: 1, message: 'Payment failed' } },
   });

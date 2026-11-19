@@ -65,7 +65,12 @@ function loadFriction(opts) {
     assert.fail('views/js/scm_friction.js does not exist yet (red: production file missing)');
   }
   const mode = options.mode || 'gtm';
+  // Since the basic-mode loader nothing is delivered before a stored grant.
+  // Tests of friction behaviour start with an analytics grant; a test whose
+  // subject is the missing grant passes `consent: null` explicitly.
+  const consent = 'consent' in options ? options.consent : ANALYTICS;
   return loadStorefront(Object.assign({ pageName: 'product' }, options, {
+    consent,
     bootstrap: 'source',
     testHooks: true,
     files: ['scm_ecommerce.js', 'scm_friction.js'],

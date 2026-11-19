@@ -48,7 +48,11 @@ function productDetails(product) {
 
 function engagementPage(opts = {}) {
   const direct = opts.mode === 'direct';
+  // Since the basic-mode loader nothing is delivered before a stored grant.
+  // A test whose subject is the missing grant passes `consent: null`.
+  const consent = 'consent' in opts ? opts.consent : ANALYTICS;
   const page = loadStorefront(Object.assign({ pageName: 'index', testHooks: true }, opts, {
+    consent,
     files: FILES,
     tags: Object.assign(direct ? { gtmId: '', ga4Id: 'G-TEST1' } : {}, opts.tags),
   }));

@@ -15,6 +15,7 @@ for (const bootstrap of ['source', 'minified']) {
   test('view_item on a product page in GTM mode [' + bootstrap + ']', () => {
     const page = loadStorefront({
       bootstrap,
+      consent: { 3: true },
       files: ['scm_ecommerce.js'],
       pageName: 'product',
       ec: {

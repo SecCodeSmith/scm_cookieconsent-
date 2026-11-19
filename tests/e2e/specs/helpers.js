@@ -252,11 +252,21 @@ async function fillAddressFields(page, { postcode = '00-001', phone = '' } = {})
   if (phone) { await f.locator('input[name="phone"]').fill(phone); }
 }
 
-/** Choose a carrier by its visible name and continue to payment. */
+/**
+ * Choose a carrier by its visible name and continue to the payment step.
+ * Ticking a carrier makes the checkout re-render the delivery form by AJAX (selectDeliveryOption); a click on
+ * "continue" that lands while that refresh is in flight is lost (reproduced with a 80-150 ms delayed response, with
+ * and without the module's JS). So the refresh is awaited, and the click is repeated until the payment step opens.
+ */
 async function chooseCarrier(page, name) {
   const row = page.locator('.delivery-option', { hasText: name }).first();
+  const refreshed = page.waitForResponse((r) => /action=selectDeliveryOption/.test(r.url()), { timeout: 10_000 }).catch(() => null);
   await row.locator('input[name^="delivery_option"]').check();
-  await page.locator('button[name="confirmDeliveryOption"]').click();
+  await refreshed;
+  await expect(async () => {
+    await page.locator('button[name="confirmDeliveryOption"]').click();
+    await expect(page.locator('input[name="payment-option"]').first()).toBeVisible({ timeout: 5000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /** Banner toggle ids of the demo categories (ps_scm_cookie_categories): 2 functional, 3 analytics, 4 marketing, 5 personalisation. */

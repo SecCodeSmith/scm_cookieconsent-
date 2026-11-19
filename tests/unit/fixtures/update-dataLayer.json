@@ -164,6 +164,10 @@
       ]
     },
     {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
+    },
+    {
       "event": "scm_consent_update",
       "scm_consent": {
         "ad_storage": "denied",
@@ -221,6 +225,10 @@
           "security_storage": "granted"
         }
       ]
+    },
+    {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
     },
     {
       "event": "scm_consent_update",
@@ -282,6 +290,10 @@
       ]
     },
     {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
+    },
+    {
       "event": "scm_consent_update",
       "scm_consent": {
         "ad_storage": "granted",
@@ -339,6 +351,10 @@
           "security_storage": "granted"
         }
       ]
+    },
+    {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
     },
     {
       "event": "scm_consent_update",

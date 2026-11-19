@@ -681,13 +681,14 @@ test('Friction event without a Clarity id is not mirrored', () => {
   assert.deepEqual(page.clarityCalls(), []);
 });
 
-test('Friction event after Clarity consent is withdrawn is not mirrored', () => {
+test('Friction event after consent is withdrawn is neither delivered nor mirrored to Clarity', () => {
   const page = clarityPage({ consent: ANALYTICS, html: productDetailsHtml(product(), 1) });
   page.ready();
   page.grant({});
   handleError(page, 'updateCart', { errors: ['Not enough stock'] });
 
-  assert.equal(eventsOf(page, 'cart_error').length, 1, 'the GA4 event is still delivered');
+  // Consent Mode basic (live 1.9.0): with no grant left, an event waits in page memory and is never delivered.
+  assert.equal(eventsOf(page, 'cart_error').length, 0, 'no GA4 event after the withdrawal');
   assert.deepEqual(mirroredCalls(page), []);
 });
 

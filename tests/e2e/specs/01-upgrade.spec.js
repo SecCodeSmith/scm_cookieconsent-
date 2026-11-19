@@ -1,5 +1,5 @@
 // Task 6.1 - the upgrade chain on a real shop. Each release is installed from its own commit, so the test no
-// longer depends on what HEAD is: 1.7.0 (b7ce1d8) -> 1.8.0 (f6c76f3) -> 1.9.0 (HEAD, committed code only).
+// longer depends on what HEAD is: 1.7.0 (b7ce1d8) -> 1.8.0 (f6c76f3) -> 1.9.0 (38f83ce) -> 2.0.0 (HEAD, committed code only).
 const { test, expect, stack, sql, configValue } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
@@ -7,6 +7,7 @@ test.setTimeout(300_000);
 
 const RELEASE_1_7_0 = 'b7ce1d8';
 const RELEASE_1_8_0 = 'f6c76f3';
+const RELEASE_1_9_0 = '38f83ce';
 const HOOKS_1_8_0 = ['actionAuthentication', 'actionCustomerAccountAdd'];
 const HOOK_1_9_0 = 'actionNewsletterRegistrationAfter';
 
@@ -67,7 +68,7 @@ test('upgrade to 1.9.0 registers actionNewsletterRegistrationAfter and creates S
   expect(dumpBefore1_9_0.categories.length).toBeGreaterThan(0);
   expect(dumpBefore1_9_0.configuration.length).toBeGreaterThan(0);
 
-  stack('sync', 'HEAD');
+  stack('sync', RELEASE_1_9_0);
   stack('upgrade');
   expect(version()).toBe('1.9.0');
   const h = hooks();
@@ -78,5 +79,17 @@ test('upgrade to 1.9.0 registers actionNewsletterRegistrationAfter and creates S
 
 test('Upgrade from 1.8.0: consent categories, texts and Consent Mode settings are identical', () => {
   expect(dumpBefore1_9_0, 'the 1.9.0 upgrade test must run first').toBeDefined();
+  expect(consentSettingsDump()).toEqual(dumpBefore1_9_0);
+});
+
+test('upgrade to 2.0.0 creates the purchase ledger, the emission start and the reviewed-states flag; consent settings unchanged', () => {
+  expect(sql("SHOW TABLES LIKE 'ps_scm_cookie_purchase'")).toHaveLength(0);
+  stack('sync', 'HEAD');
+  stack('upgrade');
+  expect(version()).toBe('2.0.0');
+  expect(sql("SHOW TABLES LIKE 'ps_scm_cookie_purchase'")).toHaveLength(1);
+  expect(configValue('SCM_COOKIE_EMIT_FROM')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  expect(configValue('SCM_COOKIE_PURCHASE_STATES')).toMatch(/^[1-9][0-9]*(,[1-9][0-9]*)*$/);
+  expect(configValue('SCM_COOKIE_PURCHASE_STATES_SAVED')).toBe('0');
   expect(consentSettingsDump()).toEqual(dumpBefore1_9_0);
 });

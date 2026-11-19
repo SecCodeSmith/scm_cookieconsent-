@@ -114,7 +114,7 @@ Rules for every task:
   - unit `fail 0`;
   - Playwright all passed;
   - `dist/scm_cookieconsent-1.9.0.*.zip` contains `views/js/scm_friction.js`, `views/js/scm_engagement.js` and `upgrade/upgrade-1.9.0.php`, and has no `tests/` entry.
-- [ ] 6.3 Have an independent verifier re-run 6.2 on a fresh worktree and return the raw summary lines. Verify: the verifier's output matches 6.2 (all green).
+- [x] 6.3 Have an independent verifier re-run 6.2 on a fresh worktree and return the raw summary lines. Verify: the verifier's output matches 6.2 (all green).
 
 ## 7. Red team and fixes
 

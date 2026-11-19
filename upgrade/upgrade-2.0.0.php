@@ -42,7 +42,7 @@ function upgrade_module_2_0_0($module)
 function scm_upgrade_2_0_0_emit_from_is_set()
 {
     $value = Db::getInstance()->getValue(
-        'SELECT `value` FROM `' . _DB_PREFIX_ . 'configuration` WHERE `name` = "SCM_COOKIE_EMIT_FROM" AND `value` IS NOT NULL AND `value` <> "" LIMIT 1'
+        'SELECT `value` FROM `' . _DB_PREFIX_ . 'configuration` WHERE `name` = \'SCM_COOKIE_EMIT_FROM\' AND `value` IS NOT NULL AND `value` <> \'\''
     );
 
     return $value !== false && $value !== null && $value !== '';

@@ -55,7 +55,7 @@ final class ScmPurchaseLedger
             throw new InvalidArgumentException('Unknown purchase value basis, expected net_products or gross_total.');
         }
 
-        $this->sql->execute(sprintf(
+        $updated = $this->sql->execute(sprintf(
             'UPDATE `%s` SET `emitted_at` = %s, `emitted_state` = %d, `value_basis` = %s, `value` = %s WHERE `id_order` = %d AND `emitted_at` IS NULL',
             $this->table,
             $this->sql->quote($now),
@@ -65,7 +65,7 @@ final class ScmPurchaseLedger
             (int) $idOrder
         ));
 
-        return $this->sql->affectedRows() === 1;
+        return $updated && $this->sql->affectedRows() === 1;
     }
 
     /** @return array|null */

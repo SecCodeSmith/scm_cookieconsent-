@@ -795,7 +795,8 @@ class Scm_Cookieconsent extends Module
 
     private function saveConversions()
     {
-        $emitFrom = trim((string) Tools::getValue(self::EMIT_FROM_KEY));
+        $emitFrom = Tools::getValue(self::EMIT_FROM_KEY);
+        $emitFrom = is_string($emitFrom) ? trim($emitFrom) : '';
         if (!self::isValidDateTime($emitFrom)) {
             return $this->displayError($this->l('Nieprawidłowa data rozpoczęcia wysyłki zakupów. Użyj formatu RRRR-MM-DD GG:MM:SS; nic nie zostało zapisane.'));
         }
@@ -817,7 +818,7 @@ class Scm_Cookieconsent extends Module
 
     private static function isValidDateTime($value)
     {
-        if (preg_match('/^d{4}-d{2}-d{2} d{2}:d{2}:d{2}$/', $value) !== 1) {
+        if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) !== 1) {
             return false;
         }
         $parsed = DateTime::createFromFormat(self::DATE_TIME_FORMAT, $value);
@@ -1977,21 +1978,8 @@ class Scm_Cookieconsent extends Module
             return '';
         }
 
-    if (self::orderPredatesEmissionStart($order)) {
-            return '';
-        }
-
-        $now    = date(self::DATE_TIME_FORMAT);
-        $ledger = $this->purchaseLedger();
-        $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
-
-        $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)));
-        if (!$gate->allows((int) $order->current_state)) {
-            return '';
-        }
-
-        $purchase = $this->buildPurchasePayload($order);
-        if (!$ledger->claim((int) $order->id, (int) $order->current_state, ScmPurchaseLedger::BASIS_GROSS_TOTAL, $purchase['value'], $now)) {
+        $purchase = $this->claimPurchase($order);
+        if ($purchase === null) {
             return '';
         }
 
@@ -2000,9 +1988,49 @@ class Scm_Cookieconsent extends Module
         return $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
     }
 
+    /**
+     * Records the view, applies the emission start and state gate, and claims the order once.
+     * Returns the purchase payload only for the single request that wins the claim.
+     * A database failure fails closed (nothing is sent) instead of breaking the confirmation page.
+     *
+     * @return array|null
+     */
+    private function claimPurchase(Order $order)
+    {
+        if (self::orderPredatesEmissionStart($order)) {
+            return null;
+        }
+
+        try {
+            $now    = date(self::DATE_TIME_FORMAT);
+            $ledger = $this->purchaseLedger();
+            $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
+
+            $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)));
+            if (!$gate->allows((int) $order->current_state)) {
+                return null;
+            }
+
+            $purchase = $this->buildPurchasePayload($order);
+            $claimed  = $ledger->claim((int) $order->id, (int) $order->current_state, ScmPurchaseLedger::BASIS_GROSS_TOTAL, $purchase['value'], $now);
+
+            return $claimed ? $purchase : null;
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger failed (' . get_class($e) . ')', 3);
+
+            return null;
+        }
+    }
+
+    /** Fails closed: a missing or malformed start time sends nothing. */
     private static function orderPredatesEmissionStart(Order $order)
     {
-        return strcmp((string) $order->date_add, (string) Configuration::get(self::EMIT_FROM_KEY)) < 0;
+        $emitFrom = (string) Configuration::get(self::EMIT_FROM_KEY);
+        if (!self::isValidDateTime($emitFrom)) {
+            return true;
+        }
+
+        return strcmp((string) $order->date_add, $emitFrom) < 0;
     }
 
     private function purchaseLedger()

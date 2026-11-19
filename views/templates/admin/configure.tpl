@@ -868,6 +868,15 @@
         </div>
 
         <fieldset class="scm-fieldset">
+            <legend>{l s='Początek wysyłki zakupów' mod='scm_cookieconsent'}</legend>
+            <div class="form-group">
+                <label class="control-label" for="scm-emit-from">{l s='Zakupy od (czas sklepu, RRRR-MM-DD GG:MM:SS)' mod='scm_cookieconsent'}</label>
+                <input type="text" name="SCM_COOKIE_EMIT_FROM" id="scm-emit-from" class="form-control" value="{$scm_config.EMIT_FROM|escape:'htmlall':'UTF-8'}" maxlength="19" placeholder="2026-01-31 12:00:00">
+                <p class="help-block">{l s='Zakupy są wysyłane tylko dla zamówień złożonych od tej chwili.' mod='scm_cookieconsent'}</p>
+            </div>
+        </fieldset>
+
+        <fieldset class="scm-fieldset">
             <legend>{l s='Statusy, dla których wysyłamy zakup' mod='scm_cookieconsent'}</legend>
             {foreach from=$scm_order_states item=orderState}
             <div class="checkbox">

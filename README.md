@@ -13,6 +13,7 @@ A professional cookie consent module for PrestaShop **1.7 / 8.x / 9.x** — comp
 | ✅ | Google Consent Mode v2 in **basic mode** (1.9.0) — `consent default` (all denied) is recorded, but no Google tag is requested until the visitor grants a category; `consent update` follows the choice |
 | ✅ | Automatic tag injection: **Google Tag Manager**, **Google Analytics 4**, **Google Ads** (gtag.js) — requested only after the matching consent, never before |
 | ✅ | **Google Ads purchase conversions** sent by the module itself (`conversion` event with `send_to`, value, currency, transaction_id) — in direct `gtag.js` mode, or alongside GTM with an opt-in switch |
+| ✅ | **Google Ads checkout-start conversion** (2.1.0, optional): a second `conversion` event sent once per cart when the checkout opens, with its own label — off until a label is set |
 | ✅ | **Meta Pixel** loaded only after marketing consent (`ad_storage=granted`) — zero requests to Meta before consent; `fbq consent grant/revoke` |
 | ✅ | `scm_consent_update` dataLayer event after every consent change — ready-made GTM trigger |
 | ✅ | **Full GA4 recommended event set** for shops: product lists and clicks, product views, cart, checkout steps (shipping, payment), purchase with vouchers, login, sign-up and search — no personal data |
@@ -322,6 +323,21 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 - **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
 - **Do not add Clarity in GTM as well.** If a Clarity tag is already on the page, from GTM or from the theme, the module does not load a second one. It sends its consent calls to the existing tag.
 
+## Google Ads checkout-start conversion (2.1.0)
+
+Optional second Google Ads conversion, sent when the visitor opens the checkout. It helps Smart Bidding on shops where few visitors finish a purchase.
+
+- **Setting:** Integrations tab, *Google Ads — etykieta konwersji (rozpoczęcie zakupu)* (`SCM_COOKIE_ADS_CHECKOUT_LABEL`). Enter only the part after the slash of `send_to`. The value is case-sensitive, 4 to 40 letters, digits, `_` or `-`, and needs the Google Ads ID. Empty (the default) turns the conversion off.
+- **What is sent:** after `begin_checkout`, a `conversion` event with `send_to: AW-ID/label`, the cart value, the currency and `transaction_id: checkout-<cart id>`. It is sent once per cart (the checkout reload guard of `begin_checkout`), only with advertising consent, and only when the module is the Ads sender (no GTM, or *Konwersje Google Ads bezpośrednio z modułu* on). With a GTM container and direct sending off, create a tag in GTM with the trigger `begin_checkout` instead.
+- **Google Ads setup:** create a **separate** conversion action for it and set it as **Secondary** (*Dodatkowa*), so bidding keeps optimising for purchases. If the action is Primary, Ads would optimise for people who start a checkout.
+- **Double counting:** with GTM and direct sending both on, remove the Ads conversion tags (purchase and checkout start) from the container.
+- The Integrations status table shows the state under the Google Ads row: *wysyłane przez moduł*, *oczekiwane z kontenera GTM* or *wyłączone*.
+
+## Upgrade to 2.1.0
+
+- The upgrade adds the configuration key `SCM_COOKIE_ADS_CHECKOUT_LABEL` (empty, so the new conversion stays off) only when it is missing. Nothing else changes; existing labels, the purchase conversion and consent settings are untouched.
+- To use it, create the Secondary conversion action in Google Ads and enter its label in the Integrations tab.
+
 ## Conversions and order states (2.0.1)
 
 The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page for **every order**, unless the order's **current status** is checked in the **Conversions** tab. Checked statuses form a **block list**: an order in a checked status sends nothing.
@@ -380,6 +396,7 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 | `SCM_COOKIE_GA4_ID` | *(empty — GA4 disabled)* |
 | `SCM_COOKIE_ADS_ID` | *(empty — Google Ads disabled)* |
 | `SCM_COOKIE_ADS_CONVERSION_LABEL` | *(empty — Ads conversions not sent)* |
+| `SCM_COOKIE_ADS_CHECKOUT_LABEL` | *(empty — checkout-start conversion off)* |
 | `SCM_COOKIE_ADS_FORCE_DIRECT` | `0` (with GTM the container owns the Ads tag) |
 | `SCM_COOKIE_META_PIXEL_ID` | *(empty — Meta Pixel disabled)* |
 | `SCM_COOKIE_CLARITY_ID` | *(empty — Microsoft Clarity disabled)* |

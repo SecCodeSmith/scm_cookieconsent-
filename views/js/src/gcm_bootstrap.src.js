@@ -306,7 +306,8 @@
         }
     }
 
-    // The cart id is the tail of the begin_checkout once-key; 0 or unparsable means no id.
+    // The cart id is the tail of the begin_checkout once-key; 0 or unparsable means no id, and
+    // without it Google Ads cannot de-duplicate the conversion, so none is sent.
     var BEGIN_CHECKOUT_KEY_PREFIX = 'scm_begin_';
 
     function checkoutTransactionId(onceKey) {
@@ -325,7 +326,7 @@
     // Same ad_storage rule as the purchase conversion; runs only when begin_checkout was delivered.
     function dispatchCheckoutConversion(p, onceKey) {
         dispatchTrack('begin_checkout', p);
-        if (!moduleSendsCheckoutConversion()) { return; }
+        if (!moduleSendsCheckoutConversion() || !checkoutTransactionId(onceKey)) { return; }
         if (adsConversionAllowed()) { sendCheckoutConversion(p, onceKey); }
         else { checkoutsAwaitingAds.push([p, onceKey]); }
     }
@@ -343,14 +344,12 @@
     }
 
     function sendCheckoutConversion(p, onceKey) {
-        var conversion = {
-            send_to:  TAGS.adsId + '/' + TAGS.adsCheckoutLabel,
-            value:    p.value,
-            currency: p.currency
-        };
-        var transactionId = checkoutTransactionId(onceKey);
-        if (transactionId) { conversion.transaction_id = transactionId; }
-        gtag('event', 'conversion', conversion);
+        gtag('event', 'conversion', {
+            send_to:        TAGS.adsId + '/' + TAGS.adsCheckoutLabel,
+            value:          p.value,
+            currency:       p.currency,
+            transaction_id: checkoutTransactionId(onceKey)
+        });
     }
 
     // Non-ecommerce GA4 events (login, sign_up, search): same mode and queue

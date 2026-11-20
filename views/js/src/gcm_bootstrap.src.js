@@ -328,7 +328,10 @@
         dispatchTrack('begin_checkout', p);
         if (!moduleSendsCheckoutConversion() || !checkoutTransactionId(onceKey)) { return; }
         if (adsConversionAllowed()) { sendCheckoutConversion(p, onceKey); }
-        else { checkoutsAwaitingAds.push([p, onceKey]); }
+        else {
+            checkoutsAwaitingAds.push([p, onceKey]);
+            if (checkoutsAwaitingAds.length > QUEUE_CAP) { checkoutsAwaitingAds.shift(); }
+        }
     }
 
     // mode.ads stays 'gtag' after a partial withdrawal, so the current grants are checked too.

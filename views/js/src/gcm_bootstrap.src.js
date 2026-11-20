@@ -296,7 +296,7 @@
     // advertising grant has loaded the Ads config. In GTM mode the conversion is the container's.
     function dispatchPurchase(p) {
         dispatchTrack('purchase', p);
-        if (window.SCM_GCM.mode.ads === 'gtag' && TAGS.adsId && TAGS.adsConversionLabel) {
+        if (adsConversionAllowed() && TAGS.adsId && TAGS.adsConversionLabel) {
             gtag('event', 'conversion', {
                 send_to:        TAGS.adsId + '/' + TAGS.adsConversionLabel,
                 value:          p.value,

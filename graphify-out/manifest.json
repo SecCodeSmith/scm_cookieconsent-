@@ -6,15 +6,15 @@
     "semantic_hash": "ec1c122bc38fb5b9914ce1829f295ad3"
   },
   "build.ps1": {
-    "mtime": 1795115827.778797,
-    "seen": 1795115869.9824896,
-    "ast_hash": "dfaad7fa60f8d3af5007260c3829c5c0",
+    "mtime": 1795118955.6743107,
+    "seen": 1795200728.1724846,
+    "ast_hash": "ab6a604321015874350d7342b417409b",
     "semantic_hash": ""
   },
   "scm_cookieconsent.php": {
-    "mtime": 1795115568.4153707,
-    "seen": 1795115869.9825103,
-    "ast_hash": "aba4251eb38244168d781a539bfafbfb",
+    "mtime": 1795196306.4833734,
+    "seen": 1795200728.1724925,
+    "ast_hash": "f1460482f8bb6eef55c12ec888d51f64",
     "semantic_hash": ""
   },
   "upgrade/upgrade-1.5.0.php": {
@@ -30,27 +30,27 @@
     "semantic_hash": ""
   },
   "views/js/scm_cookieconsent.js": {
-    "mtime": 1795034689.6743705,
-    "seen": 1795115869.9826071,
-    "ast_hash": "d806439b399a709014bc1ae46ec48798",
+    "mtime": 1795118944.3579202,
+    "seen": 1795200728.1725328,
+    "ast_hash": "aee8208a8b91f5abb19b9e8b0cdf8e8d",
     "semantic_hash": ""
   },
   "views/js/scm_cookieconsent.min.js": {
-    "mtime": 1795034689.6743705,
-    "seen": 1795115869.9826095,
-    "ast_hash": "91e17df9729213c3eb6bb22c0e4e7df0",
+    "mtime": 1795118944.3585331,
+    "seen": 1795200728.1725335,
+    "ast_hash": "6732a6211c44ccd53580378ba2f8e714",
     "semantic_hash": ""
   },
   "views/js/scm_ecommerce.js": {
-    "mtime": 1795036283.794745,
-    "seen": 1795115869.9826112,
-    "ast_hash": "eb88d61f35ee52471df37bba42aa592e",
+    "mtime": 1795118944.3596616,
+    "seen": 1795200728.1725342,
+    "ast_hash": "c2b1b7a62c2b2e2477e48a48f6429dd0",
     "semantic_hash": ""
   },
   "views/js/src/gcm_bootstrap.src.js": {
-    "mtime": 1795115515.2026186,
-    "seen": 1795115869.9826176,
-    "ast_hash": "0a6a2e6c03236496628c1e4d89a13acb",
+    "mtime": 1795197295.5478997,
+    "seen": 1795200728.1725368,
+    "ast_hash": "8729f2bd79c098c51c39f59f707d6f33",
     "semantic_hash": ""
   },
   ".claude/skills/openspec-apply-change/SKILL.md": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/build.yml": {
-    "mtime": 1795034689.6319897,
-    "seen": 1795115869.9826326,
-    "ast_hash": "f3781078c7a13ebc22b35644879df358",
+    "mtime": 1795118944.2975416,
+    "seen": 1795200728.1725428,
+    "ast_hash": "8caa32dc4c7159bca477032ff6861f72",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -102,45 +102,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795115515.1795404,
-    "seen": 1795115869.9826374,
-    "ast_hash": "9453fb4a5d64bea1c1e8437f9cd3ae9b",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-google-ads-conversion-tracking/.openspec.yaml": {
-    "mtime": 1795034689.660231,
-    "seen": 1795115869.982659,
-    "ast_hash": "390874f89ec5cfdb398f80b048659fc3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-google-ads-conversion-tracking/design.md": {
-    "mtime": 1795034689.660231,
-    "seen": 1795115869.982661,
-    "ast_hash": "a9384f129a6cae6a5b24041b24d1e5cf",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-google-ads-conversion-tracking/proposal.md": {
-    "mtime": 1795034689.660231,
-    "seen": 1795115869.982663,
-    "ast_hash": "770becc2aa54234a54af4125927d58b4",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-google-ads-conversion-tracking/specs/google-ads-conversion-tracking/spec.md": {
-    "mtime": 1795034689.6612315,
-    "seen": 1795115869.982665,
-    "ast_hash": "6d6e36e05a2505502befb88c81aeb8eb",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-google-ads-conversion-tracking/specs/google-tag-integration/spec.md": {
-    "mtime": 1795034689.662243,
-    "seen": 1795115869.982667,
-    "ast_hash": "9107698724557d40492585a4956b46c9",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-google-ads-conversion-tracking/tasks.md": {
-    "mtime": 1795034689.662243,
-    "seen": 1795115869.9826694,
-    "ast_hash": "06e55728ffafa3f6ea10facac168a334",
+    "mtime": 1795197317.6891303,
+    "seen": 1795200728.1725442,
+    "ast_hash": "5a93f4b48872a12ade66d7fac04513cd",
     "semantic_hash": ""
   },
   "openspec/config.yaml": {
@@ -179,46 +143,10 @@
     "ast_hash": "942f343651ef7d91cb1b581d5866af77",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-ga4-ecommerce-measurement/.openspec.yaml": {
-    "mtime": 1795034689.6632242,
-    "seen": 1795115869.9826715,
-    "ast_hash": "3a95093af035ea8ee3bd48377ed99f91",
-    "semantic_hash": ""
-  },
-  "openspec/changes/complete-ga4-ecommerce-measurement/design.md": {
-    "mtime": 1795034689.6632242,
-    "seen": 1795115869.9826736,
-    "ast_hash": "cddbe7d98587db2145010b819eceeea1",
-    "semantic_hash": ""
-  },
-  "openspec/changes/complete-ga4-ecommerce-measurement/proposal.md": {
-    "mtime": 1795034689.6632242,
-    "seen": 1795115869.9826758,
-    "ast_hash": "cf2f01dd0ceca4c02e922c92746d384c",
-    "semantic_hash": ""
-  },
-  "openspec/changes/complete-ga4-ecommerce-measurement/specs/ga4-ecommerce-events/spec.md": {
-    "mtime": 1795034689.6642315,
-    "seen": 1795115869.982678,
-    "ast_hash": "ed8c24b1805a0c06ce28df57163342d3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/complete-ga4-ecommerce-measurement/specs/ga4-user-events/spec.md": {
-    "mtime": 1795034689.6642315,
-    "seen": 1795115869.9826798,
-    "ast_hash": "1bb79ddf6c3473f1e4a783fb75dee7c5",
-    "semantic_hash": ""
-  },
-  "openspec/changes/complete-ga4-ecommerce-measurement/tasks.md": {
-    "mtime": 1795034689.6652315,
-    "seen": 1795115869.9826818,
-    "ast_hash": "84a2831d21db6316c3e8dfb05aef5928",
-    "semantic_hash": ""
-  },
   "tests/e2e/package.json": {
-    "mtime": 1795034689.667232,
-    "seen": 1795115869.9825141,
-    "ast_hash": "3e21dc0feced350ad05cf24e460eab29",
+    "mtime": 1795118944.3527138,
+    "seen": 1795200728.172494,
+    "ast_hash": "5e13475c013d1c0403edce48c47360c2",
     "semantic_hash": ""
   },
   "tests/e2e/playwright.config.js": {
@@ -228,9 +156,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/01-upgrade.spec.js": {
-    "mtime": 1795115625.4829328,
-    "seen": 1795115869.9825194,
-    "ast_hash": "deeaad3fc7949501ccfc5974cea5228b",
+    "mtime": 1795196163.722985,
+    "seen": 1795200728.1724956,
+    "ast_hash": "af6c590a29340a265e674b0994beaec5",
     "semantic_hash": ""
   },
   "tests/e2e/specs/02-catalog.spec.js": {
@@ -240,9 +168,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/03-checkout.spec.js": {
-    "mtime": 1795037436.0867262,
-    "seen": 1795115869.9825246,
-    "ast_hash": "56eeeb1853b45294c96b383f3dcc7e3a",
+    "mtime": 1795180327.1902363,
+    "seen": 1795200728.172497,
+    "ast_hash": "88f4fa4d46e857c842d17503211e5f57",
     "semantic_hash": ""
   },
   "tests/e2e/specs/04-account.spec.js": {
@@ -252,15 +180,15 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/05-admin.spec.js": {
-    "mtime": 1795034689.6692216,
-    "seen": 1795115869.9825304,
-    "ast_hash": "9a75df21157a33f05600a0e7f2f95a69",
+    "mtime": 1795118944.3537848,
+    "seen": 1795200728.1724987,
+    "ast_hash": "fad866d9f1251c9b7a8d86575a1e48c6",
     "semantic_hash": ""
   },
   "tests/e2e/specs/06-friction.spec.js": {
-    "mtime": 1795115515.1946218,
-    "seen": 1795115869.9825325,
-    "ast_hash": "8e74e7ed58b0cb60f69e215b02fd6503",
+    "mtime": 1795197267.1214788,
+    "seen": 1795200728.1725004,
+    "ast_hash": "47d223eadd3b00eaa77b7c5cabed73c4",
     "semantic_hash": ""
   },
   "tests/e2e/specs/07-engagement.spec.js": {
@@ -276,15 +204,15 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/helpers.js": {
-    "mtime": 1795115568.3410225,
-    "seen": 1795115869.982547,
-    "ast_hash": "8359adc28369e1e366324914d1374dee",
+    "mtime": 1795196001.1868443,
+    "seen": 1795200728.1725051,
+    "ast_hash": "a4a6cb28945b2e0f7d180f7b43b31cce",
     "semantic_hash": ""
   },
   "tests/e2e/stack.sh": {
-    "mtime": 1795115515.19662,
-    "seen": 1795115869.9825497,
-    "ast_hash": "3e90a4696f14605da307c92b07af8edb",
+    "mtime": 1795196034.294162,
+    "seen": 1795200728.1725059,
+    "ast_hash": "fbaa95bc6f24e2d0abe2cba7664da31c",
     "semantic_hash": ""
   },
   "tests/unit/bootstrap-consent.test.js": {
@@ -300,15 +228,15 @@
     "semantic_hash": ""
   },
   "tests/unit/engagement.test.js": {
-    "mtime": 1795115515.1986198,
-    "seen": 1795115869.982573,
-    "ast_hash": "b234ceb0e0adf2c18c5869dd5d75279a",
+    "mtime": 1795119447.1529782,
+    "seen": 1795200728.1725175,
+    "ast_hash": "2c81f05e815470a579cdfd13a8ff52ac",
     "semantic_hash": ""
   },
   "tests/unit/fixtures/friction/helpers.js": {
-    "mtime": 1795115515.1986198,
-    "seen": 1795115869.9825757,
-    "ast_hash": "75578531bdaab5b3b580f6264a9e7831",
+    "mtime": 1795119447.15198,
+    "seen": 1795200728.1725185,
+    "ast_hash": "4a4a16092b11122ca9fe7a444313b09c",
     "semantic_hash": ""
   },
   "tests/unit/fixtures/generate-update-dataLayer.js": {
@@ -324,15 +252,15 @@
     "semantic_hash": ""
   },
   "tests/unit/fixtures/update-dataLayer.json": {
-    "mtime": 1795036283.7927434,
-    "seen": 1795115869.9825819,
-    "ast_hash": "e66aa48509305cfe54cd768d8136a3a1",
+    "mtime": 1795119362.3333428,
+    "seen": 1795200728.172521,
+    "ast_hash": "f4a6ec81717b129b6afcf6b9b8ca4e03",
     "semantic_hash": ""
   },
   "tests/unit/friction-behaviour.test.js": {
-    "mtime": 1795115515.1996195,
-    "seen": 1795115869.982584,
-    "ast_hash": "bb30627f5e1a1508e5eb89295f4ec4f4",
+    "mtime": 1795119527.984947,
+    "seen": 1795200728.172522,
+    "ast_hash": "4295c86a62a8910a638f153c2fc3f114",
     "semantic_hash": ""
   },
   "tests/unit/friction-errors.test.js": {
@@ -348,21 +276,21 @@
     "semantic_hash": ""
   },
   "tests/unit/smoke.test.js": {
-    "mtime": 1795036283.793747,
-    "seen": 1795115869.9825904,
-    "ast_hash": "4b4b19418e7f406cbac924247e2cdc06",
+    "mtime": 1795119472.7357705,
+    "seen": 1795200728.1725252,
+    "ast_hash": "d28bf0e2bc1c31264c4ffb5445479de3",
     "semantic_hash": ""
   },
   "tests/unit/support/load.js": {
-    "mtime": 1795036283.793747,
-    "seen": 1795115869.9825926,
-    "ast_hash": "1b59c34d48a8a23751f02067b132d062",
+    "mtime": 1795196041.0898328,
+    "seen": 1795200728.172526,
+    "ast_hash": "ce33d307af9027af5987f39b4f7570a4",
     "semantic_hash": ""
   },
   "upgrade/upgrade-1.9.0.php": {
-    "mtime": 1795036283.794745,
-    "seen": 1795115869.982603,
-    "ast_hash": "e45d161bc210b587db6f63336c363eab",
+    "mtime": 1795118949.9890838,
+    "seen": 1795200728.17253,
+    "ast_hash": "0aa3dc50974f78e46a0342f94a184031",
     "semantic_hash": ""
   },
   "views/js/scm_engagement.js": {
@@ -426,9 +354,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/README.md": {
-    "mtime": 1795115515.1936226,
-    "seen": 1795115869.9827018,
-    "ast_hash": "87412c3cc5cf7f8a2ad5a07751d93351",
+    "mtime": 1795119116.383823,
+    "seen": 1795200728.1725829,
+    "ast_hash": "9b75542d8e583c0398bf9876867190e6",
     "semantic_hash": ""
   },
   "tests/e2e/docker-compose.yml": {
@@ -492,9 +420,9 @@
     "semantic_hash": ""
   },
   "classes/ScmPurchaseStateGate.php": {
-    "mtime": 1795038120.4016504,
-    "seen": 1795115869.9825041,
-    "ast_hash": "a8112c1b6f439238602376b064cab5c6",
+    "mtime": 1795181240.1421318,
+    "seen": 1795200728.1724906,
+    "ast_hash": "e666575a0cd5fdf575c0cc18c204d525",
     "semantic_hash": ""
   },
   "classes/ScmSqlExecutor.php": {
@@ -504,15 +432,15 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/09-payment-guard.spec.js": {
-    "mtime": 1795040311.6545594,
-    "seen": 1795115869.982539,
-    "ast_hash": "5eeff899211d7942ff63ef207fdc7704",
+    "mtime": 1795200157.90356,
+    "seen": 1795200728.1725028,
+    "ast_hash": "66c9e086d1ec835e8212113c49de2ca2",
     "semantic_hash": ""
   },
   "tests/e2e/specs/10-purchase-ledger.spec.js": {
-    "mtime": 1795108860.2958336,
-    "seen": 1795115869.9825408,
-    "ast_hash": "76b63219c7d051a6c19175bbefbe3f3c",
+    "mtime": 1795200153.4410002,
+    "seen": 1795200728.1725035,
+    "ast_hash": "3871eb4de6cc293f58cbd972c1b711c0",
     "semantic_hash": ""
   },
   "tests/php/ScmPurchaseLedgerTest.php": {
@@ -522,9 +450,9 @@
     "semantic_hash": ""
   },
   "tests/php/ScmPurchaseStateGateTest.php": {
-    "mtime": 1795036470.0893257,
-    "seen": 1795115869.9825535,
-    "ast_hash": "9f8648b50251ce245ae89214d0d61424",
+    "mtime": 1795180383.2949474,
+    "seen": 1795200728.1725078,
+    "ast_hash": "cdd907cc456bb09278b20cc04940787a",
     "semantic_hash": ""
   },
   "tests/php/bootstrap.php": {
@@ -564,9 +492,9 @@
     "semantic_hash": ""
   },
   "upgrade/upgrade-2.0.0.php": {
-    "mtime": 1795107247.8295815,
-    "seen": 1795115869.9826047,
-    "ast_hash": "50dd75b48de9197814feb58e75f2a363",
+    "mtime": 1795181235.1679409,
+    "seen": 1795200728.1725307,
+    "ast_hash": "907d128609f3f5e7d2a28d2f4324b936",
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/.openspec.yaml": {
@@ -576,9 +504,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/contract-payment-guard.md": {
-    "mtime": 1795042155.4823346,
-    "seen": 1795115869.982686,
-    "ast_hash": "424119534c555b2f127309a2e2f6a743",
+    "mtime": 1795180247.0880008,
+    "seen": 1795200728.1725714,
+    "ast_hash": "5d0351b0448dcb3cb76f920d6516c65a",
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/contract-purchase-ledger.md": {
@@ -588,21 +516,21 @@
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/design.md": {
-    "mtime": 1795108872.8594177,
-    "seen": 1795115869.9826903,
-    "ast_hash": "8d9a4af4759942b9f53f421a096357cb",
+    "mtime": 1795180247.0880008,
+    "seen": 1795200728.172573,
+    "ast_hash": "af67125e5f96149fbac5b5f3d6f9d249",
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/proposal.md": {
-    "mtime": 1795036283.9460151,
-    "seen": 1795115869.982692,
-    "ast_hash": "f0bdf4b52cd756c5ee833a0e26c3ff30",
+    "mtime": 1795180220.7538383,
+    "seen": 1795200728.172574,
+    "ast_hash": "e2c26aa153ed22b9fea171413480c1d2",
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/specs/conversion-tracking/spec.md": {
-    "mtime": 1795036283.9468968,
-    "seen": 1795115869.982694,
-    "ast_hash": "c7c76b4a74d51b367224787419b71881",
+    "mtime": 1795180258.8578253,
+    "seen": 1795200728.1725755,
+    "ast_hash": "3db08b3b8b8824a73f781ec080712ce6",
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/specs/mobile-product-page/spec.md": {
@@ -612,9 +540,249 @@
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/tasks.md": {
-    "mtime": 1795109390.126411,
-    "seen": 1795115869.9826975,
-    "ast_hash": "70ace72de435288fbc64ebaa74f11bf8",
+    "mtime": 1795180247.0880008,
+    "seen": 1795200728.1725771,
+    "ast_hash": "e6d24ff7428a22573e9cb06f239d2861",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/06-consent-basic.spec.js": {
+    "mtime": 1795119232.406331,
+    "seen": 1795200728.1724997,
+    "ast_hash": "d1903f8295053325b4f59dbe0c4bb036",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/11-ads-checkout-conversion.spec.js": {
+    "mtime": 1795196148.0954404,
+    "seen": 1795200728.1725044,
+    "ast_hash": "297a267fafebfa599ef37b116b0eba3e",
+    "semantic_hash": ""
+  },
+  "tests/unit/ads-checkout-conversion.test.js": {
+    "mtime": 1795197176.8737884,
+    "seen": 1795200728.1725135,
+    "ast_hash": "e50017d8656424e41b7a7acb93fc537b",
+    "semantic_hash": ""
+  },
+  "tests/unit/ads-conversion-consent-withdrawal.test.js": {
+    "mtime": 1795197196.0347955,
+    "seen": 1795200728.1725142,
+    "ast_hash": "3178d30f43fc1138d78c7852572149b6",
+    "semantic_hash": ""
+  },
+  "tests/unit/check-bootstrap-min.js": {
+    "mtime": 1795118944.354385,
+    "seen": 1795200728.1725159,
+    "ast_hash": "1cda7be95f84afd6d123f0b1aabb5cd3",
+    "semantic_hash": ""
+  },
+  "tests/unit/gcm_bootstrap.harness.js": {
+    "mtime": 1795118944.354385,
+    "seen": 1795200728.1725235,
+    "ast_hash": "d918b493fa2196294490be45059759c7",
+    "semantic_hash": ""
+  },
+  "upgrade/upgrade-2.0.1.php": {
+    "mtime": 1795181215.645727,
+    "seen": 1795200728.1725311,
+    "ast_hash": "d10c76d83d6682c17a09497c93cc1ad6",
+    "semantic_hash": ""
+  },
+  "upgrade/upgrade-2.1.0.php": {
+    "mtime": 1795200153.3691988,
+    "seen": 1795200728.1725323,
+    "ast_hash": "b8493179238e8ed7e64045137f9e9c62",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-checkout-conversion/.openspec.yaml": {
+    "mtime": 1795195870.2172036,
+    "seen": 1795200728.172545,
+    "ast_hash": "c6c05b1e1ae7f118a9ca3b6883a18027",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-checkout-conversion/design.md": {
+    "mtime": 1795197125.0515034,
+    "seen": 1795200728.172546,
+    "ast_hash": "b2c20c4edfbc8de626bdf3b782dc1426",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-checkout-conversion/proposal.md": {
+    "mtime": 1795195924.5327313,
+    "seen": 1795200728.1725464,
+    "ast_hash": "2febfcfce03e3c71ddae5528804e1333",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-checkout-conversion/specs/google-ads-conversion-tracking/spec.md": {
+    "mtime": 1795197151.631047,
+    "seen": 1795200728.1725469,
+    "ast_hash": "75fab49f9fd19867afc5947ca5b2b267",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-checkout-conversion/tasks.md": {
+    "mtime": 1795200719.9825711,
+    "seen": 1795200728.1725488,
+    "ast_hash": "a543dec8a53c9c41928f8cc2bbc6cb92",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/.openspec.yaml": {
+    "mtime": 1795118944.336744,
+    "seen": 1795200728.1725569,
+    "ast_hash": "3623ba4db4ed24298de5b5828c49c15f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/design.md": {
+    "mtime": 1795118944.336744,
+    "seen": 1795200728.1725576,
+    "ast_hash": "bc977543d7724f67435c1ab95f26d814",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/proposal.md": {
+    "mtime": 1795118944.337832,
+    "seen": 1795200728.172558,
+    "ast_hash": "98135debbef74c60c1dd4f27db91870c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/specs/google-ads-conversion-tracking/spec.md": {
+    "mtime": 1795118944.3384142,
+    "seen": 1795200728.1725588,
+    "ast_hash": "0904c3f07744e2e813898a45e340a18c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/specs/google-tag-integration/spec.md": {
+    "mtime": 1795118944.339464,
+    "seen": 1795200728.1725595,
+    "ast_hash": "c1c87751bb0da73cda186454eadf8461",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/tasks.md": {
+    "mtime": 1795118944.339464,
+    "seen": 1795200728.1725605,
+    "ast_hash": "672078f7add418e8dd9468679d190884",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-complete-ga4-ecommerce-measurement/.openspec.yaml": {
+    "mtime": 1795118944.3400233,
+    "seen": 1795200728.172561,
+    "ast_hash": "69c36d23f2f6a5ad6d931f82c72ac905",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-complete-ga4-ecommerce-measurement/design.md": {
+    "mtime": 1795118944.3400233,
+    "seen": 1795200728.1725616,
+    "ast_hash": "ba57d6608c8bcb7e5cff75c1567bc195",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-complete-ga4-ecommerce-measurement/proposal.md": {
+    "mtime": 1795118944.341105,
+    "seen": 1795200728.1725621,
+    "ast_hash": "8724373f22bd9446712f342e4ac81b93",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-complete-ga4-ecommerce-measurement/specs/ga4-ecommerce-events/spec.md": {
+    "mtime": 1795118944.341105,
+    "seen": 1795200728.1725628,
+    "ast_hash": "139444d3645a665b394908b02a7a24f1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-complete-ga4-ecommerce-measurement/specs/ga4-user-events/spec.md": {
+    "mtime": 1795118944.342219,
+    "seen": 1795200728.1725638,
+    "ast_hash": "648314f482583bde4a4430a54b129b5e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-complete-ga4-ecommerce-measurement/tasks.md": {
+    "mtime": 1795118944.342219,
+    "seen": 1795200728.1725643,
+    "ast_hash": "ba8b6102bec83523f2f13b2ed79623ca",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/.openspec.yaml": {
+    "mtime": 1795118944.342219,
+    "seen": 1795200728.172565,
+    "ast_hash": "b8f4f2144dfcc889b8bf76c80088e593",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/design.md": {
+    "mtime": 1795118944.3437736,
+    "seen": 1795200728.1725655,
+    "ast_hash": "6ee22bbca8d5029354b7542624bbcdeb",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/proposal.md": {
+    "mtime": 1795118944.3437736,
+    "seen": 1795200728.1725662,
+    "ast_hash": "3db9c273c0e61e4edc9d8b0ce402a4fb",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/specs/consent-banner-choices/spec.md": {
+    "mtime": 1795118944.3448405,
+    "seen": 1795200728.1725671,
+    "ast_hash": "497aa4ef16f8ebc01f4106651540867c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/specs/consent-gated-tag-loading/spec.md": {
+    "mtime": 1795118944.3448405,
+    "seen": 1795200728.1725676,
+    "ast_hash": "a475b656c0fd1bb700953ae3a0d2bb53",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/specs/google-ads-conversion-tracking/spec.md": {
+    "mtime": 1795118944.3464055,
+    "seen": 1795200728.1725683,
+    "ast_hash": "8585d40b0f4676b3ae62ddd82326b570",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/specs/google-tag-integration/spec.md": {
+    "mtime": 1795118944.3464055,
+    "seen": 1795200728.1725688,
+    "ast_hash": "3a2b0c1bdc260f76b94f5fffb646ea3a",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-16-consent-mode-basic/tasks.md": {
+    "mtime": 1795118944.3474896,
+    "seen": 1795200728.1725695,
+    "ast_hash": "6286069da2d55391d9a24e9eaec39285",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-purchase-conversions-and-mobile-product-page/specs/consent-gated-tag-loading/spec.md": {
+    "mtime": 1795119271.8589203,
+    "seen": 1795200728.1725748,
+    "ast_hash": "7d14a851b5aeffbdd5e18a7b22980d6e",
+    "semantic_hash": ""
+  },
+  "openspec/specs/consent-banner-choices/spec.md": {
+    "mtime": 1795118944.3474896,
+    "seen": 1795200728.1725788,
+    "ast_hash": "d9c41f58496abfd77c1fbac3a91d0680",
+    "semantic_hash": ""
+  },
+  "openspec/specs/consent-gated-tag-loading/spec.md": {
+    "mtime": 1795118944.3474896,
+    "seen": 1795200728.1725793,
+    "ast_hash": "fc9c69c0b5f8fcd94f368bd3a7fad184",
+    "semantic_hash": ""
+  },
+  "openspec/specs/ga4-ecommerce-events/spec.md": {
+    "mtime": 1795118944.348518,
+    "seen": 1795200728.17258,
+    "ast_hash": "62b1a05ad8f02c0d252036839cfe92dc",
+    "semantic_hash": ""
+  },
+  "openspec/specs/ga4-user-events/spec.md": {
+    "mtime": 1795118944.348518,
+    "seen": 1795200728.1725807,
+    "ast_hash": "e2ccd05d83446396f298a192826f7d34",
+    "semantic_hash": ""
+  },
+  "openspec/specs/google-ads-conversion-tracking/spec.md": {
+    "mtime": 1795118944.3495107,
+    "seen": 1795200728.1725814,
+    "ast_hash": "93db7cee170b688263126f8a955194d4",
+    "semantic_hash": ""
+  },
+  "openspec/specs/google-tag-integration/spec.md": {
+    "mtime": 1795118944.3495107,
+    "seen": 1795200728.172582,
+    "ast_hash": "544e715b90edbd6b322e34fbe6dbfb9d",
     "semantic_hash": ""
   }
 }

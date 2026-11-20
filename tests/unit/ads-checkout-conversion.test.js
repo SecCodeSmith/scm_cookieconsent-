@@ -9,7 +9,8 @@
  *  - when a queued track item `begin_checkout` is delivered (after dispatchTrack) and
  *    SCM_GCM.mode.ads === 'gtag' && adsId && adsCheckoutLabel, the bootstrap calls
  *    gtag('event', 'conversion', { send_to: adsId/label, value, currency, transaction_id: 'checkout-<id>' });
- *  - <id> is parsed from the once-key scm_begin_<id>; id 0 or a missing key: the transaction_id key is ABSENT;
+ *  - <id> is parsed from the once-key scm_begin_<id>; id 0 or a missing key: NO checkout conversion at all
+ *    (spec D2 changed after the red team: without an id every new tab would count again);
  *  - same once-guard as begin_checkout; none in container mode (mode.ads 'container') or without ad_storage ('none');
  *  - the purchase conversion (adsConversionLabel) is unchanged and both can be sent.
  */
@@ -108,20 +109,18 @@ for (const bootstrap of ['source', 'minified']) {
     assert.deepEqual(conversions(page).map((c) => c.transaction_id), ['checkout-42', 'checkout-43']);
   });
 
-  const TRANSACTION_ID_CASES = [
+  const UNKNOWN_CART_CASES = [
     { name: 'cart id 0 means unknown', key: 'scm_begin_0' },
     { name: 'no once-key', key: undefined },
   ];
-  for (const c of TRANSACTION_ID_CASES) {
-    test('transaction_id is absent: ' + c.name + label, () => {
+  for (const c of UNKNOWN_CART_CASES) {
+    test('Unknown cart id: no checkout conversion (' + c.name + ')' + label, () => {
       const page = loadAfterChoice({ bootstrap, tags: DIRECT_TAGS, consent: ALL_CONSENT });
 
       startCheckout(page, c.key);
 
-      const sent = conversions(page);
-      assert.equal(sent.length, 1);
-      assert.equal(sent[0].send_to, ADS_ID + '/' + CHECKOUT_LABEL);
-      assert.equal('transaction_id' in sent[0], false, 'no transaction_id key at all');
+      assert.equal(conversions(page).length, 0);
+      assert.equal(beginCheckoutEvents(page).length, 1, 'begin_checkout is still delivered');
     });
   }
 

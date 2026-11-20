@@ -671,7 +671,7 @@
             <div class="form-group">
                 <label class="control-label col-lg-3">{l s='Google Ads — etykieta konwersji (zakup)' mod='scm_cookieconsent'}</label>
                 <div class="col-lg-4">
-                    <input type="text" name="SCM_COOKIE_ADS_CONVERSION_LABEL" value="{$scm_config.ADS_CONVERSION_LABEL|escape:'html':'UTF-8'}" class="form-control" placeholder="np. AbCdEfGh_123" pattern="[A-Za-z0-9_-]{literal}{4,40}{/literal}">
+                    <input type="text" name="SCM_COOKIE_ADS_CONVERSION_LABEL" value="{$scm_config.ADS_CONVERSION_LABEL|escape:'html':'UTF-8'}" class="form-control" placeholder="np. AbCdEfGh_123" pattern="[A-Za-z0-9_\-]{literal}{4,40}{/literal}">
                     <p class="help-block">{l s='Etykieta konwersji zakupu z Google Ads (Cele → Konwersje → tag → fragment zdarzenia): w send_to: \'AW-123456789/AbCdEfGh_123\' wpisz tylko część po ukośniku. Wielkość liter ma znaczenie. Bez etykiety moduł nie wyśle zdarzenia konwersji.' mod='scm_cookieconsent'}</p>
                 </div>
             </div>

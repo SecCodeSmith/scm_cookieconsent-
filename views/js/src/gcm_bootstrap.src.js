@@ -331,9 +331,13 @@
         else { checkoutsAwaitingAds.push([p, onceKey]); }
     }
 
-    // mode.ads stays 'gtag' after a partial withdrawal, so the current advertising grant is checked too.
+    // mode.ads stays 'gtag' after a partial withdrawal, so the current grants are checked too.
+    function adsConversionGranted(payload) {
+        return isGranted(payload, 'ad_storage') && isGranted(payload, 'ad_user_data');
+    }
+
     function adsConversionAllowed() {
-        return window.SCM_GCM.mode.ads === 'gtag' && isGranted(currentPayload, 'ad_storage');
+        return window.SCM_GCM.mode.ads === 'gtag' && adsConversionGranted(currentPayload);
     }
 
     function flushCheckoutsAwaitingAds() {
@@ -505,7 +509,7 @@
             window.SCM_GCM.ready = false;
             pending = [];
         }
-        if (!isGranted(payload, 'ad_storage')) { checkoutsAwaitingAds = []; }
+        if (!adsConversionGranted(payload)) { checkoutsAwaitingAds = []; }
         notifyConsentSubscribers(payload);
     };
 

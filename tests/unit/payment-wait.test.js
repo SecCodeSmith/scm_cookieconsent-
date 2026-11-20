@@ -269,7 +269,9 @@ for (const bootstrap of ['source', 'minified']) {
     wait.answer(200, { status: 'paid', conversion: CONVERSION });
 
     assert.equal(wait.paidCalls.length, 1);
-    assert.deepEqual(wait.paidCalls[0], CONVERSION);
+    // Built by JSON.parse inside the jsdom window (another realm): strict deep equality would compare
+    // prototypes, so the value is copied into this realm first, as support/load.js does.
+    assert.deepEqual(JSON.parse(JSON.stringify(wait.paidCalls[0])), CONVERSION);
     wait.page.clock.tick(WAIT_WINDOW_MS);
     assert.equal(wait.requests.length, 1, 'no further request after paid');
     assert.equal(wait.paidCalls.length, 1, 'still one call');

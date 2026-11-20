@@ -14,6 +14,7 @@ A professional cookie consent module for PrestaShop **1.7 / 8.x / 9.x** — comp
 | ✅ | Automatic tag injection: **Google Tag Manager**, **Google Analytics 4**, **Google Ads** (gtag.js) — requested only after the matching consent, never before |
 | ✅ | **Google Ads purchase conversions** sent by the module itself (`conversion` event with `send_to`, value, currency, transaction_id) — in direct `gtag.js` mode, or alongside GTM with an opt-in switch |
 | ✅ | **Google Ads checkout-start conversion** (2.1.0, optional): a second `conversion` event sent once per cart when the checkout opens, with its own label — off until a label is set |
+| ✅ | **Google Ads payment-complete conversion** (2.2.0, optional): a third `conversion` event sent once per order only after the order is paid, with its own label — off until a label is set |
 | ✅ | **Meta Pixel** loaded only after marketing consent (`ad_storage=granted`) — zero requests to Meta before consent; `fbq consent grant/revoke` |
 | ✅ | `scm_consent_update` dataLayer event after every consent change — ready-made GTM trigger |
 | ✅ | **Full GA4 recommended event set** for shops: product lists and clicks, product views, cart, checkout steps (shipping, payment), purchase with vouchers, login, sign-up and search — no personal data |
@@ -338,6 +339,26 @@ Optional second Google Ads conversion, sent when the visitor opens the checkout.
 - The upgrade adds the configuration key `SCM_COOKIE_ADS_CHECKOUT_LABEL` (empty, so the new conversion stays off) only when it is missing. Nothing else changes; existing labels, the purchase conversion and consent settings are untouched.
 - To use it, create the Secondary conversion action in Google Ads and enter its label in the Integrations tab.
 
+## Google Ads payment-complete conversion (2.2.0)
+
+Optional third Google Ads conversion, sent once per order **only when the order is paid**. It gives Smart Bidding a signal that excludes unpaid orders (a Tpay buyer returns to the confirmation page before the payment is confirmed).
+
+- **Setting:** Integrations tab, *Google Ads — etykieta konwersji (płatność zakończona)* (`SCM_COOKIE_ADS_PAID_LABEL`). Enter only the part after the slash of `send_to`. The value is case-sensitive, 4 to 40 letters, digits, `_` or `-`, and needs the Google Ads ID. Empty (the default) turns the conversion off. It is sent only when the module is the Ads sender (no GTM, or *Konwersje Google Ads bezpośrednio z modułu* on) and only with advertising consent (`ad_storage` and `ad_user_data`).
+- **Google Ads setup:** create a **Purchase** conversion action with transaction-specific values and set it as **Primary**. Set the purchase action and the checkout-start action as **Secondary** (*Dodatkowa*). If two of them are Primary, one order counts twice in bidding. With GTM and direct sending both on, remove all three Ads conversion tags from the container.
+- **What counts as paid:** PrestaShop's own definition. The order history contains an order status with the **Consider the associated order as validated** (paid) flag, for example *Payment accepted*, *Shipped* or *Delivered*. Check in the back office that the status your payment module (for example Tpay) sets on success has this flag. An order whose current status is on the Conversions block list (failed or cancelled) is never sent.
+- **How it works:** the confirmation page carries a signed token that expires after 15 minutes and a small script. While advertising consent is granted, the script asks the shop every 5 seconds whether the order is paid, for up to 3 minutes. When it is paid, the conversion is sent once with the order total (tax incl.), the currency and the order reference as `transaction_id`. The server marks the order, so reloads and other browsers send nothing more. A visitor without advertising consent sends no request and does not use up the order, so a later visit with consent can still report it.
+- **Limits:**
+  - A payment recorded more than 3 minutes after the buyer opened the page, or after the buyer closed it, is not counted. Opening the confirmation URL again starts a new wait.
+  - Bank wire and cash on delivery are normally paid days later (or never in the shop), so they are not counted. The purchase conversion still records them.
+  - Each order accepts at most 60 status checks. The orders before the emission start time (Conversions tab) are never sent.
+- **Endpoint:** `/module/scm_cookieconsent/paymentstatus`. POST only, with the form field `token`. It answers JSON `{"status":"pending"|"paid"|"done"|"stop"}` (`paid` adds `conversion`), 405 for other methods and 403 for an invalid, expired or unknown token. It answers with `Cache-Control: no-store` and never returns the token, the secret or another order's data. The signing secret (`SCM_COOKIE_PAYMENT_STATUS_SECRET`) is created at install or upgrade and is never shown in the back office.
+- The Integrations status table shows the state under the Google Ads row: *Płatność zakończona:* *wysyłane przez moduł*, *wymaga wysyłki bezpośredniej* or *wyłączone*.
+
+## Upgrade to 2.2.0
+
+- The upgrade adds, each only when missing: the configuration key `SCM_COOKIE_ADS_PAID_LABEL` (empty, so the new conversion stays off), the signing secret `SCM_COOKIE_PAYMENT_STATUS_SECRET`, and the columns `paid_emitted_at` and `paid_checks` of the purchase ledger table. Running it again changes nothing. Existing labels, ledger rows and consent settings are untouched.
+- To use it, create the Primary conversion action in Google Ads, set the other two Secondary, and enter its label in the Integrations tab. Rollback: clear the label, or install the 2.1.0 zip (the extra columns are harmless).
+
 ## Conversions and order states (2.0.1)
 
 The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page for **every order**, unless the order's **current status** is checked in the **Conversions** tab. Checked statuses form a **block list**: an order in a checked status sends nothing.
@@ -397,6 +418,8 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 | `SCM_COOKIE_ADS_ID` | *(empty — Google Ads disabled)* |
 | `SCM_COOKIE_ADS_CONVERSION_LABEL` | *(empty — Ads conversions not sent)* |
 | `SCM_COOKIE_ADS_CHECKOUT_LABEL` | *(empty — checkout-start conversion off)* |
+| `SCM_COOKIE_ADS_PAID_LABEL` | *(empty — payment-complete conversion off)* |
+| `SCM_COOKIE_PAYMENT_STATUS_SECRET` | *(64 random hex characters created at install or upgrade; signs the payment-status tokens; never shown or exported)* |
 | `SCM_COOKIE_ADS_FORCE_DIRECT` | `0` (with GTM the container owns the Ads tag) |
 | `SCM_COOKIE_META_PIXEL_ID` | *(empty — Meta Pixel disabled)* |
 | `SCM_COOKIE_CLARITY_ID` | *(empty — Microsoft Clarity disabled)* |

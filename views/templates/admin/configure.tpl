@@ -595,6 +595,19 @@
                                     <span class="scm-badge scm-badge-default">{l s='wyłączone' mod='scm_cookieconsent'}</span>
                                 {/if}
                             </div>
+                            <div id="scm-status-ads-paid">
+                                {l s='Płatność zakończona:' mod='scm_cookieconsent'}
+                                {if $scm_config.ADS_PAID_LABEL && (!$scm_config.GTM_ID || $scm_config.ADS_FORCE_DIRECT)}
+                                    <span class="scm-badge scm-badge-success"><i class="icon-check"></i> {l s='wysyłane przez moduł' mod='scm_cookieconsent'}</span>
+                                    <code class="scm-code">{$scm_config.ADS_ID|escape:'html':'UTF-8'}/{$scm_config.ADS_PAID_LABEL|escape:'html':'UTF-8'}</code>
+                                {elseif $scm_config.ADS_PAID_LABEL}
+                                    <span class="scm-badge scm-badge-default">{l s='wymaga wysyłki bezpośredniej' mod='scm_cookieconsent'}</span>
+                                    <small class="text-muted">{l s='(włącz bezpośrednie wysyłanie konwersji, gdy używasz GTM)' mod='scm_cookieconsent'}</small>
+                                    <code class="scm-code">{$scm_config.ADS_ID|escape:'html':'UTF-8'}/{$scm_config.ADS_PAID_LABEL|escape:'html':'UTF-8'}</code>
+                                {else}
+                                    <span class="scm-badge scm-badge-default">{l s='wyłączone' mod='scm_cookieconsent'}</span>
+                                {/if}
+                            </div>
                         {else}
                             <span class="scm-badge scm-badge-default">{l s='Nieskonfigurowany' mod='scm_cookieconsent'}</span>
                         {/if}
@@ -685,6 +698,14 @@
             </div>
 
             <div class="form-group">
+                <label class="control-label col-lg-3">{l s='Google Ads — etykieta konwersji (płatność zakończona)' mod='scm_cookieconsent'}</label>
+                <div class="col-lg-4">
+                    <input type="text" id="scm-ads-paid-label" name="SCM_COOKIE_ADS_PAID_LABEL" value="{$scm_config.ADS_PAID_LABEL|escape:'html':'UTF-8'}" class="form-control" placeholder="np. AbCdEfGh_123" pattern="[A-Za-z0-9_\-]{literal}{4,40}{/literal}">
+                    <p class="help-block">{l s='Opcjonalna. Konwersja wysyłana raz na zamówienie dopiero wtedy, gdy zamówienie jest opłacone (stan zamówienia z flagą „opłacone”) — do 3 minut po powrocie klienta na stronę potwierdzenia. Wpisz tylko część po ukośniku z send_to. Ustaw tę akcję w Google Ads jako Główną (Primary), a akcje zakupu i rozpoczęcia zakupu jako Dodatkowe (Secondary), inaczej jedno zamówienie policzy się kilka razy w optymalizacji stawek. Puste pole wyłącza tę konwersję.' mod='scm_cookieconsent'}</p>
+                </div>
+            </div>
+
+            <div class="form-group">
                 <label class="control-label col-lg-3">{l s='Konwersje Google Ads bezpośrednio z modułu (także przy GTM)' mod='scm_cookieconsent'}</label>
                 <div class="col-lg-6">
                     <span class="switch prestashop-switch fixed-width-lg">
@@ -694,7 +715,7 @@
                         <label for="ads_force_off">{l s='NIE' mod='scm_cookieconsent'}</label>
                         <a class="slide-button btn"></a>
                     </span>
-                    <p class="help-block">{l s='Domyślnie przy skonfigurowanym GTM to kontener jest właścicielem tagów Google Ads (tag konwersji ustawiasz w GTM, wyzwalacz: zdarzenie purchase). Włącz, jeśli moduł ma sam załadować tag Google Ads (gtag.js) obok GTM i wysyłać konwersje — wtedy USUŃ tag konwersji z kontenera, inaczej konwersje będą liczone podwójnie. Bez GTM moduł zawsze wysyła konwersje sam.' mod='scm_cookieconsent'}</p>
+                    <p class="help-block">{l s='Domyślnie przy skonfigurowanym GTM to kontener jest właścicielem tagów Google Ads (tag konwersji ustawiasz w GTM, wyzwalacz: zdarzenie purchase). Włącz, jeśli moduł ma sam załadować tag Google Ads (gtag.js) obok GTM i wysyłać konwersje — wtedy USUŃ tagi konwersji (zakup, rozpoczęcie zakupu oraz płatność zakończona) z kontenera, inaczej konwersje będą liczone podwójnie. Bez GTM moduł zawsze wysyła konwersje sam.' mod='scm_cookieconsent'}</p>
                 </div>
             </div>
         </fieldset>

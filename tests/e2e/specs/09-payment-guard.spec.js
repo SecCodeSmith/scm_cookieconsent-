@@ -422,7 +422,7 @@ test.describe('install and upgrade seed the configuration', () => {
     stack('uninstall');
     stack('sync');
     stack('install');
-    expect(moduleVersion()).toBe('2.0.1');
+    expect(moduleVersion()).toBe('2.1.0');
     expect(configValue(BLOCKED)).toBe(expectedDefaults());
     expect(configValue(BLOCKED)).not.toBe('');
     expect(configValue(SAVED)).toBe('0');
@@ -440,7 +440,7 @@ test.describe('install and upgrade seed the configuration', () => {
 
     stack('sync');
     stack('upgrade');
-    expect(moduleVersion()).toBe('2.0.1');
+    expect(moduleVersion()).toBe('2.1.0');
     expect(configValue(BLOCKED)).toBe(expectedDefaults());
     expect(configValue(SAVED)).toBe('0');
     expectOldAllowKeysGone();

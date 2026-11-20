@@ -147,9 +147,10 @@ Thin margins: net revenue still overstates profit, so the bidding target must ca
 Only two bases are offered, because every switch breaks the ROAS time series and needs an annotation.
 
 ### D4: Purchase states and the emission start time
-`SCM_COOKIE_PURCHASE_STATES` is a comma-separated list of `id_order_state`, edited with one checkbox per `OrderState::getOrderStates()` entry on a new **Conversions** tab of `configure.tpl`.
-- Install and upgrade seed it with the states where `paid = 1`, minus `PS_OS_REFUND`, `PS_OS_CANCELED` and `PS_OS_ERROR`.
-- The tab shows a warning until an employee has saved the list once. Tpay installs its own states, and their IDs are not in the repo.
+*Superseded by D17 in 2.0.1: the list now names the states that block the purchase.*
+`SCM_COOKIE_PURCHASE_BLOCKED_STATES` is a comma-separated list of `id_order_state`, edited with one checkbox per `OrderState::getOrderStates()` entry on a new **Conversions** tab of `configure.tpl`.
+- Install and upgrade seed it with `PS_OS_ERROR`, `PS_OS_CANCELED` and `PS_OS_REFUND`.
+- The tab shows a warning until an employee has saved the list once. Tpay installs its own states, and their IDs are not in the repo, so a Tpay error state must be ticked by hand.
 - The state is read from `Order::current_state` at render time.
 
 `SCM_COOKIE_EMIT_FROM` (datetime) is set to the current time by `install()` and by `upgrade-2.0.0.php`, so stores keep emitting without a manual go-live step and old orders are never sent again.
@@ -303,10 +304,25 @@ Two branches were numbered 1.9.0: `openspec/consent-mode-basic` (PR #1, a18be76,
    - **Residual case:** the consent cookie expires or is deleted during checkout. The purchase is then held, and is lost if no grant follows on that page. It can only undercount, the reconciliation view shows it as an order without emission, and it is covered by the first risk below.
    - **Test change:** the second half of PR #1's `06-consent-basic` test cleared the choice and the guard of an order that was already delivered, and expected a second delivery. It now expects none.
 
+### D17: Block list instead of allow list (team leader, 2026-11-20, 2.0.1)
+**Incident.** 2.0.0 went live on scmedical.pl on the evening of 2026-11-19. On 2026-11-20 Google Ads reported almost no conversions. 2.0.0 emitted `purchase` only for orders whose state at the first confirmation render was in a list of paid states. Tpay sends the buyer back before its payment notification marks the order paid, so the order was held and the buyer never reloaded the page. Bank-wire and cash-on-delivery orders are always unpaid at that point. The e2e suite did not catch it: `03-checkout` added the bank-wire state to the list as an approved setup change, and the consent-mode-basic journey tests that failed with "no purchase" were read as merge fallout.
+
+**Decision.** The list is inverted. `SCM_COOKIE_PURCHASE_BLOCKED_STATES` names the states that block the purchase: by default `PS_OS_ERROR`, `PS_OS_CANCELED` and `PS_OS_REFUND`. Every other state emits, once per order through the ledger. An empty list blocks nothing. The reviewed flag becomes `SCM_COOKIE_PURCHASE_BLOCKED_SAVED`.
+- The only state knowable at render time is the state before the notification, so an allow list of paid states cannot work with a redirect-first operator. A block list keeps the part of the guard that is decidable: an order that is already failed or cancelled is not counted.
+- *Alternative rejected:* add the awaiting states to the allow list. Tpay's state IDs are not in the repo, and every new payment module would silently lose conversions again.
+- *Alternative rejected for now:* emit from the payment notification on the server. That is server-side measurement, which is out of scope.
+
+**Migration.** `upgrade-2.0.1.php` seeds the block list and its flag when missing and deletes `SCM_COOKIE_PURCHASE_STATES` and `SCM_COOKIE_PURCHASE_STATES_SAVED`. It does not convert the old allow list: its complement would block the awaiting states again. `upgrade-2.0.0.php` no longer writes any state key. Ledger rows and `EMIT_FROM` are kept, so orders held under 2.0.0 emit if their confirmation page is rendered again.
+
+**Lost conversions.** Orders held on 2026-11-19 and 2026-11-20 cannot be sent from the browser later. They are listed by the ledger (`emitted_at` empty).
+
+**Tests.** `03-checkout` loses its setup change: a bank-wire order with the default list must emit. `09-payment-guard` covers return before the payment notification, failed and cancelled orders, a held order that is paid later, and an empty list. `01-upgrade` adds the step from the shipped 2.0.0 (6263eaa) to 2.0.1.
+
 ## Risks / Trade-offs
 
 - [The claim is taken but the browser never delivers it (blocker, tab closed before GTM loads, JS error)] → It can only undercount, never duplicate. Compare emitted purchases with Ads conversions daily for 14 days. A persistent gap above 10 % triggers D11's server-side follow-up.
-- [Tpay's notification arrives after the redirect, so paid orders are held] → This is measured as the *held* bucket and acted on per the D11 table. The state list is reviewed after the upgrade.
+- [Tpay's notification arrives after the redirect, so paid orders are held] → Happened in production with the 2.0.0 allow list (D17). Fixed in 2.0.1: awaiting-payment states are not blocked.
+- [An order that is awaiting payment at render time later fails] → It is counted once. Accepted: Ads de-duplicates on `transaction_id`, and the reconciliation shows emitted orders that end in an error state.
 - [Other stores see fewer purchases after upgrading] → This is intended: they no longer count unpaid orders and repeats. The README and changelog mark it BREAKING. Their value basis and tag mode do not change.
 - [Old code and the new GTM tags overlap during cutover, so double counting] → Upgrade with `EMIT_FROM` moved to the planned cutover time. Publish the GTM version at that time. Verify a single `purchase` in GTM Preview. Orders from before the cutover are never emitted.
 - [GA4 and Ads revenue change from gross to net at cutover (scmedical.pl only)] → Annotate both with the date and recalibrate any tROAS target from the margin (D3).

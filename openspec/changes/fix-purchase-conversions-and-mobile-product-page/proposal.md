@@ -20,7 +20,7 @@ The repository shows the following about measurement today, in `scm_cookieconsen
 `scm_cookieconsent` stays the single owner of every e-commerce `dataLayer` event. No new module is created. This change builds on the in-flight `add-ga4-friction-and-engagement-insights` (1.9.0, another branch) and ships as `scm_cookieconsent` 2.0.0.
 
 - **Exactly one `purchase` per order.** A server-side ledger table keyed on `id_order` claims the emission atomically, so reloads, other devices and concurrent requests cannot emit it twice. This replaces the `sessionStorage` guard.
-- **`purchase` only for paid order states.** Orders whose current state is outside a configurable list are recorded as *held* and not emitted. An unpaid order returning from Tpay is one example.
+- **No `purchase` for failed orders.** Orders whose current state is in a configurable block list (by default payment error, cancelled and refunded) are recorded as *held* and not emitted. Orders still awaiting payment are emitted, because Tpay sends the buyer back before it confirms the payment (2.0.1, design D17).
 - **No re-emission across the upgrade.** Orders created before the upgrade or install time are never emitted, because the old code already counted them.
 - **`purchase` payload:**
   - `transaction_id` = order reference;

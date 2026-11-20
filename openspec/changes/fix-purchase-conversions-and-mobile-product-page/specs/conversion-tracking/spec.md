@@ -55,26 +55,35 @@ The store SHALL emit at most one `purchase` per order over the order's lifetime.
 - **THEN** exactly one of the two responses contains the `purchase` push
 - **AND** the ledger holds exactly one row for that order
 
-### Requirement: Purchase gated on order state
-The store SHALL emit `purchase` only when the order's current state, read at render time, is in the configured list of purchase states. Otherwise it SHALL emit nothing and record the order as held with that state. A later confirmation render of a held order whose state is now in the list SHALL emit it once.
+### Requirement: Purchase blocked only for failed order states
+The store SHALL emit `purchase` for an order unless the order's current state, read at render time, is in the configured list of blocked states. A blocked order SHALL emit nothing and be recorded as held with that state. A later confirmation render of a held order whose state is no longer blocked SHALL emit it once. The list SHALL default to the payment-error, cancelled and refunded states, so an order still awaiting payment is emitted.
 
-#### Scenario: Order state outside the list
-- **WHEN** a buyer returns from Tpay and the order's current state is "awaiting payment", which is not in the list
+#### Scenario: Buyer returns from Tpay before the payment notification
+- **WHEN** a buyer returns from Tpay and the order's current state is still "awaiting payment", which is not blocked
+- **THEN** the confirmation page contains exactly one `purchase` push
+- **AND** a reload after the order becomes paid contains none
+
+#### Scenario: Unpaid offline payment
+- **WHEN** a buyer confirms an order paid by bank wire, whose state is "awaiting bank wire"
+- **THEN** the confirmation page contains exactly one `purchase` push
+
+#### Scenario: Failed payment
+- **WHEN** an order's current state is the payment-error or cancelled state
 - **THEN** the confirmation page contains no `purchase` push
 - **AND** the ledger records the order as held with that state ID
 
-#### Scenario: Held order becomes paid and the page is reloaded
-- **WHEN** a held order moves to a state in the list and its confirmation page is rendered again
+#### Scenario: Held order is paid and the page is reloaded
+- **WHEN** a held order moves to a state that is not blocked and its confirmation page is rendered again
 - **THEN** the page contains one `purchase` push, and later renders contain none
 
-#### Scenario: Failed payment
-- **WHEN** an order's current state is a payment error or cancelled state that is not in the list
-- **THEN** no `purchase` is emitted for it while its state stays outside the list
+#### Scenario: Empty block list
+- **WHEN** the configured list of blocked states is empty
+- **THEN** every order created after the emission start time is emitted under the de-duplication rules
 
-#### Scenario: Empty state list
-- **WHEN** the configured list of purchase states is empty
-- **THEN** no `purchase` is emitted for any order
-- **AND** the configuration page shows a warning that no purchase can be emitted
+#### Scenario: Upgrade from 2.0.0
+- **WHEN** the module is upgraded from 2.0.0, whose list named the states allowed to emit
+- **THEN** the allow list is removed, the block list holds the payment-error, cancelled and refunded states, and the list is marked as not yet reviewed
+- **AND** the purchase ledger and the emission start time are unchanged
 
 ### Requirement: No purchase for orders before the emission start time
 The store SHALL NOT emit `purchase` for an order created before the emission start time. Install and the 2.0.0 upgrade SHALL set that time to the moment they run, because the previous code already counted earlier orders. An employee MAY move it later but SHALL NOT clear it.
@@ -147,7 +156,7 @@ When the module itself sends the Google Ads `conversion` event (direct mode), it
 - **THEN** no `conversion` event is sent
 
 #### Scenario: Direct mode held order
-- **WHEN** the module sends Ads conversions directly and the order is held by its state
+- **WHEN** the module sends Ads conversions directly and the order is held because its state is blocked
 - **THEN** no `conversion` event is sent
 
 #### Scenario: Funnel events never convert
@@ -214,14 +223,14 @@ With diagnostic mode on, the module SHALL push no e-commerce event and no Ads `c
 - **AND** the event name and payload are added to the page's diagnostic list and written to the console
 
 ### Requirement: Orders-versus-emissions reconciliation
-The module configuration SHALL offer a read-only reconciliation for a date range of order creation. It SHALL show four totals: orders, orders currently in a purchase state, emitted purchases, and the sum of emitted values. It SHALL list every order in a purchase state with no emission, with the reason: held at view time, or confirmation never viewed.
+The module configuration SHALL offer a read-only reconciliation for a date range of order creation. It SHALL show four totals: orders, orders whose current state is not blocked, emitted purchases, and the sum of emitted values. It SHALL list every order whose current state is not blocked and that has no emission, with the reason: held at view time, or confirmation never viewed.
 
 #### Scenario: Range with missing emissions
 - **WHEN** an employee opens the reconciliation for 2026-12-01 to 2026-12-14, and one paid order in that range never had its confirmation page rendered
 - **THEN** that order is listed with its reference, date, current state, computed value and the reason "confirmation never viewed"
 
 #### Scenario: Held order that is now paid
-- **WHEN** an order was held at view time and is now in a purchase state, with no later render
+- **WHEN** an order was held at view time and its current state is no longer blocked, with no later render
 - **THEN** it is listed with the reason "held at view time" and the state recorded at that time
 
 #### Scenario: Invalid range

@@ -30,6 +30,9 @@
 - [ ] 4.5 Add Playwright e2e on the Docker stack: confirmation reload, second browser context, cleared storage, two parallel requests (`Promise.all`), unpaid state then state change then reload, no cookie or storage key written for the purchase; verify all green
 - [ ] 4.6 Add e2e for direct mode: Ads `conversion` sent once with the claimed purchase, none on reload, none for a held order, none with funnel events; verify green
 
+- [ ] 4.7 (2.0.1, D17) Write red tests for the block list: gate unit tests, `09` return before the payment notification, failed and cancelled orders, a held order paid later, an empty list, the admin save; `03-checkout` without its bank-wire setup change; `01-upgrade` from 6263eaa to 2.0.1. Fix `helpers.chooseConsent()` for the two-screen banner in its own commit
+- [ ] 4.8 (2.0.1, D17) Implement the block list, `upgrade-2.0.1.php` and the admin tab; bump the version to 2.0.1; verify 4.7 and the full suite green and build the zip
+
 ## 5. Consent reading and user data
 
 - [ ] 5.1 Write red PHPUnit tests for `readConsentSignals()` (granted, denied, no decision, malformed cookie, required categories, OR-combine), pinned against the results of JS `getStatus()` for the same fixtures, then implement until green

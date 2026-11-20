@@ -3,7 +3,8 @@
  * scm_cookieconsent — purchase order-state gate
  *
  * Pure PHP (no PrestaShop calls): decides whether an order in a given state may
- * produce the purchase event.
+ * produce the purchase event. Block list: every state above zero is allowed
+ * except the configured failed states (error, cancelled, refunded).
  *
  * @author    SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl>
  * @copyright 2026 SCM Jakub Berechowski
@@ -15,11 +16,11 @@ final class ScmPurchaseStateGate
     const ID_PATTERN = '/^[1-9][0-9]{0,9}$/';
 
     /** @var int[] */
-    private $purchaseStateIds;
+    private $blockedStateIds;
 
-    public function __construct(array $purchaseStateIds)
+    public function __construct(array $blockedStateIds)
     {
-        $this->purchaseStateIds = self::parse(self::serialize($purchaseStateIds));
+        $this->blockedStateIds = self::parse(self::serialize($blockedStateIds));
     }
 
     /** @return int[] */
@@ -51,20 +52,14 @@ final class ScmPurchaseStateGate
     }
 
     /**
-     * @param array $orderStates rows with id_order_state and paid
-     * @param int[] $excludedIds
+     * @param array $configuredIds raw Configuration values of the failed-state keys (unset reads as 0)
      * @return int[]
      */
-    public static function defaultStateIds(array $orderStates, array $excludedIds)
+    public static function defaultBlockedIds(array $configuredIds)
     {
-        $excluded = array_map('intval', $excludedIds);
-        $ids = [];
-        foreach ($orderStates as $state) {
-            $id = (int) $state['id_order_state'];
-            if ((int) $state['paid'] === 1 && !in_array($id, $excluded, true)) {
-                $ids[] = $id;
-            }
-        }
+        $ids = array_filter(array_map('intval', $configuredIds), function ($id) {
+            return $id > 0;
+        });
 
         return self::uniqueAscending($ids);
     }
@@ -73,7 +68,7 @@ final class ScmPurchaseStateGate
     {
         $id = (int) $currentStateId;
 
-        return $id > 0 && in_array($id, $this->purchaseStateIds, true);
+        return $id > 0 && !in_array($id, $this->blockedStateIds, true);
     }
 
     private static function uniqueAscending(array $ids)

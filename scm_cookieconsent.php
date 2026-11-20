@@ -23,8 +23,8 @@ class Scm_Cookieconsent extends Module
     const TABLE_LANG     = 'scm_cookie_categories_lang';
     const TABLE_PURCHASE = 'scm_cookie_purchase';
     const CONFIG_PREFIX  = 'SCM_COOKIE_';
-    const PURCHASE_STATES_KEY = 'SCM_COOKIE_PURCHASE_STATES';
-    const PURCHASE_STATES_SAVED_KEY = 'SCM_COOKIE_PURCHASE_STATES_SAVED';
+    const PURCHASE_BLOCKED_STATES_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
+    const PURCHASE_BLOCKED_SAVED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
     const EMIT_FROM_KEY = 'SCM_COOKIE_EMIT_FROM';
     const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
 
@@ -82,7 +82,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '2.0.0';
+        $this->version       = '2.0.1';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -559,7 +559,7 @@ class Scm_Cookieconsent extends Module
             'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN', 'SHOW_FOOTER_LINK',
             'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
             'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
-            'PURCHASE_STATES', 'PURCHASE_STATES_SAVED', 'EMIT_FROM',
+            'PURCHASE_BLOCKED_STATES', 'PURCHASE_BLOCKED_SAVED', 'EMIT_FROM',
         ];
     }
 
@@ -594,9 +594,9 @@ class Scm_Cookieconsent extends Module
             'META_PIXEL_ID' => '',
             'CLARITY_ID'    => '',
 
-            // Conversions: purchase is sent only for these order states
-            'PURCHASE_STATES'       => $this->defaultPurchaseStates(),
-            'PURCHASE_STATES_SAVED' => '0',
+            // Conversions: purchase is sent for every order except these failed states
+            'PURCHASE_BLOCKED_STATES' => $this->defaultBlockedPurchaseStates(),
+            'PURCHASE_BLOCKED_SAVED'  => '0',
             'EMIT_FROM'             => date(self::DATE_TIME_FORMAT),
         ];
 
@@ -687,7 +687,7 @@ class Scm_Cookieconsent extends Module
             'scm_texts'          => $texts,
             'scm_categories'     => $this->getAllCategories(),
             'scm_order_states'   => $this->getOrderStatesForEmployee(),
-            'scm_purchase_state_ids' => ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)),
+            'scm_blocked_state_ids' => ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)),
             'scm_edit_category'  => $editId ? $this->getCategory($editId) : null,
             'scm_form_action'    => AdminController::$currentIndex . '&configure=' . $this->name . '&token=' . Tools::getAdminTokenLite('AdminModules'),
             'scm_position_options' => [
@@ -841,14 +841,15 @@ class Scm_Cookieconsent extends Module
             return $this->displayError($this->l('Nieprawidłowa data rozpoczęcia wysyłki zakupów. Użyj formatu RRRR-MM-DD GG:MM:SS; nic nie zostało zapisane.'));
         }
 
-        $submitted = Tools::getValue(self::PURCHASE_STATES_KEY);
+        $submitted = Tools::getValue(self::PURCHASE_BLOCKED_STATES_KEY);
         $submitted = is_array($submitted) ? array_map('intval', $submitted) : [];
         $knownIds  = array_map('intval', array_column($this->getOrderStatesForEmployee(), 'id_order_state'));
 
         $stateList = ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)));
-        $saved = Configuration::updateValue(self::PURCHASE_STATES_KEY, $stateList)
+        // An empty list is stored as '' (PrestaShop saves NULL); readers treat both as empty.
+        $saved = Configuration::updateValue(self::PURCHASE_BLOCKED_STATES_KEY, $stateList)
             && Configuration::updateValue(self::EMIT_FROM_KEY, $emitFrom)
-            && Configuration::updateValue(self::PURCHASE_STATES_SAVED_KEY, '1');
+            && Configuration::updateValue(self::PURCHASE_BLOCKED_SAVED_KEY, '1');
         if (!$saved) {
             return $this->displayError($this->l('Nie udało się zapisać ustawień konwersji.'));
         }
@@ -873,20 +874,19 @@ class Scm_Cookieconsent extends Module
     }
 
     /**
-     * Order states that count as paid, minus refunded, cancelled and payment-error ones.
-     * Seeds the purchase list at install and upgrade; public for the upgrade script.
+     * Payment error, cancelled and refunded states: the purchase is never sent for them.
+     * Seeds the block list at install and upgrade; public for the upgrade script.
      *
      * @return string canonical comma-separated state ids
      */
-    public function defaultPurchaseStates()
+    public function defaultBlockedPurchaseStates()
     {
-        $excluded = [];
-        foreach (['PS_OS_REFUND', 'PS_OS_CANCELED', 'PS_OS_ERROR'] as $stateKey) {
-            $excluded[] = (int) Configuration::get($stateKey);
+        $configured = [];
+        foreach (['PS_OS_ERROR', 'PS_OS_CANCELED', 'PS_OS_REFUND'] as $stateKey) {
+            $configured[] = Configuration::get($stateKey);
         }
-        $states = OrderState::getOrderStates((int) Configuration::get('PS_LANG_DEFAULT'));
 
-        return ScmPurchaseStateGate::serialize(ScmPurchaseStateGate::defaultStateIds($states, $excluded));
+        return ScmPurchaseStateGate::serialize(ScmPurchaseStateGate::defaultBlockedIds($configured));
     }
 
     /** A posted field as trimmed text; arrays (name[]=x) and missing fields give '' so validation reports them. */
@@ -2112,7 +2112,7 @@ class Scm_Cookieconsent extends Module
             $ledger = $this->purchaseLedger();
             $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
 
-            $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_STATES_KEY)));
+            $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)));
             if (!$gate->allows((int) $order->current_state)) {
                 return null;
             }

@@ -322,26 +322,32 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 - **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
 - **Do not add Clarity in GTM as well.** If a Clarity tag is already on the page, from GTM or from the theme, the module does not load a second one. It sends its consent calls to the existing tag.
 
-## Conversions and order states (2.0.0)
+## Conversions and order states (2.0.1)
 
-The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page only when the order's **current status** is checked in the **Conversions** tab. An order in any other status (for example an unpaid bank transfer) sends nothing.
+The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page for **every order**, unless the order's **current status** is checked in the **Conversions** tab. Checked statuses form a **block list**: an order in a checked status sends nothing.
 
-- On install and upgrade the list is seeded with the statuses marked *paid* in PrestaShop, minus refunded, cancelled and payment error. The tab shows a warning (*Sprawdź listę statusów*) until you save it once.
-- **Check the statuses of your payment modules explicitly.** Statuses added by modules such as Tpay (for example *payment accepted*) have module-specific names and may not be marked as paid, so they are not in the default list.
-- **Leave awaiting-payment statuses unchecked** (bank transfer, cash on delivery not yet paid, awaiting Tpay payment).
-- With no status checked, no purchase is sent at all; the tab says so (*Żaden zakup nie zostanie wysłany*).
+- On install and upgrade the block list holds the PrestaShop statuses *payment error*, *cancelled* and *refunded*. The tab shows a warning (*Sprawdź listę statusów*) until you save it once.
+- **Tick a Tpay error status by hand** if Tpay adds its own failed-payment status.
+- **Do not tick awaiting-payment statuses** (Tpay, bank transfer, cash on delivery). Tpay sends the buyer back to the confirmation page before it confirms the payment, so an order is usually still unpaid at that moment, and blocking it would lose the conversion.
+- An empty list blocks nothing; every order sends a purchase.
 - **Once per order.** The module keeps a small ledger table (`scm_cookie_purchase`, one row per order). The first time the confirmation page is opened for an order in a checked status, the purchase (and the direct Google Ads conversion) is sent and the order is marked as emitted. Reloads, other browsers and concurrent opens send nothing more.
-- **Held orders.** An order opened while its status is not checked (for example awaiting payment) is recorded as *held* and sends nothing. When its status becomes checked and the confirmation page is opened again, the purchase is sent once. The module does not send purchases without a page view.
+- **Held orders.** An order opened while its status is checked (for example cancelled) is recorded as *held* and sends nothing. When its status is no longer checked and the confirmation page is opened again, the purchase is sent once. The module does not send purchases without a page view.
 - **Emission start time.** Orders placed before the *Zakupy od* time in the Conversions tab (default: the moment of install or upgrade) never send a purchase and get no ledger row, so old orders do not reappear after an upgrade. The value must be a valid `RRRR-MM-DD GG:MM:SS` date in shop time; an invalid value saves nothing.
 - The list is saved by a POST request from the module page in the back office and is protected by the standard back-office token and access rights.
 
+## Upgrade to 2.0.1
+
+2.0.0 sent a purchase only for an allow list of paid statuses. That lost conversions: Tpay returns the buyer before its payment notification marks the order paid, and bank transfer and cash on delivery are always unpaid at that moment. 2.0.1 inverts the gate into a block list (see above).
+
+- The upgrade adds `SCM_COOKIE_PURCHASE_BLOCKED_STATES` (payment error, cancelled, refunded) and `SCM_COOKIE_PURCHASE_BLOCKED_SAVED` (`0`) only when they are missing, and removes the 2.0.0 keys `SCM_COOKIE_PURCHASE_STATES` and `SCM_COOKIE_PURCHASE_STATES_SAVED`. Ledger rows and the emission start time are not changed.
+- After the upgrade, open the **Conversions** tab, review the list, tick a Tpay error status if Tpay has one, and save.
+
 ## Upgrade to 2.0.0 (BREAKING)
 
-**Breaking change:** the purchase event and the module's Google Ads conversion are no longer sent for orders outside the checked order states. Before 2.0.0 they were sent for every order that reached the confirmation page, including unpaid ones.
+**Breaking change:** the purchase event and the module's Google Ads conversion were gated by order status, with an allow list of paid states (replaced by a block list in 2.0.1). Before 2.0.0 they were sent for every order that reached the confirmation page.
 
-- The upgrade adds `SCM_COOKIE_PURCHASE_STATES` (the paid states minus refund, cancelled and payment error) and `SCM_COOKIE_PURCHASE_STATES_SAVED` (`0`) only when they are missing. Consent categories, banner texts and Consent Mode settings are not changed.
+- Superseded by 2.0.1: the order-state allow list this version introduced is now a block list, and its two configuration keys are removed. Consent categories, banner texts and Consent Mode settings are not changed.
 - The upgrade creates the ledger table `scm_cookie_purchase` and sets `SCM_COOKIE_EMIT_FROM` to the time of the upgrade when it has no value, so orders placed before the upgrade do not send a purchase.
-- After the upgrade, open the **Conversions** tab, check the statuses of your payment modules (for example Tpay) and save, otherwise purchases from those orders are not reported.
 
 - Friction, engagement and Clarity events (first built as 1.9.0 on a separate branch, released with 2.0.0): the upgrade adds the configuration key `SCM_COOKIE_CLARITY_ID` (empty, so Clarity stays off) when it is missing and registers the hook `actionNewsletterRegistrationAfter`, used to send `generate_lead` for newsletter sign-ups.
 - After the upgrade, register the custom dimensions and mark `generate_lead` as a key event in GA4 (see above). Add the Clarity ID only if you use Clarity, and then update the analytics category text and the privacy policy.

@@ -890,23 +890,16 @@
     <form method="post" id="scm-conversions-form" action="{$scm_form_action}&scm_tab=conversions" class="scm-form panel">
         <div class="panel-heading"><i class="icon-shopping-cart"></i> {l s='Konwersje — statusy zamówień' mod='scm_cookieconsent'}</div>
 
-        {if $scm_config.PURCHASE_STATES_SAVED != '1'}
+        {if $scm_config.PURCHASE_BLOCKED_SAVED != '1'}
         <div class="alert alert-warning" id="scm-warning-states-unreviewed">
             <i class="icon-warning"></i>
-            {l s='Sprawdź listę statusów — domyślnie zaznaczono statusy opłacone, ale statusy modułów płatności (np. Tpay) mogą mieć inne nazwy. Lista nie była jeszcze zapisana.' mod='scm_cookieconsent'}
-        </div>
-        {/if}
-
-        {if empty($scm_purchase_state_ids)}
-        <div class="alert alert-warning" id="scm-warning-no-purchase-states">
-            <i class="icon-warning"></i>
-            {l s='Żaden zakup nie zostanie wysłany — nie zaznaczono żadnego statusu zamówienia.' mod='scm_cookieconsent'}
+            {l s='Sprawdź listę statusów — domyślnie zablokowane są statusy: błąd płatności, anulowane i zwrócone. Jeśli Tpay ma własny status błędu płatności, zaznacz go ręcznie. Lista nie była jeszcze zapisana.' mod='scm_cookieconsent'}
         </div>
         {/if}
 
         <div class="alert alert-info">
             <i class="icon-info-circle"></i>
-            {l s='Zdarzenie zakupu (purchase) i konwersja Google Ads są wysyłane tylko dla zamówień, których bieżący status jest zaznaczony poniżej. Statusy modułów płatności, takich jak Tpay, zaznacz jawnie. Statusy oczekiwania na płatność (np. przelew bankowy, płatność przy odbiorze nieopłacona) pozostaw niezaznaczone.' mod='scm_cookieconsent'}
+            {l s='Zdarzenie zakupu (purchase) i konwersja Google Ads są wysyłane dla każdego zamówienia, chyba że jego bieżący status jest zaznaczony poniżej. NIE zaznaczaj statusów oczekiwania na płatność (Tpay, przelew bankowy, płatność przy odbiorze), ponieważ Tpay odsyła kupującego na stronę potwierdzenia, zanim potwierdzi płatność.' mod='scm_cookieconsent'}
         </div>
 
         <fieldset class="scm-fieldset">
@@ -919,11 +912,11 @@
         </fieldset>
 
         <fieldset class="scm-fieldset">
-            <legend>{l s='Statusy, dla których wysyłamy zakup' mod='scm_cookieconsent'}</legend>
+            <legend>{l s='Statusy blokujące zakup (zakup nie jest wysyłany)' mod='scm_cookieconsent'}</legend>
             {foreach from=$scm_order_states item=orderState}
             <div class="checkbox">
-                <label for="scm-purchase-state-{$orderState.id_order_state|intval}">
-                    <input type="checkbox" name="SCM_COOKIE_PURCHASE_STATES[]" value="{$orderState.id_order_state|intval}" id="scm-purchase-state-{$orderState.id_order_state|intval}" {if in_array($orderState.id_order_state|intval, $scm_purchase_state_ids)}checked{/if}>
+                <label for="scm-blocked-state-{$orderState.id_order_state|intval}">
+                    <input type="checkbox" name="SCM_COOKIE_PURCHASE_BLOCKED_STATES[]" value="{$orderState.id_order_state|intval}" id="scm-blocked-state-{$orderState.id_order_state|intval}" {if in_array($orderState.id_order_state|intval, $scm_blocked_state_ids)}checked{/if}>
                     {$orderState.name|escape:'htmlall':'UTF-8'}
                 </label>
             </div>

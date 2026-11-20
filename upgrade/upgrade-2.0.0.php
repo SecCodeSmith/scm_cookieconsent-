@@ -2,12 +2,10 @@
 /**
  * scm_cookieconsent — upgrade to 2.0.0
  *
- * Payment guard: the purchase event (and the module's Google Ads conversion) is
- * sent only for orders whose current state is in the configured list. Adds the
- * two settings only when they are missing: the list is seeded with the paid
- * states (minus refund, cancelled and payment error) and flagged as not yet
- * reviewed. Also creates the purchase ledger table and sets the emission start
- * time to now when no non-empty value exists.
+ * Payment guard ledger: creates the purchase ledger table and sets the emission
+ * start time to now when no non-empty value exists. The order-state setting is
+ * not handled here: 2.0.0 first used an allow list, replaced in 2.0.1 by a block
+ * list (see upgrade-2.0.1.php).
  *
  * Friction, engagement and Clarity events: registers actionNewsletterRegistrationAfter
  * and adds the empty SCM_COOKIE_CLARITY_ID key. That work was first numbered 1.9.0
@@ -31,13 +29,6 @@ function upgrade_module_2_0_0($module)
     }
     if (!$module->registerHook('actionNewsletterRegistrationAfter')) {
         return false;
-    }
-
-    if (!Configuration::hasKey('SCM_COOKIE_PURCHASE_STATES')) {
-        Configuration::updateValue('SCM_COOKIE_PURCHASE_STATES', $module->defaultPurchaseStates(), true);
-    }
-    if (!Configuration::hasKey('SCM_COOKIE_PURCHASE_STATES_SAVED')) {
-        Configuration::updateValue('SCM_COOKIE_PURCHASE_STATES_SAVED', '0', true);
     }
 
     if (!Db::getInstance()->execute(Scm_Cookieconsent::purchaseTableSql())) {

@@ -16,6 +16,7 @@ require_once dirname(__FILE__) . '/classes/ScmPurchaseStateGate.php';
 require_once dirname(__FILE__) . '/classes/ScmSqlExecutor.php';
 require_once dirname(__FILE__) . '/classes/ScmPrestaShopSqlExecutor.php';
 require_once dirname(__FILE__) . '/classes/ScmPurchaseLedger.php';
+require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
 
 class Scm_Cookieconsent extends Module
 {
@@ -26,6 +27,9 @@ class Scm_Cookieconsent extends Module
     const PURCHASE_BLOCKED_STATES_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
     const PURCHASE_BLOCKED_SAVED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
     const EMIT_FROM_KEY = 'SCM_COOKIE_EMIT_FROM';
+    /** Never rendered, logged or exported: it signs the payment-status tokens. */
+    const PAYMENT_STATUS_SECRET_KEY = 'SCM_COOKIE_PAYMENT_STATUS_SECRET';
+    const PAYMENT_STATUS_SECRET_BYTES = 32;
     const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
 
     /**
@@ -82,7 +86,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '2.1.0';
+        $this->version       = '2.2.0';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -560,7 +564,7 @@ class Scm_Cookieconsent extends Module
             'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
             'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN', 'SHOW_FOOTER_LINK',
             'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_CHECKOUT_LABEL', 'ADS_FORCE_DIRECT',
+            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_CHECKOUT_LABEL', 'ADS_PAID_LABEL', 'ADS_FORCE_DIRECT',
             'PURCHASE_BLOCKED_STATES', 'PURCHASE_BLOCKED_SAVED', 'EMIT_FROM',
         ];
     }
@@ -593,6 +597,7 @@ class Scm_Cookieconsent extends Module
             'ADS_ID'        => '',
             'ADS_CONVERSION_LABEL' => '',
             'ADS_CHECKOUT_LABEL' => '',
+            'ADS_PAID_LABEL' => '',
             'ADS_FORCE_DIRECT'     => 0,
             'META_PIXEL_ID' => '',
             'CLARITY_ID'    => '',
@@ -606,6 +611,7 @@ class Scm_Cookieconsent extends Module
         foreach ($defaults as $key => $value) {
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
+        Configuration::updateValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -633,6 +639,7 @@ class Scm_Cookieconsent extends Module
         foreach ($keys as $key) {
             Configuration::deleteByName(self::CONFIG_PREFIX . $key);
         }
+        Configuration::deleteByName(self::PAYMENT_STATUS_SECRET_KEY);
 
         return true;
     }
@@ -910,6 +917,7 @@ class Scm_Cookieconsent extends Module
         // Conversion labels are case-sensitive — never uppercase them.
         $label = self::postedText(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL');
         $checkoutLabel = self::postedText(self::CONFIG_PREFIX . 'ADS_CHECKOUT_LABEL');
+        $paidLabel = self::postedText(self::CONFIG_PREFIX . 'ADS_PAID_LABEL');
         $force = (int) Tools::getValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') ? 1 : 0;
 
         $errors = [];
@@ -941,6 +949,12 @@ class Scm_Cookieconsent extends Module
         if ($checkoutLabel !== '' && $ads === '') {
             $errors[] = $this->l('Etykieta konwersji (rozpoczęcie zakupu) wymaga podania identyfikatora konwersji Google Ads (AW-…).');
         }
+        if ($paidLabel !== '' && !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $paidLabel)) {
+            $errors[] = $this->l('Etykieta konwersji (płatność zakończona) może zawierać tylko litery, cyfry, „_” i „-” (4–40 znaków) — wpisz część po ukośniku z send_to, np. AbCdEfGh_123.');
+        }
+        if ($paidLabel !== '' && $ads === '') {
+            $errors[] = $this->l('Etykieta konwersji (płatność zakończona) wymaga podania identyfikatora konwersji Google Ads (AW-…).');
+        }
 
         if ($errors) {
             return $this->displayError(implode('<br>', $errors));
@@ -953,6 +967,7 @@ class Scm_Cookieconsent extends Module
         Configuration::updateValue(self::CONFIG_PREFIX . 'CLARITY_ID', $clarity);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL', $label);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CHECKOUT_LABEL', $checkoutLabel);
+        Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_PAID_LABEL', $paidLabel);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT', $force);
 
         $output = $this->displayConfirmation($this->l('Ustawienia integracji zostały zapisane.'));
@@ -967,7 +982,7 @@ class Scm_Cookieconsent extends Module
             $output .= $this->displayWarning($this->l('Podano identyfikator Google Ads bez etykiety konwersji — konwersje NIE będą rejestrowane, dopóki nie wpiszesz etykiety (zakup).'));
         }
         if ($gtm !== '' && $force) {
-            $output .= $this->displayWarning($this->l('Włączono bezpośrednie wysyłanie konwersji Google Ads przy aktywnym GTM. Upewnij się, że tagi konwersji Google Ads (zakup oraz rozpoczęcie zakupu) NIE są również skonfigurowane w kontenerze GTM — inaczej konwersje będą liczone podwójnie.'));
+            $output .= $this->displayWarning($this->l('Włączono bezpośrednie wysyłanie konwersji Google Ads przy aktywnym GTM. Upewnij się, że tagi konwersji Google Ads (zakup, rozpoczęcie zakupu oraz płatność zakończona) NIE są również skonfigurowane w kontenerze GTM — inaczej konwersje będą liczone podwójnie.'));
         }
         if ($force && $ads === '') {
             $output .= $this->displayInformation($this->l('Opcja bezpośredniego wysyłania konwersji nie ma efektu bez identyfikatora Google Ads.'));
@@ -1350,6 +1365,7 @@ class Scm_Cookieconsent extends Module
             'metaPixelId' => trim((string) $cfg['META_PIXEL_ID']),
             'adsConversionLabel' => trim((string) $cfg['ADS_CONVERSION_LABEL']),
             'adsCheckoutLabel'   => trim((string) $cfg['ADS_CHECKOUT_LABEL']),
+            'adsPaidLabel'       => trim((string) $cfg['ADS_PAID_LABEL']),
             'adsForceDirect'     => (bool) (int) $cfg['ADS_FORCE_DIRECT'],
             'clarityId'          => trim((string) $cfg['CLARITY_ID']),
             'clarityMask'        => self::clarityMaskApplies($pageType, $this->context->controller),
@@ -2097,13 +2113,66 @@ class Scm_Cookieconsent extends Module
         }
 
         $purchase = $this->claimPurchase($order);
+        $paymentWait = $this->renderPaymentWait($order);
         if ($purchase === null) {
-            return '';
+            return $paymentWait;
         }
 
         $this->context->smarty->assign('scm_purchase', $this->jsonForScript($purchase));
 
-        return $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
+        return $paymentWait . $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
+    }
+
+    /**
+     * The payment-complete waiter does not depend on the purchase claim: it is shown on every
+     * view of a recorded order, and the status endpoint decides what is still to be reported.
+     */
+    private function renderPaymentWait(Order $order)
+    {
+        if (!$this->sendsPaymentCompleteConversion() || self::orderPredatesEmissionStart($order)) {
+            return '';
+        }
+
+        try {
+            if ($this->purchaseLedger()->find((int) $order->id) === null) {
+                return '';
+            }
+            $token = $this->paymentStatusToken()->issue((int) $order->id);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: payment status token unavailable (' . get_class($e) . ')', 3);
+
+            return '';
+        }
+
+        $this->context->smarty->assign([
+            'scm_payment_status_url'   => $this->context->link->getModuleLink($this->name, 'paymentstatus'),
+            'scm_payment_status_token' => $token,
+            'scm_module_dir'           => $this->_path,
+            'scm_module_version'       => $this->version,
+        ]);
+
+        return $this->display(__FILE__, 'views/templates/hook/ads_payment_wait.tpl');
+    }
+
+    /** The module is the Ads sender for the paid label: the same rule as the checkout conversion. */
+    private function sendsPaymentCompleteConversion()
+    {
+        return (int) Configuration::get(self::CONFIG_PREFIX . 'GCM_ENABLED') === 1
+            && trim((string) Configuration::get(self::CONFIG_PREFIX . 'ADS_ID')) !== ''
+            && trim((string) Configuration::get(self::CONFIG_PREFIX . 'ADS_PAID_LABEL')) !== ''
+            && (trim((string) Configuration::get(self::CONFIG_PREFIX . 'GTM_ID')) === ''
+                || (int) Configuration::get(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') === 1);
+    }
+
+    /** Composition root for the status endpoint: the front controller asks the module for its collaborators. */
+    public function paymentStatusToken()
+    {
+        return new ScmPaymentStatusToken((string) Configuration::get(self::PAYMENT_STATUS_SECRET_KEY), 'time');
+    }
+
+    public static function newPaymentStatusSecret()
+    {
+        return bin2hex(random_bytes(self::PAYMENT_STATUS_SECRET_BYTES));
     }
 
     /**
@@ -2124,8 +2193,7 @@ class Scm_Cookieconsent extends Module
             $ledger = $this->purchaseLedger();
             $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
 
-            $gate = new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)));
-            if (!$gate->allows((int) $order->current_state)) {
+            if (!$this->purchaseStateGate()->allows((int) $order->current_state)) {
                 return null;
             }
 
@@ -2140,8 +2208,13 @@ class Scm_Cookieconsent extends Module
         }
     }
 
+    public function purchaseStateGate()
+    {
+        return new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)));
+    }
+
     /** Fails closed: a missing or malformed start time sends nothing. */
-    private static function orderPredatesEmissionStart(Order $order)
+    public static function orderPredatesEmissionStart(Order $order)
     {
         $emitFrom = (string) Configuration::get(self::EMIT_FROM_KEY);
         if (!self::isValidDateTime($emitFrom)) {
@@ -2151,7 +2224,7 @@ class Scm_Cookieconsent extends Module
         return strcmp((string) $order->date_add, $emitFrom) < 0;
     }
 
-    private function purchaseLedger()
+    public function purchaseLedger()
     {
         return new ScmPurchaseLedger(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_PURCHASE);
     }

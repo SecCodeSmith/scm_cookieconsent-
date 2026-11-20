@@ -1,0 +1,123 @@
+<?php
+/**
+ * scm_cookieconsent — payment status endpoint for the Google Ads payment-complete conversion
+ *
+ * POST only, signed token required. Answers pending / paid / done / stop for the one order the
+ * token names; every check is counted per order and the paid claim is spent once.
+ *
+ * @author    SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl>
+ * @copyright 2026 SCM Jakub Berechowski
+ * @license   SecCodeSmith Commercial License v1.1
+ */
+
+if (!defined('_PS_VERSION_')) {
+    exit;
+}
+
+class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontController
+{
+    const STATUS_PENDING = 'pending';
+    const STATUS_PAID    = 'paid';
+    const STATUS_DONE    = 'done';
+    const STATUS_STOP    = 'stop';
+    const STATUS_ERROR   = 'error';
+
+    const HTTP_OK                 = 200;
+    const HTTP_FORBIDDEN          = 403;
+    const HTTP_METHOD_NOT_ALLOWED = 405;
+
+    const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+
+    public $ajax = true;
+
+    /** Every path ends in sendJson(), so no template is ever rendered. */
+    public function postProcess()
+    {
+        if (!$this->isPostRequest()) {
+            $this->sendJson(self::HTTP_METHOD_NOT_ALLOWED, ['status' => self::STATUS_ERROR], ['Allow: POST']);
+        }
+
+        $tokenValue = Tools::getValue('token');
+        $idOrder    = $this->module->paymentStatusToken()->verify(is_string($tokenValue) ? $tokenValue : null);
+        if ($idOrder === 0) {
+            $this->forbidden();
+        }
+
+        try {
+            $this->answerForOrder($idOrder);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: payment status failed (' . get_class($e) . ')', 3);
+            $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_STOP]);
+        }
+    }
+
+    private function isPostRequest()
+    {
+        return isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST';
+    }
+
+    private function forbidden()
+    {
+        $this->sendJson(self::HTTP_FORBIDDEN, ['status' => self::STATUS_ERROR]);
+    }
+
+    private function answerForOrder($idOrder)
+    {
+        $order  = new Order($idOrder);
+        $ledger = $this->module->purchaseLedger();
+        $row    = Validate::isLoadedObject($order) ? $ledger->find($idOrder) : null;
+        if ($row === null) {
+            $this->forbidden();
+        }
+
+        if (Scm_Cookieconsent::orderPredatesEmissionStart($order)) {
+            $this->answer(self::STATUS_STOP);
+        }
+        if (!$ledger->countPaidCheck($idOrder, ScmPurchaseLedger::MAX_PAID_CHECKS)) {
+            $this->answer(self::STATUS_STOP);
+        }
+        if (!empty($row['paid_emitted_at'])) {
+            $this->answer(self::STATUS_DONE);
+        }
+        if (!$this->module->purchaseStateGate()->allows((int) $order->current_state)) {
+            $this->answer(self::STATUS_STOP);
+        }
+        if (!$order->hasBeenPaid()) {
+            $this->answer(self::STATUS_PENDING);
+        }
+        if (!$ledger->claimPaid($idOrder, date(Scm_Cookieconsent::DATE_TIME_FORMAT))) {
+            $this->answer(self::STATUS_DONE);
+        }
+
+        $this->answer(self::STATUS_PAID, ['conversion' => $this->conversionOf($order)]);
+    }
+
+    private function conversionOf(Order $order)
+    {
+        $currency = new Currency((int) $order->id_currency);
+
+        return [
+            'value'          => round((float) $order->total_paid_tax_incl, 2),
+            'currency'       => (string) $currency->iso_code,
+            'transaction_id' => (string) $order->reference,
+        ];
+    }
+
+    private function answer($status, array $extra = [])
+    {
+        $this->sendJson(self::HTTP_OK, array_merge(['status' => $status], $extra));
+    }
+
+    private function sendJson($httpCode, array $body, array $extraHeaders = [])
+    {
+        http_response_code($httpCode);
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        header('X-Robots-Tag: noindex');
+        foreach ($extraHeaders as $header) {
+            header($header);
+        }
+
+        die(json_encode($body, self::JSON_FLAGS));
+    }
+}

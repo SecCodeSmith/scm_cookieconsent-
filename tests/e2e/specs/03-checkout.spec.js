@@ -1,26 +1,20 @@
 // Tasks 4.2 / 6.4 (checkout part) - cart, checkout funnel and purchase events on a real storefront.
-const { test, expect, stack, setMode, sql, go, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier } = require('./helpers');
+const { test, expect, setMode, sql, go, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier } = require('./helpers');
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 240_000));
 
-// The bank-wire order of the journey is unpaid, so the payment guard intentionally suppresses its
-// purchase. This spec tests the funnel, not the state policy: it lists the bank-wire state as a purchase state.
-let purchaseStatesBefore = null;
-
+// The bank-wire order of the journey is still awaiting payment when the buyer lands on the confirmation
+// page. The block list (default: error, cancelled, refund) does not hold it, so its purchase is sent with
+// the module's own defaults: no configuration workaround here.
 test.beforeAll(() => {
   setMode('gtag');
   createVoucher('E2E10', 10);
-  const stored = sql("SELECT value FROM ps_configuration WHERE name='SCM_COOKIE_PURCHASE_STATES'");
-  purchaseStatesBefore = stored.length ? stored[0][0] : null;
+  const blocked = sql("SELECT value FROM ps_configuration WHERE name='SCM_COOKIE_PURCHASE_BLOCKED_STATES'");
+  expect(blocked.length, 'the module seeds SCM_COOKIE_PURCHASE_BLOCKED_STATES').toBe(1);
+  const blockedIds = blocked[0][0].split(',').map(Number);
   const [bankWire] = sql("SELECT value FROM ps_configuration WHERE name='PS_OS_BANKWIRE'")[0];
-  const ids = new Set((purchaseStatesBefore || '').split(',').filter(Boolean).map(Number));
-  ids.add(Number(bankWire));
-  stack('config', 'PURCHASE_STATES', [...ids].sort((a, b) => a - b).join(','));
-});
-
-test.afterAll(() => {
-  if (purchaseStatesBefore !== null) { stack('config', 'PURCHASE_STATES', purchaseStatesBefore); }
+  expect(blockedIds).not.toContain(Number(bankWire));
 });
 
 const approx = (a, b) => Math.abs(a - b) < 0.011;

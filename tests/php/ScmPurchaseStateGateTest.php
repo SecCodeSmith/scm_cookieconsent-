@@ -1,6 +1,6 @@
 <?php
 /**
- * Contract: openspec/changes/fix-purchase-conversions-and-mobile-product-page/contract-payment-guard.md section 2.
+ * Contract 2.0.1: the gate is a block list. allows() is true iff the state is > 0 and not blocked.
  * ScmPurchaseStateGate is pure PHP (PHP 7.1 syntax in production, no PrestaShop calls).
  */
 use PHPUnit\Framework\TestCase;
@@ -62,78 +62,71 @@ final class ScmPurchaseStateGateTest extends TestCase
         $this->assertSame([2, 5, 11], ScmPurchaseStateGate::parse(ScmPurchaseStateGate::serialize([11, 5, 2, 5])));
     }
 
-    public function defaultStateIdsProvider()
+    public function defaultBlockedIdsProvider()
     {
-        $states = [
-            ['id_order_state' => '1', 'paid' => '0'],
-            ['id_order_state' => '2', 'paid' => '1'],
-            ['id_order_state' => '3', 'paid' => '1'],
-            ['id_order_state' => '4', 'paid' => '1'],
-            ['id_order_state' => '6', 'paid' => '1'],
-            ['id_order_state' => '7', 'paid' => '1'],
-            ['id_order_state' => '8', 'paid' => '0'],
-            ['id_order_state' => '10', 'paid' => '0'],
-        ];
-
         return [
-            'paid minus exclusions, ascending' => [$states, [6, 7, 8], [2, 3, 4]],
-            'no exclusions' => [$states, [], [2, 3, 4, 6, 7]],
-            'excluding everything paid' => [$states, [2, 3, 4, 6, 7], []],
-            'exclusion of unpaid id changes nothing' => [$states, [1, 10], [2, 3, 4, 6, 7]],
-            'unsorted input is sorted' => [
-                [
-                    ['id_order_state' => '9', 'paid' => '1'],
-                    ['id_order_state' => '2', 'paid' => '1'],
-                    ['id_order_state' => '5', 'paid' => '1'],
-                ],
-                [],
-                [2, 5, 9],
-            ],
-            'integer paid flag' => [
-                [['id_order_state' => 3, 'paid' => 1], ['id_order_state' => 4, 'paid' => 0]],
-                [],
-                [3],
-            ],
-            'no states' => [[], [1], []],
-            'no paid states' => [[['id_order_state' => '1', 'paid' => '0']], [], []],
+            'ascending and unique' => [[8, 6, 8, 2], [2, 6, 8]],
+            'numeric strings are cast' => [['6', '2'], [2, 6]],
+            'zero dropped' => [[0, 3], [3]],
+            'negative dropped' => [[-1, 4], [4]],
+            'unset configuration reads as zero' => [[0, 0, 0], []],
+            'empty configuration' => [[], []],
+            'empty strings read as zero' => [['', '5', false], [5]],
+            'single value' => [[9], [9]],
         ];
     }
 
-    /** @dataProvider defaultStateIdsProvider */
-    public function testDefaultStateIds(array $orderStates, array $excluded, array $expected)
+    /** @dataProvider defaultBlockedIdsProvider */
+    public function testDefaultBlockedIds(array $configuredIds, array $expected)
     {
-        $this->assertSame($expected, ScmPurchaseStateGate::defaultStateIds($orderStates, $excluded));
+        $this->assertSame($expected, ScmPurchaseStateGate::defaultBlockedIds($configuredIds));
+    }
+
+    public function testDefaultStateIdsIsGone()
+    {
+        $this->assertFalse(method_exists('ScmPurchaseStateGate', 'defaultStateIds'));
     }
 
     public function allowsProvider()
     {
         return [
-            'in list' => [[2, 5], 5, true],
-            'in list as numeric string' => [[2, 5], '2', true],
-            'not in list' => [[2, 5], 3, false],
-            'zero never allowed' => [[0, 2], 0, false],
+            'blocked state is refused' => [[2, 5], 5, false],
+            'blocked state as numeric string' => [[2, 5], '2', false],
+            'state outside the list is allowed' => [[2, 5], 3, true],
+            'unpaid awaiting-payment state is allowed' => [[6, 7, 8], 10, true],
+            'zero never allowed' => [[2], 0, false],
+            'zero never allowed with an empty list' => [[], 0, false],
             'negative never allowed' => [[2], -2, false],
+            'negative never allowed with an empty list' => [[], -2, false],
             'null state' => [[2], null, false],
             'non numeric state' => [[2], 'abc', false],
-            'empty list never allows' => [[], 2, false],
-            'empty list and zero' => [[], 0, false],
+            'empty list allows every state above zero' => [[], 2, true],
+            'empty list allows a large id' => [[], 2147483647, true],
+            'numeric string state outside the list' => [[2], '7', true],
         ];
     }
 
     /** @dataProvider allowsProvider */
-    public function testAllows(array $list, $currentState, $expected)
+    public function testAllows(array $blocked, $currentState, $expected)
     {
-        $gate = new ScmPurchaseStateGate($list);
+        $gate = new ScmPurchaseStateGate($blocked);
         $this->assertSame($expected, $gate->allows($currentState));
     }
 
     public function testConstructorNormalisesItsInput()
     {
         $gate = new ScmPurchaseStateGate([5, 0, -1, 5, 2]);
-        $this->assertTrue($gate->allows(2));
-        $this->assertTrue($gate->allows(5));
+        $this->assertFalse($gate->allows(2));
+        $this->assertFalse($gate->allows(5));
+        $this->assertTrue($gate->allows(3));
         $this->assertFalse($gate->allows(0));
         $this->assertFalse($gate->allows(-1));
+    }
+
+    public function testBlockedIdsDroppedByNormalisationDoNotBlock()
+    {
+        $gate = new ScmPurchaseStateGate([0, -4]);
+        $this->assertTrue($gate->allows(1));
     }
 
     public function testClassIsFinal()

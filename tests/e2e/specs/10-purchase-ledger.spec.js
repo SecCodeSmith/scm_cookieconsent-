@@ -20,8 +20,8 @@ const LEDGER_COLUMNS = [
   'id_order', 'order_reference', 'first_view_at', 'first_view_state', 'last_view_at',
   'emitted_at', 'emitted_state', 'value_basis', 'value', 'diagnostic_at',
 ];
-const STATES = 'SCM_COOKIE_PURCHASE_STATES';
-const SAVED = 'SCM_COOKIE_PURCHASE_STATES_SAVED';
+const BLOCKED = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
+const SAVED = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
 const EMIT_FROM = 'SCM_COOKIE_EMIT_FROM';
 const LONG_AGO = '2000-01-01 00:00:00';
 const SHOP_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
@@ -196,15 +196,17 @@ let order;
 let guestCookies;
 let bankWireState;
 let paidState;
+let errorState;
 
 test.beforeAll(async ({ browser }) => {
-  for (const name of [STATES, SAVED, EMIT_FROM, 'SCM_COOKIE_GTM_ID', 'SCM_COOKIE_GA4_ID', 'SCM_COOKIE_ADS_ID', 'SCM_COOKIE_ADS_CONVERSION_LABEL', 'SCM_COOKIE_ADS_FORCE_DIRECT']) {
+  for (const name of [BLOCKED, SAVED, EMIT_FROM, 'SCM_COOKIE_GTM_ID', 'SCM_COOKIE_GA4_ID', 'SCM_COOKIE_ADS_ID', 'SCM_COOKIE_ADS_CONVERSION_LABEL', 'SCM_COOKIE_ADS_FORCE_DIRECT']) {
     savedConfig[name] = configValue(name);
   }
   paidState = stateIdOf('PS_OS_PAYMENT');
   bankWireState = stateIdOf('PS_OS_BANKWIRE');
+  errorState = stateIdOf('PS_OS_ERROR');
   setMode('gtag');
-  setConfigRow(STATES, String(paidState));
+  setConfigRow(BLOCKED, String(errorState));
   setConfigRow(EMIT_FROM, LONG_AGO);
 
   const context = await browser.newContext({ baseURL: BASE_URL, locale: 'en-US' });
@@ -224,7 +226,7 @@ test.afterAll(() => {
 test.describe('order confirmation page', () => {
   test.beforeEach(async ({ context }) => {
     setMode('gtag');
-    setConfigRow(STATES, String(paidState));
+    setConfigRow(BLOCKED, String(errorState));
     setConfigRow(EMIT_FROM, LONG_AGO);
     forgetInLedger(order.idOrder);
     setOrderState(order.idOrder, paidState);
@@ -307,15 +309,15 @@ test.describe('order confirmation page', () => {
     }
   });
 
-  test('Bank-wire order: no purchase and a held row; paid and reloaded: one purchase; another reload: none', async ({ page, ga }) => {
-    setOrderState(order.idOrder, bankWireState);
+  test('Order in a blocked state: no purchase and a held row; moved out of it and reloaded: one purchase; another reload: none', async ({ page, ga }) => {
+    setOrderState(order.idOrder, errorState);
     await openConfirmation(page, ga, order.confirmationUrl);
     expect(ga.events('purchase')).toHaveLength(0);
     await expect(page.locator('script[data-scm-gcm="purchase"]')).toHaveCount(0);
     expect(ledgerRowCount(order.idOrder)).toBe(1);
     const held = ledgerRow(order.idOrder);
     expect(held.emitted).toBe(false);
-    expect(held.firstViewState).toBe(bankWireState);
+    expect(held.firstViewState).toBe(errorState);
 
     setOrderState(order.idOrder, paidState);
     await reloadConfirmation(page, ga, { clearBrowserStorage: false });
@@ -325,8 +327,24 @@ test.describe('order confirmation page', () => {
     const emitted = ledgerRow(order.idOrder);
     expect(emitted.emitted).toBe(true);
     expect(emitted.emittedState).toBe(paidState);
-    expect(emitted.firstViewState).toBe(bankWireState);
+    expect(emitted.firstViewState).toBe(errorState);
 
+    await reloadConfirmation(page, ga, { clearBrowserStorage: true });
+    expect(ga.events('purchase')).toHaveLength(0);
+    expect(ledgerRowCount(order.idOrder)).toBe(1);
+  });
+
+  test('Order awaiting payment (bank wire, not blocked): one purchase on the first view, none after it is paid', async ({ page, ga }) => {
+    setOrderState(order.idOrder, bankWireState);
+    await openConfirmation(page, ga, order.confirmationUrl);
+    const [purchase] = await ga.waitFor('purchase');
+    expect(ga.events('purchase')).toHaveLength(1);
+    expect(purchase.params.transaction_id).toBe(order.reference);
+    const row = ledgerRow(order.idOrder);
+    expect(row.emitted).toBe(true);
+    expect(row.emittedState).toBe(bankWireState);
+
+    setOrderState(order.idOrder, paidState);
     await reloadConfirmation(page, ga, { clearBrowserStorage: true });
     expect(ga.events('purchase')).toHaveLength(0);
     expect(ledgerRowCount(order.idOrder)).toBe(1);
@@ -356,7 +374,7 @@ test.describe('direct mode: Google Ads conversion follows the purchase claim', (
     setConfigRow('SCM_COOKIE_ADS_ID', ADS_ID);
     setConfigRow('SCM_COOKIE_ADS_CONVERSION_LABEL', ADS_LABEL);
     setConfigRow('SCM_COOKIE_ADS_FORCE_DIRECT', '1');
-    setConfigRow(STATES, String(paidState));
+    setConfigRow(BLOCKED, String(errorState));
     setConfigRow(EMIT_FROM, LONG_AGO);
     forgetInLedger(order.idOrder);
     setOrderState(order.idOrder, paidState);
@@ -389,8 +407,8 @@ test.describe('direct mode: Google Ads conversion follows the purchase claim', (
     expect(ledgerRow(order.idOrder).emitted).toBe(true);
   });
 
-  test('held order: no conversion', async ({ page, ga }) => {
-    setOrderState(order.idOrder, bankWireState);
+  test('held order (blocked state): no conversion', async ({ page, ga }) => {
+    setOrderState(order.idOrder, errorState);
 
     await openConfirmation(page, ga, order.confirmationUrl);
 
@@ -441,12 +459,12 @@ test.describe('back office: emission start time field', () => {
 
   test.beforeEach(() => {
     setConfigRow(EMIT_FROM, STORED);
-    setConfigRow(STATES, String(paidState));
+    setConfigRow(BLOCKED, String(errorState));
     setConfigRow(SAVED, '0');
   });
 
   test.afterEach(() => {
-    restoreConfigRow(STATES, savedConfig[STATES]);
+    restoreConfigRow(BLOCKED, savedConfig[BLOCKED]);
     restoreConfigRow(SAVED, savedConfig[SAVED]);
     setConfigRow(EMIT_FROM, LONG_AGO);
   });
@@ -469,17 +487,17 @@ test.describe('back office: emission start time field', () => {
     await expect(admin.locator('#scm-emit-from')).toHaveValue(hostile);
   });
 
-  test('a valid save stores the date together with the states', async () => {
+  test('a valid save stores the date together with the blocked states', async () => {
     const valid = '2031-05-06 07:08:09';
     const shipped = stateIdOf('PS_OS_SHIPPING');
     await openTab();
 
     await admin.locator('#scm-emit-from').fill(valid);
-    await admin.locator(`#scm-purchase-state-${shipped}`).check();
+    await admin.locator(`#scm-blocked-state-${shipped}`).check();
     await submit();
 
     expect(configValue(EMIT_FROM)).toBe(valid);
-    expect(configValue(STATES)).toBe([paidState, shipped].sort((a, b) => a - b).join(','));
+    expect(configValue(BLOCKED)).toBe([errorState, shipped].sort((a, b) => a - b).join(','));
     await expect(admin.locator('body')).toContainText('Ustawienia konwersji zostały zapisane.');
     await expect(admin.locator('#scm-emit-from')).toHaveValue(valid);
   });
@@ -505,13 +523,13 @@ test.describe('back office: emission start time field', () => {
       await expect(admin.locator('#scm-emit-from')).toHaveCount(1);
 
       await admin.locator('#scm-emit-from').fill(value);
-      await admin.locator(`#scm-purchase-state-${shipped}`).check();
+      await admin.locator(`#scm-blocked-state-${shipped}`).check();
       await submit();
 
       await expect(admin.locator('body')).toContainText(INVALID_DATE_MESSAGE);
       await expect(admin.locator('body')).not.toContainText('Ustawienia konwersji zostały zapisane.');
       expect(configValue(EMIT_FROM)).toBe(STORED);
-      expect(configValue(STATES)).toBe(String(paidState));
+      expect(configValue(BLOCKED)).toBe(String(errorState));
       expect(configValue(SAVED)).toBe('0');
     });
   }
@@ -573,7 +591,7 @@ test.describe('install, upgrade and uninstall', () => {
 
     stack('sync');
     stack('upgrade');
-    expect(moduleVersion()).toBe('2.0.0');
+    expect(moduleVersion()).toBe('2.0.1');
     expectLedgerTableAsContracted();
     expectEmitFromSetToNow();
 

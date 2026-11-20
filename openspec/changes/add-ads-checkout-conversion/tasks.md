@@ -16,7 +16,7 @@
 
 - [x] 3.1 Full suites green: PHPUnit module and integration, JS unit, bootstrap drift check, all e2e specs
 - [x] 3.2 Red team on the release (injection, authz, secrets, privacy, abuse, deps); no open high or critical
-- [ ] 3.3 Build the 2.1.0 zip and copy it to the main `dist`
+- [x] 3.3 Build the 2.1.0 zip and copy it to the main `dist`
 
 ## 4. Follow-ups from the red team (2026-11-20)
 

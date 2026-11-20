@@ -420,4 +420,26 @@ function snapshotRows(table, idColumn, columns, where) {
   });
 }
 
-module.exports = { test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };
+/**
+ * Guest journey with the bank-wire payment module (the order awaits payment); returns the confirmation URL and the order.
+ * `emailPrefix` only labels the throwaway guest address (…@example.test).
+ */
+async function placeBankWireOrder(page, emailPrefix = 'e2e-order') {
+  await addToCart(page, 1);
+  await page.goto('/cart?action=show');
+  await page.locator('.cart-detailed-actions a.btn-primary, .checkout a.btn-primary').first().click();
+  await page.waitForURL(/order/);
+  await fillGuest(page, `${emailPrefix}-${Date.now()}@example.test`);
+  await page.locator('#delivery-address').waitFor({ state: 'visible' });
+  await fillAddress(page);
+  await page.locator('#checkout-delivery-step.-current').waitFor();
+  await chooseCarrier(page, 'My carrier');
+  await page.locator('input[name="payment-option"][data-module-name="ps_wirepayment"]').check();
+  await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
+  await page.locator('#payment-confirmation button[type="submit"]:not([disabled])').click();
+  await page.waitForURL(/order-confirmation/);
+  const [row] = sql('SELECT id_order, reference, current_state FROM ps_orders ORDER BY id_order DESC LIMIT 1');
+  return { confirmationUrl: page.url(), idOrder: Number(row[0]), reference: row[1], state: Number(row[2]) };
+}
+
+module.exports = { placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

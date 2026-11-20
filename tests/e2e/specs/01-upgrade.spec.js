@@ -195,6 +195,101 @@ test('upgrade from 2.0.1 to HEAD (2.2.0) creates a missing checkout label empty 
   expect(after).toEqual(before.filter(([name]) => !addedKeys.includes(name)));
 });
 
+const PAID_LABEL_KEY = 'SCM_COOKIE_ADS_PAID_LABEL';
+const SECRET_KEY = 'SCM_COOKIE_PAYMENT_STATUS_SECRET';
+const KEPT_PAID_LABEL = 'PaId_done-1';
+const PAID_COLUMNS = ['paid_emitted_at', 'paid_checks'];
+const LEDGER_ORIGINAL_COLUMNS =
+  'id_order, order_reference, first_view_at, first_view_state, last_view_at, emitted_at, emitted_state, value_basis, value, diagnostic_at';
+const SECRET_FORMAT = /^[0-9a-f]{64}$/;
+
+const ledgerColumn = (name) => sql(`SHOW COLUMNS FROM ${LEDGER_TABLE} LIKE '${name}'`);
+const ledgerRowOfHeldOrder = () => sql(`SELECT ${LEDGER_ORIGINAL_COLUMNS} FROM ${LEDGER_TABLE} WHERE id_order=${HELD_ORDER_ID}`);
+
+/** A 2.1.0 store: no paid label, no secret, no paid ledger columns; one existing ledger row. */
+function arrangeStoreAt2_1_0() {
+  sql(`DELETE FROM ps_configuration WHERE name IN ('${PAID_LABEL_KEY}', '${SECRET_KEY}')`);
+  PAID_COLUMNS.forEach((column) => sql(`ALTER TABLE ${LEDGER_TABLE} DROP COLUMN IF EXISTS ${column}`));
+  sql(`DELETE FROM ${LEDGER_TABLE} WHERE id_order=${HELD_ORDER_ID}`);
+  sql(
+    `INSERT INTO ${LEDGER_TABLE} (id_order, order_reference, first_view_at, first_view_state, last_view_at, emitted_at, emitted_state, value_basis, value) ` +
+    `VALUES (${HELD_ORDER_ID}, 'E2EHELD01', '2026-11-01 10:00:00', 1, '2026-11-01 10:05:00', '2026-11-01 10:00:00', 1, 'gross_total', 12.5)`
+  );
+  stack('config', 'ADS_CONVERSION_LABEL', PURCHASE_LABEL);
+  stack('config', 'ADS_CHECKOUT_LABEL', KEPT_CHECKOUT_LABEL);
+  stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
+}
+
+test('Store upgraded from 2.1.0: the chain ends at 2.2.0, the paid label is empty, the secret exists, the ledger has the paid columns and keeps its row', () => {
+  arrangeStoreAt2_1_0();
+  const rowBefore = ledgerRowOfHeldOrder();
+  expect(rowBefore).toHaveLength(1);
+  PAID_COLUMNS.forEach((column) => expect(ledgerColumn(column), column + ' is absent before the upgrade').toHaveLength(0));
+
+  stack('upgrade');
+
+  expect(version()).toBe('2.2.0');
+  expect(configValue(PAID_LABEL_KEY), 'the paid label exists and is empty').toBe('');
+  expect(configValue(SECRET_KEY)).toMatch(SECRET_FORMAT);
+  expect(configValue(CHECKOUT_LABEL_KEY), 'the checkout label is unchanged').toBe(KEPT_CHECKOUT_LABEL);
+  expect(configValue(PURCHASE_LABEL_KEY), 'the purchase label is unchanged').toBe(PURCHASE_LABEL);
+
+  const [emittedAt] = ledgerColumn('paid_emitted_at');
+  expect(emittedAt.slice(0, 4).map((cell) => cell.toLowerCase())).toEqual(['paid_emitted_at', 'datetime', 'yes', '']);
+  expect(emittedAt[4]).toBe('NULL');
+  const [checks] = ledgerColumn('paid_checks');
+  expect(checks[1].toLowerCase()).toMatch(/^int(\(\d+\))? unsigned$/);
+  expect(checks[2]).toBe('NO');
+  expect(checks[4]).toBe('0');
+
+  expect(ledgerRowOfHeldOrder(), 'existing ledger rows keep their values').toEqual(rowBefore);
+  expect(sql(`SELECT IFNULL(paid_emitted_at, 'NULL'), paid_checks FROM ${LEDGER_TABLE} WHERE id_order=${HELD_ORDER_ID}`)).toEqual([['NULL', '0']]);
+});
+
+test('Upgrade repeated: a set paid label and the token secret are unchanged, the ledger row and the other labels are kept', () => {
+  const secret = configValue(SECRET_KEY);
+  expect(secret, 'the 2.1.0 upgrade test must run first').toMatch(SECRET_FORMAT);
+  stack('config', 'ADS_PAID_LABEL', KEPT_PAID_LABEL);
+  sql(`UPDATE ${LEDGER_TABLE} SET paid_emitted_at='2026-11-02 11:00:00', paid_checks=7 WHERE id_order=${HELD_ORDER_ID}`);
+  const rowBefore = ledgerRowOfHeldOrder();
+  stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
+
+  stack('upgrade');
+  stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
+  stack('upgrade');
+
+  expect(version()).toBe('2.2.0');
+  expect(configValue(PAID_LABEL_KEY)).toBe(KEPT_PAID_LABEL);
+  expect(configValue(SECRET_KEY), 'the secret is not regenerated').toBe(secret);
+  expect(configValue(CHECKOUT_LABEL_KEY)).toBe(KEPT_CHECKOUT_LABEL);
+  expect(configValue(PURCHASE_LABEL_KEY)).toBe(PURCHASE_LABEL);
+  PAID_COLUMNS.forEach((column) => expect(ledgerColumn(column), column + ' exists exactly once').toHaveLength(1));
+  expect(ledgerRowOfHeldOrder()).toEqual(rowBefore);
+  expect(sql(`SELECT paid_emitted_at, paid_checks FROM ${LEDGER_TABLE} WHERE id_order=${HELD_ORDER_ID}`)).toEqual([['2026-11-02 11:00:00', '7']]);
+});
+
+test('Upgrade from 2.1.0 creates a missing paid label empty and a missing secret, and changes no other setting', () => {
+  const secretBefore = configValue(SECRET_KEY);
+  sql(`DELETE FROM ps_configuration WHERE name='${PAID_LABEL_KEY}'`);
+  const before = sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' ORDER BY name");
+  stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
+
+  stack('upgrade');
+
+  expect(version()).toBe('2.2.0');
+  expect(configValue(PAID_LABEL_KEY)).toBe('');
+  expect(configValue(SECRET_KEY), 'an existing secret is kept').toBe(secretBefore);
+  const after = sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' ORDER BY name").filter(([name]) => name !== PAID_LABEL_KEY);
+  expect(after).toEqual(before);
+
+  sql(`DELETE FROM ps_configuration WHERE name='${SECRET_KEY}'`);
+  stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
+  stack('upgrade');
+  expect(configValue(SECRET_KEY), 'a missing secret is created').toMatch(SECRET_FORMAT);
+  expect(configValue(SECRET_KEY)).not.toBe(secretBefore);
+  sql(`DELETE FROM ${LEDGER_TABLE} WHERE id_order=${HELD_ORDER_ID}`);
+});
+
 test('Upgrade from 1.9.0 through 2.0.0 to 2.1.0: consent categories, texts and Consent Mode settings are identical', () => {
   expect(dumpBefore2_0_0, 'the 2.0.0 upgrade test must run first').toBeDefined();
   expect(consentSettingsDump()).toEqual(dumpBefore2_0_0);

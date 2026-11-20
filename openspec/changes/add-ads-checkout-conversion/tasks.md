@@ -17,3 +17,7 @@
 - [ ] 3.1 Full suites green: PHPUnit module and integration, JS unit, bootstrap drift check, all e2e specs
 - [ ] 3.2 Red team on the release (injection, authz, secrets, privacy, abuse, deps); no open high or critical
 - [ ] 3.3 Build the 2.1.0 zip and copy it to the main `dist`
+
+## 4. Follow-ups from the red team (2026-11-20)
+
+- [ ] 4.1 Make every admin save, category delete and toggle POST-only (currently only the conversions save checks the method); e2e negative test with GET + valid token

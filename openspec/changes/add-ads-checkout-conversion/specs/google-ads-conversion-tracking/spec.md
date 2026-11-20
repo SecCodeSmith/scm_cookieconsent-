@@ -16,7 +16,7 @@ The Integrations tab SHALL offer a *conversion label (checkout start)* text sett
 - **THEN** no setting is saved and an error states that a conversion ID is required
 
 ### Requirement: Checkout-start conversion event
-When an Ads ID and a checkout label are set and the Ads conversion target is `gtag`, delivering a cart's `begin_checkout` SHALL also send a Google Ads `conversion` with `send_to: <Ads ID>/<checkout label>`, the `value` and `currency` of that `begin_checkout`, and `transaction_id: checkout-<cart id>` (omitted when the cart id is unknown). It SHALL share the once-guard of `begin_checkout` and the consent rule of the purchase conversion, and SHALL NOT be sent when the GTM container is the target.
+When an Ads ID and a checkout label are set and the Ads conversion target is `gtag`, delivering a cart's `begin_checkout` SHALL also send a Google Ads `conversion` with `send_to: <Ads ID>/<checkout label>`, the `value` and `currency` of that `begin_checkout`, and `transaction_id: checkout-<cart id>`; without a known cart id it SHALL NOT be sent. It SHALL share the once-guard of `begin_checkout`, need `ad_storage` and `ad_user_data` granted when sent, and SHALL NOT be sent when the GTM container is the target.
 
 #### Scenario: Checkout conversion sent in direct mode
 - **WHEN** a visitor with advertising consent opens the checkout for cart 42 worth 300.00 PLN, and Ads ID `AW-123456789` with checkout label `ChEcK_out-1` are configured in direct mode
@@ -25,6 +25,14 @@ When an Ads ID and a checkout label are set and the Ads conversion target is `gt
 #### Scenario: Checkout reloaded
 - **WHEN** the same visitor moves through the checkout steps and the checkout page reloads
 - **THEN** no second checkout conversion is sent for cart 42
+
+#### Scenario: Unknown cart id
+- **WHEN** the checkout page is rendered without a known cart id
+- **THEN** `begin_checkout` is delivered and no checkout conversion is sent
+
+#### Scenario: Advertising withdrawn on the same page
+- **WHEN** the visitor granted marketing, then withdrew `ad_storage` or `ad_user_data` while keeping analytics, and a checkout or purchase is then delivered
+- **THEN** the GA4 event is delivered and no Ads conversion is sent
 
 #### Scenario: No checkout label
 - **WHEN** the checkout label is empty

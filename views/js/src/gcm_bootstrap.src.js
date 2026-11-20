@@ -306,6 +306,53 @@
         }
     }
 
+    // The cart id is the tail of the begin_checkout once-key; 0 or unparsable means no id.
+    var BEGIN_CHECKOUT_KEY_PREFIX = 'scm_begin_';
+
+    function checkoutTransactionId(onceKey) {
+        if (!onceKey || onceKey.indexOf(BEGIN_CHECKOUT_KEY_PREFIX) !== 0) { return ''; }
+        var cartId = parseInt(onceKey.substring(BEGIN_CHECKOUT_KEY_PREFIX.length), 10);
+        return cartId > 0 ? 'checkout-' + cartId : '';
+    }
+
+    // Delivered checkouts whose conversion waits for the advertising grant (memory only, like pending).
+    var checkoutsAwaitingAds = [];
+
+    function moduleSendsCheckoutConversion() {
+        return !!(TAGS.adsId && TAGS.adsCheckoutLabel && (!TAGS.gtmId || TAGS.adsForceDirect));
+    }
+
+    // Same ad_storage rule as the purchase conversion; runs only when begin_checkout was delivered.
+    function dispatchCheckoutConversion(p, onceKey) {
+        dispatchTrack('begin_checkout', p);
+        if (!moduleSendsCheckoutConversion()) { return; }
+        if (adsConversionAllowed()) { sendCheckoutConversion(p, onceKey); }
+        else { checkoutsAwaitingAds.push([p, onceKey]); }
+    }
+
+    // mode.ads stays 'gtag' after a partial withdrawal, so the current advertising grant is checked too.
+    function adsConversionAllowed() {
+        return window.SCM_GCM.mode.ads === 'gtag' && isGranted(currentPayload, 'ad_storage');
+    }
+
+    function flushCheckoutsAwaitingAds() {
+        if (!adsConversionAllowed()) { return; }
+        var waiting = checkoutsAwaitingAds;
+        checkoutsAwaitingAds = [];
+        waiting.forEach(function (w) { sendCheckoutConversion(w[0], w[1]); });
+    }
+
+    function sendCheckoutConversion(p, onceKey) {
+        var conversion = {
+            send_to:  TAGS.adsId + '/' + TAGS.adsCheckoutLabel,
+            value:    p.value,
+            currency: p.currency
+        };
+        var transactionId = checkoutTransactionId(onceKey);
+        if (transactionId) { conversion.transaction_id = transactionId; }
+        gtag('event', 'conversion', conversion);
+    }
+
     // Non-ecommerce GA4 events (login, sign_up, search): same mode and queue
     // as track(), but GTM users expect FLAT keys — no { ecommerce: null }
     // reset and no ecommerce wrapper. ES5 key copy (no Object.assign).
@@ -326,6 +373,7 @@
         if (!once(q[3])) { return; }
         if (q[0] === 'purchase') { dispatchPurchase(q[1]); }
         else if (q[0] === 'event') { dispatchFlat(q[1], q[2]); }
+        else if (q[1] === 'begin_checkout') { dispatchCheckoutConversion(q[2], q[3]); }
         else { dispatchTrack(q[1], q[2]); }
     }
 
@@ -354,6 +402,7 @@
         var queue = pending;
         pending = [];
         queue.forEach(deliver);
+        flushCheckoutsAwaitingAds();
     }
 
     function loadScript(src) {
@@ -457,6 +506,7 @@
             window.SCM_GCM.ready = false;
             pending = [];
         }
+        if (!isGranted(payload, 'ad_storage')) { checkoutsAwaitingAds = []; }
         notifyConsentSubscribers(payload);
     };
 

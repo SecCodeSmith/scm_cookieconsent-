@@ -82,7 +82,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '2.0.1';
+        $this->version       = '2.1.0';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -558,7 +558,7 @@ class Scm_Cookieconsent extends Module
             'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
             'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN', 'SHOW_FOOTER_LINK',
             'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
+            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_CHECKOUT_LABEL', 'ADS_FORCE_DIRECT',
             'PURCHASE_BLOCKED_STATES', 'PURCHASE_BLOCKED_SAVED', 'EMIT_FROM',
         ];
     }
@@ -590,6 +590,7 @@ class Scm_Cookieconsent extends Module
             'GA4_ID'        => '',
             'ADS_ID'        => '',
             'ADS_CONVERSION_LABEL' => '',
+            'ADS_CHECKOUT_LABEL' => '',
             'ADS_FORCE_DIRECT'     => 0,
             'META_PIXEL_ID' => '',
             'CLARITY_ID'    => '',
@@ -906,6 +907,7 @@ class Scm_Cookieconsent extends Module
         $clarity = Tools::strtolower(self::postedText(self::CONFIG_PREFIX . 'CLARITY_ID'));
         // Conversion labels are case-sensitive — never uppercase them.
         $label = self::postedText(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL');
+        $checkoutLabel = self::postedText(self::CONFIG_PREFIX . 'ADS_CHECKOUT_LABEL');
         $force = (int) Tools::getValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') ? 1 : 0;
 
         $errors = [];
@@ -931,6 +933,12 @@ class Scm_Cookieconsent extends Module
         if ($label !== '' && $ads === '') {
             $errors[] = $this->l('Etykieta konwersji wymaga podania identyfikatora konwersji Google Ads (AW-…).');
         }
+        if ($checkoutLabel !== '' && !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $checkoutLabel)) {
+            $errors[] = $this->l('Etykieta konwersji (rozpoczęcie zakupu) może zawierać tylko litery, cyfry, „_” i „-” (4–40 znaków) — wpisz część po ukośniku z send_to, np. AbCdEfGh_123.');
+        }
+        if ($checkoutLabel !== '' && $ads === '') {
+            $errors[] = $this->l('Etykieta konwersji (rozpoczęcie zakupu) wymaga podania identyfikatora konwersji Google Ads (AW-…).');
+        }
 
         if ($errors) {
             return $this->displayError(implode('<br>', $errors));
@@ -942,6 +950,7 @@ class Scm_Cookieconsent extends Module
         Configuration::updateValue(self::CONFIG_PREFIX . 'META_PIXEL_ID', $meta);
         Configuration::updateValue(self::CONFIG_PREFIX . 'CLARITY_ID', $clarity);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL', $label);
+        Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CHECKOUT_LABEL', $checkoutLabel);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT', $force);
 
         $output = $this->displayConfirmation($this->l('Ustawienia integracji zostały zapisane.'));
@@ -956,7 +965,7 @@ class Scm_Cookieconsent extends Module
             $output .= $this->displayWarning($this->l('Podano identyfikator Google Ads bez etykiety konwersji — konwersje NIE będą rejestrowane, dopóki nie wpiszesz etykiety (zakup).'));
         }
         if ($gtm !== '' && $force) {
-            $output .= $this->displayWarning($this->l('Włączono bezpośrednie wysyłanie konwersji Google Ads przy aktywnym GTM. Upewnij się, że tag konwersji Google Ads NIE jest również skonfigurowany w kontenerze GTM — inaczej konwersje będą liczone podwójnie.'));
+            $output .= $this->displayWarning($this->l('Włączono bezpośrednie wysyłanie konwersji Google Ads przy aktywnym GTM. Upewnij się, że tagi konwersji Google Ads (zakup oraz rozpoczęcie zakupu) NIE są również skonfigurowane w kontenerze GTM — inaczej konwersje będą liczone podwójnie.'));
         }
         if ($force && $ads === '') {
             $output .= $this->displayInformation($this->l('Opcja bezpośredniego wysyłania konwersji nie ma efektu bez identyfikatora Google Ads.'));
@@ -1338,6 +1347,7 @@ class Scm_Cookieconsent extends Module
             'adsId'       => trim((string) $cfg['ADS_ID']),
             'metaPixelId' => trim((string) $cfg['META_PIXEL_ID']),
             'adsConversionLabel' => trim((string) $cfg['ADS_CONVERSION_LABEL']),
+            'adsCheckoutLabel'   => trim((string) $cfg['ADS_CHECKOUT_LABEL']),
             'adsForceDirect'     => (bool) (int) $cfg['ADS_FORCE_DIRECT'],
             'clarityId'          => trim((string) $cfg['CLARITY_ID']),
             'clarityMask'        => self::clarityMaskApplies($pageType, $this->context->controller),

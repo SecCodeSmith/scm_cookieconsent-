@@ -582,6 +582,19 @@
                             {else}
                                 <span class="scm-badge scm-badge-warning"><i class="icon-warning-sign"></i> {l s='Brak etykiety konwersji' mod='scm_cookieconsent'}</span>
                             {/if}
+                            <div id="scm-status-ads-checkout">
+                                {l s='Rozpoczęcie zakupu:' mod='scm_cookieconsent'}
+                                {if $scm_config.ADS_CHECKOUT_LABEL && (!$scm_config.GTM_ID || $scm_config.ADS_FORCE_DIRECT)}
+                                    <span class="scm-badge scm-badge-success"><i class="icon-check"></i> {l s='wysyłane przez moduł' mod='scm_cookieconsent'}</span>
+                                    <code class="scm-code">{$scm_config.ADS_ID|escape:'html':'UTF-8'}/{$scm_config.ADS_CHECKOUT_LABEL|escape:'html':'UTF-8'}</code>
+                                {elseif $scm_config.ADS_CHECKOUT_LABEL}
+                                    <span class="scm-badge scm-badge-default">{l s='oczekiwane z kontenera GTM' mod='scm_cookieconsent'}</span>
+                                    <small class="text-muted">{l s='(wyzwalacz: zdarzenie begin_checkout)' mod='scm_cookieconsent'}</small>
+                                    <code class="scm-code">{$scm_config.ADS_ID|escape:'html':'UTF-8'}/{$scm_config.ADS_CHECKOUT_LABEL|escape:'html':'UTF-8'}</code>
+                                {else}
+                                    <span class="scm-badge scm-badge-default">{l s='wyłączone' mod='scm_cookieconsent'}</span>
+                                {/if}
+                            </div>
                         {else}
                             <span class="scm-badge scm-badge-default">{l s='Nieskonfigurowany' mod='scm_cookieconsent'}</span>
                         {/if}
@@ -660,6 +673,14 @@
                 <div class="col-lg-4">
                     <input type="text" name="SCM_COOKIE_ADS_CONVERSION_LABEL" value="{$scm_config.ADS_CONVERSION_LABEL|escape:'html':'UTF-8'}" class="form-control" placeholder="np. AbCdEfGh_123" pattern="[A-Za-z0-9_-]{literal}{4,40}{/literal}">
                     <p class="help-block">{l s='Etykieta konwersji zakupu z Google Ads (Cele → Konwersje → tag → fragment zdarzenia): w send_to: \'AW-123456789/AbCdEfGh_123\' wpisz tylko część po ukośniku. Wielkość liter ma znaczenie. Bez etykiety moduł nie wyśle zdarzenia konwersji.' mod='scm_cookieconsent'}</p>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="control-label col-lg-3">{l s='Google Ads — etykieta konwersji (rozpoczęcie zakupu)' mod='scm_cookieconsent'}</label>
+                <div class="col-lg-4">
+                    <input type="text" id="scm-ads-checkout-label" name="SCM_COOKIE_ADS_CHECKOUT_LABEL" value="{$scm_config.ADS_CHECKOUT_LABEL|escape:'html':'UTF-8'}" class="form-control" placeholder="np. AbCdEfGh_123" pattern="[A-Za-z0-9_\-]{literal}{4,40}{/literal}">
+                    <p class="help-block">{l s='Opcjonalna. Konwersja wysyłana raz na koszyk przy rozpoczęciu zakupu (begin_checkout), jak etykieta zakupu — wpisz tylko część po ukośniku z send_to. Zalecamy osobną akcję konwersji w Google Ads ustawioną jako Dodatkowa (Secondary), aby optymalizacja stawek nadal opierała się na zakupach. Puste pole wyłącza tę konwersję.' mod='scm_cookieconsent'}</p>
                 </div>
             </div>
 

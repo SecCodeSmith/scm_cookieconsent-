@@ -63,6 +63,14 @@ cache_clear() {
     shop_exec sh -c 'rm -rf /var/www/html/var/cache/prod/* /var/www/html/var/cache/dev/*' || true
 }
 
+# The shop image leaves ps_checkpayment and ps_cashondelivery unhooked from paymentOptions; checkout specs expect all three
+# classic payment options, so hook them (idempotent: INSERT IGNORE on the (module, shop, hook) key).
+hook_payment_modules() {
+    sql "INSERT IGNORE INTO ps_hook_module (id_module, id_shop, id_hook, position)
+         SELECT m.id_module, 1, h.id_hook, 10 + m.id_module FROM ps_module m JOIN ps_hook h ON h.name='paymentOptions'
+         WHERE m.name IN ('ps_checkpayment','ps_cashondelivery')"
+}
+
 cmd="${1:-}"; shift || true
 case "$cmd" in
     up)      "${DC[@]}" up -d; wait_shop ;;
@@ -75,6 +83,7 @@ case "$cmd" in
         if console prestashop:module uninstall "$MODULE" >/dev/null 2>&1; then echo "Uninstalled previous $MODULE"; fi
         sync_module "${1:-}"
         console prestashop:module install "$MODULE"
+        hook_payment_modules
         cache_clear ;;
     config)
         key="SCM_COOKIE_$1"; val="${2:-}"

@@ -123,3 +123,53 @@ Rollback: clear the label, or reinstall the 2.1.0 zip. The two extra ledger colu
 ## Open Questions
 
 - Which order state does the live Tpay module set on a successful payment, and does that state have the *paid* flag? Check it in the live back office before enabling the label. It does not change the design: D2 relies only on the flag.
+
+## Test contract (fixed by the team leader, 2026-11-20)
+
+Tests and code both follow these names. Changing one needs the leader's approval.
+
+**PHP**
+- `classes/ScmPaymentStatusToken.php`, `final class ScmPaymentStatusToken`:
+  - `const LIFETIME_SECONDS = 900;`
+  - `__construct($secret, callable $clock)`: `$clock()` returns Unix seconds. An empty secret throws `InvalidArgumentException`.
+  - `issue($idOrder)` returns `"<id>.<expires>.<64 lowercase hex>"`, where `expires = clock() + 900` and the HMAC-SHA256 message is `"scm_paid|<id>|<expires>"`.
+  - `verify($token)` returns `int` id_order, or `0` when the token is malformed, not a string, tampered, signed with another secret, or expired (`clock() > expires`). It uses `hash_equals`.
+- `ScmPurchaseLedger`:
+  - `const MAX_PAID_CHECKS = 60;`
+  - `countPaidCheck($idOrder, $max)`: `bool`, atomic increment only while `paid_checks < $max`.
+  - `claimPaid($idOrder, $now)`: `bool`, true for exactly one caller.
+  - `Scm_Cookieconsent::purchaseTableSql()` adds `paid_emitted_at DATETIME NULL DEFAULT NULL` and `paid_checks INT UNSIGNED NOT NULL DEFAULT 0`.
+- **Config keys:** `SCM_COOKIE_ADS_PAID_LABEL` (default `''`) and `SCM_COOKIE_PAYMENT_STATUS_SECRET` (64 hex, created at install and by the upgrade).
+- **Tag variable:** `adsPaidLabel`.
+- **Endpoint:** `controllers/front/paymentstatus.php`, class `Scm_CookieconsentPaymentstatusModuleFrontController`, URL from `getModuleLink('scm_cookieconsent', 'paymentstatus')`.
+  - **Body:** form field `token`.
+  - **Responses:** JSON `{"status":"pending"|"paid"|"done"|"stop"}` with HTTP 200. `paid` adds `"conversion":{"value":<number>,"currency":"PLN","transaction_id":"<reference>"}`.
+  - **Errors:** 405 with `Allow: POST` and 403 for a bad token, both with the body `{"status":"error"}`. Every response carries `Cache-Control: no-store`.
+  - **Order of checks:**
+    1. method;
+    2. token;
+    3. order loaded and ledger row present (else 403);
+    4. emission start (`stop`);
+    5. `countPaidCheck` (`stop` when it fails);
+    6. `paid_emitted_at` set (`done`);
+    7. current state blocked by `ScmPurchaseStateGate` (`stop`);
+    8. `Order::hasBeenPaid()` and `claimPaid` give `paid`; a lost claim gives `done`; otherwise `pending`.
+- **Paid in e2e:** insert a `ps_order_history` row with a state whose `ps_order_state.paid = 1` (e.g. `PS_OS_PAYMENT`) and set `ps_orders.current_state` to it. `hasBeenPaid()` reads the history.
+
+**Storefront**
+- `views/templates/hook/ads_payment_wait.tpl` renders `<div id="scm-payment-wait" hidden data-url="…" data-token="…"></div>` and `<script src="…/views/js/scm_payment_wait.js?v=<version>" defer></script>`. It is rendered by `hookDisplayOrderConfirmation` independently of the purchase claim, when the D6 conditions hold.
+- **Bootstrap additions:**
+  - `SCM_GCM.adsAllowed()` returns a `boolean` (`adsConversionAllowed()`);
+  - `SCM_GCM.paidConversion(c)` returns a `boolean`. It sends `gtag('event','conversion',{send_to: adsId + '/' + adsPaidLabel, value: c.value, currency: c.currency, transaction_id: c.transaction_id})` only when `adsId && adsPaidLabel && (!gtmId || adsForceDirect) && adsConversionAllowed()`.
+- **`views/js/scm_payment_wait.js` (ES5 IIFE):**
+  - `CHECK_INTERVAL_MS = 5000` and `WAIT_WINDOW_MS = 180000`. It starts when the script runs: a tick at once, then every 5000 ms.
+  - A tick is skipped while `SCM_GCM.adsAllowed()` is false or a request is in flight. There is no tick after `WAIT_WINDOW_MS` from start.
+  - Requests are `XMLHttpRequest` POST to `data-url` with `Content-Type: application/x-www-form-urlencoded` and body `token=<encodeURIComponent(data-token)>`.
+  - It stops for good on `paid` (calling `SCM_GCM.paidConversion(conversion)` once), `done`, `stop`, a non-200 response, a network error or bad JSON.
+  - It does nothing when `#scm-payment-wait` or `window.SCM_GCM` is missing.
+
+**Admin**
+- Input `name="SCM_COOKIE_ADS_PAID_LABEL"`, `id="scm-ads-paid-label"`, with the same pattern attribute as the other labels.
+- Status `#scm-status-ads-paid`: text "Płatność zakończona:" followed by one of *wysyłane przez moduł* / *wymaga wysyłki bezpośredniej* / *wyłączone*.
+- Error messages contain "Etykieta konwersji (płatność zakończona)".
+- **Version:** `2.2.0`. The e2e asserts that pin `'2.1.0'` in 01, 09 and 10 move to `'2.2.0'` in a separate test commit that says why.

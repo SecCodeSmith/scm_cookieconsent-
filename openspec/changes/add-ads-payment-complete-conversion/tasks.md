@@ -1,6 +1,6 @@
 ## 0. Branch
 
-- [ ] 0.1 Create `feat/ads-payment-complete-conversion` from `feat/ads-checkout-conversion` (0603755) in the clone. Verify: `git log -1` shows 0603755 as the parent.
+- [x] 0.1 Create `feat/ads-payment-complete-conversion` from `feat/ads-checkout-conversion` (0603755) in the clone. Verify: `git log -1` shows 0603755 as the parent.
 
 ## 1. Tests first (red, committed separately)
 

@@ -16,7 +16,7 @@ The Integrations tab SHALL offer a *conversion label (checkout start)* text sett
 - **THEN** no setting is saved and an error states that a conversion ID is required
 
 ### Requirement: Checkout-start conversion event
-When an Ads ID and a checkout label are set and the Ads conversion target is `gtag`, delivering a cart's `begin_checkout` SHALL also send a Google Ads `conversion` with `send_to: <Ads ID>/<checkout label>`, the `value` and `currency` of that `begin_checkout`, and `transaction_id: checkout-<cart id>`; without a known cart id it SHALL NOT be sent. It SHALL share the once-guard of `begin_checkout`, need `ad_storage` and `ad_user_data` granted when sent, and SHALL NOT be sent when the GTM container is the target.
+When an Ads ID and a checkout label are set and the Ads conversion target is `gtag`, delivering a cart's `begin_checkout` SHALL also send a Google Ads `conversion` with `send_to: <Ads ID>/<checkout label>`, the `value` and `currency` of that `begin_checkout`, and `transaction_id: checkout-<cart id>`; without a known cart id it SHALL NOT be sent. It SHALL share the once-guard of `begin_checkout` and SHALL NOT be sent when the GTM container is the target.
 
 #### Scenario: Checkout conversion sent in direct mode
 - **WHEN** a visitor with advertising consent opens the checkout for cart 42 worth 300.00 PLN, and Ads ID `AW-123456789` with checkout label `ChEcK_out-1` are configured in direct mode
@@ -49,6 +49,13 @@ When an Ads ID and a checkout label are set and the Ads conversion target is `gt
 #### Scenario: Purchase still counted
 - **WHEN** a visitor with advertising consent starts checkout and completes the order in direct mode with both labels set
 - **THEN** one checkout conversion and one purchase conversion are sent, each with its own label
+
+### Requirement: Ads conversions check consent at send time
+The purchase and the checkout-start conversion SHALL each be sent only while `ad_storage` and `ad_user_data` are both granted in the visitor's current consent state, re-checked at the moment of sending.
+
+#### Scenario: Partial withdrawal before a purchase
+- **WHEN** the visitor granted marketing, then withdrew `ad_user_data` while keeping analytics, and then reaches the order confirmation
+- **THEN** the GA4 `purchase` is delivered and no Ads conversion is sent
 
 ### Requirement: Checkout conversion status in the admin panel
 The Integrations status table SHALL show, under the Google Ads row, the checkout-start conversion as *sent by the module* (with `<Ads ID>/<checkout label>`), *expected from the GTM container (trigger begin_checkout)*, or *off* (no checkout label), using the same sender rule as the purchase conversion. The setting's help text SHALL recommend marking the action as secondary in Google Ads so bidding keeps optimising for purchases.

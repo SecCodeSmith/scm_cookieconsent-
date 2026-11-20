@@ -17,7 +17,9 @@ if (!defined('_PS_VERSION_')) {
 
 function upgrade_module_2_1_0($module)
 {
-    if (!Configuration::hasKey('SCM_COOKIE_ADS_CHECKOUT_LABEL')) {
+    // Not hasKey(): the 2.0.1 step's deleteByName() empties the configuration cache in this
+    // same request, so hasKey() reports an existing label as missing and it would be wiped.
+    if (!Configuration::getIdByName('SCM_COOKIE_ADS_CHECKOUT_LABEL')) {
         Configuration::updateValue('SCM_COOKIE_ADS_CHECKOUT_LABEL', '');
     }
 

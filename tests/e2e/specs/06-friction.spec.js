@@ -269,12 +269,15 @@ for (const mode of ['gtag', 'gtm']) {
     test('Consent withdrawn', async ({ page, ga }) => {
       await goRaw(page, PRODUCT_URL(1));
       await chooseConsent(page, ['analytics']);
+      // Reopening through the footer link scrolls the page while analytics is still granted: that is legitimate,
+      // so only what is sent after the withdrawal counts.
       await chooseConsent(page, []);
+      const sentBeforeWithdrawal = { rage: ga.events('rage_click').length, scroll: ga.events('scroll_depth').length };
       await clickRepeatedly(page, page.locator('h1').first(), 5);
       await scrollToFraction(page, 1);
       await page.waitForTimeout(SETTLE_MS);
-      expect(ga.events('rage_click')).toHaveLength(0);
-      expect(ga.events('scroll_depth')).toHaveLength(0);
+      expect(ga.events('rage_click')).toHaveLength(sentBeforeWithdrawal.rage);
+      expect(ga.events('scroll_depth')).toHaveLength(sentBeforeWithdrawal.scroll);
     });
 
     test('Visitor hammers a button', async ({ page, ga }) => {

@@ -89,7 +89,7 @@
 ## 14. Cutover and verification (outside the codebase)
 
 - [ ] 14.1 In one session: set the value basis to `net_products`, turn diagnostic mode off, and publish the GTM version at `EMIT_FROM`; verify on a page view that each e-commerce event is pushed once
-- [ ] 14.2 In Google Ads, make the `purchase` action the only primary conversion with counting "One" and demote every other action to secondary; verify the conversion actions list shows exactly one primary action
+- [ ] 14.2 In Google Ads, make the payment-complete action (`add-ads-payment-complete-conversion`, 2.2.0) the only primary conversion with counting "One"; set the purchase (order placed) and checkout-start actions to secondary; verify the conversion actions list shows exactly one primary action (changed 2026-11-20: the merchant's goal is paid orders, not placed orders)
 - [ ] 14.3 Place a real test order paid through Tpay; verify in GTM Preview one `purchase` with the expected reference, net value and items, in GA4 DebugView one `purchase` event, and no second `purchase` after a reload or in a second browser; then cancel the order
 - [ ] 14.4 Annotate the rollout date in GA4 and as a note in Google Ads, stating the value basis change; verify both annotations are visible on the date
 - [ ] 14.5 For 14 days, record per day: paid orders, emitted purchases (Reconciliation tab), Ads primary conversions, held and never-viewed counts; verify the day-14 summary states the D11 rate r, its sample size and the action chosen from the D11 table
@@ -103,6 +103,15 @@
 ## 16. Integration
 
 - [ ] 16.1 Run every suite (scm_cookieconsent PHPUnit + `tests/unit` + e2e, theme Playwright + Lighthouse CI) on a fresh clone of each repository; verify all green with raw summary lines
+
+## 17. Measurement and Ads playbook (added 2026-11-20; GA4/Ads/Clarity setup, outside the codebase except 17.5)
+
+- [ ] 17.1 Before any theme release (section 15), build a GA4 Funnel exploration `view_item → add_to_cart → begin_checkout → add_shipping_info → add_payment_info → purchase`, broken down by device category, for the last 28 days; record step counts and drop-off per device in `baseline.md`; verify the mobile step with the largest drop is named
+- [ ] 17.2 Register the GA4 custom dimensions the friction reports need (`page_type`, `error_type`, `error_fields`, `last_field`, `element`) and mark `generate_lead` as a key event; verify they appear under Admin → Custom definitions and show values in a test report after 48 h
+- [ ] 17.3 Review 15 Microsoft Clarity recordings of mobile visitors on product and checkout pages filtered by rage click, dead click or form abandon; record each observed problem with page, element and count in `baseline.md`; verify every theme task in sections 9–10 either addresses a recorded problem or says why not
+- [ ] 17.4 In Google Ads (with GA4 linked), create the remarketing audience "started checkout, no payment in 7 days" from `begin_checkout` minus the payment-complete conversion, membership 30 days; verify the audience shows a size estimate (it fills only from visitors with advertising consent)
+- [ ] 17.5 Add a README section "Reading the funnel" (the steps of 17.1–17.4 and what Primary/Secondary means); verify a docs review against this section
+- [ ] 17.6 28 days after the theme release, repeat 17.1 for the same length of period and compare mobile step conversion with the baseline; verify the comparison is recorded next to the CrUX result of 15.2
 
 ## Workflow follow-up
 

@@ -402,6 +402,26 @@
         submit(['purchase', payload, null, guardKey]);
     };
 
+    window.SCM_GCM.adsAllowed = function () {
+        return adsConversionAllowed();
+    };
+
+    function moduleSendsPaidConversion() {
+        return !!(TAGS.adsId && TAGS.adsPaidLabel && (!TAGS.gtmId || TAGS.adsForceDirect));
+    }
+
+    // Payment-complete conversion: the server already decided "paid" and spent the once-per-order claim.
+    window.SCM_GCM.paidConversion = function (c) {
+        if (!c || !moduleSendsPaidConversion() || !adsConversionAllowed()) { return false; }
+        gtag('event', 'conversion', {
+            send_to:        TAGS.adsId + '/' + TAGS.adsPaidLabel,
+            value:          c.value,
+            currency:       c.currency,
+            transaction_id: c.transaction_id
+        });
+        return true;
+    };
+
     // A grant exists and its tag has been started: deliver the page's queued events in order.
     function becomeReady() {
         window.SCM_GCM.ready = true;

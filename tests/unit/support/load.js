@@ -29,6 +29,7 @@ const DEFAULT_TAGS = {
   adsId: '',
   metaPixelId: '',
   adsConversionLabel: '',
+  adsCheckoutLabel: '',
   adsForceDirect: false,
   clarityId: '',
   clarityMask: false,

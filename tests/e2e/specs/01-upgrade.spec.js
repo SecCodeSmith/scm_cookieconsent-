@@ -2,7 +2,8 @@
 // own commit, so the test does not depend on what HEAD is:
 //   1.7.0 (b7ce1d8) -> 1.8.0 (f6c76f3) -> 1.9.0 as it runs on the live shop (a18be76, consent-mode-basic)
 //   -> 2.0.0 as shipped (6263eaa, byte-identical to the live zip; it seeds the old allow list)
-//   -> 2.0.1 (HEAD, committed code only; inverts the allow list into a block list).
+//   -> HEAD, committed code only, 2.1.0: the 2.0.1 step inverts the allow list into a block list,
+//      the 2.1.0 step seeds the empty Ads checkout-start label.
 // The friction / engagement / Clarity work was first numbered 1.9.0 on its own branch; a shop that already
 // runs the live 1.9.0 never re-runs a 1.9.0 script, so its upgrade steps live in upgrade-2.0.0.php.
 const { test, expect, stack, sql, configValue } = require('./helpers');
@@ -17,6 +18,11 @@ const RELEASE_2_0_0 = '6263eaa';
 const OLD_ALLOW_KEYS = ['SCM_COOKIE_PURCHASE_STATES', 'SCM_COOKIE_PURCHASE_STATES_SAVED'];
 const BLOCKED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
 const BLOCKED_SAVED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
+const HEAD_VERSION = '2.1.0';
+const CHECKOUT_LABEL_KEY = 'SCM_COOKIE_ADS_CHECKOUT_LABEL';
+const PURCHASE_LABEL_KEY = 'SCM_COOKIE_ADS_CONVERSION_LABEL';
+const PURCHASE_LABEL = 'AbCdEfGh_123';
+const KEPT_CHECKOUT_LABEL = 'ChEcK_out-1';
 const LEDGER_TABLE = 'ps_scm_cookie_purchase';
 const HELD_ORDER_ID = 987654;
 const HOOKS_1_8_0 = ['actionAuthentication', 'actionCustomerAccountAdd'];
@@ -129,9 +135,11 @@ test('upgrade from the live 1.9.0 to the shipped 2.0.0 registers the newsletter 
   emitFromAt2_0_0 = configValue('SCM_COOKIE_EMIT_FROM');
 });
 
-test('upgrade from the shipped 2.0.0 to 2.0.1 seeds the block list, drops the allow list and keeps the ledger and the emission start', () => {
+test('upgrade from the shipped 2.0.0 to 2.1.0 seeds the block list, drops the allow list, keeps the ledger and the emission start, and creates the empty checkout label', () => {
   expect(emitFromAt2_0_0, 'the 2.0.0 upgrade test must run first').toBeDefined();
   expect(configValue(BLOCKED_KEY)).toBeNull();
+  expect(configValue(CHECKOUT_LABEL_KEY), 'the shipped 2.0.0 has no checkout label').toBeNull();
+  stack('config', 'ADS_CONVERSION_LABEL', PURCHASE_LABEL);
   sql(
     `INSERT INTO ${LEDGER_TABLE} (id_order, order_reference, first_view_at, first_view_state, last_view_at, emitted_at, emitted_state, value_basis, value) ` +
     `VALUES (${HELD_ORDER_ID}, 'E2EHELD01', '2026-11-01 10:00:00', 1, '2026-11-01 10:00:00', '2026-11-01 10:00:00', 1, 'gross_total', 12.5)`
@@ -139,7 +147,9 @@ test('upgrade from the shipped 2.0.0 to 2.0.1 seeds the block list, drops the al
 
   stack('sync', 'HEAD');
   stack('upgrade');
-  expect(version()).toBe('2.0.1');
+  expect(version()).toBe(HEAD_VERSION);
+  expect(configValue(CHECKOUT_LABEL_KEY), 'the checkout label exists and is empty').toBe('');
+  expect(configValue(PURCHASE_LABEL_KEY), 'the purchase label is unchanged').toBe(PURCHASE_LABEL);
   expect(configValue(BLOCKED_KEY)).toBe(expectedBlockedDefaults());
   expect(configValue(BLOCKED_KEY)).toMatch(/^[1-9][0-9]*(,[1-9][0-9]*)*$/);
   expect(configValue(BLOCKED_SAVED_KEY)).toBe('0');
@@ -151,12 +161,15 @@ test('upgrade from the shipped 2.0.0 to 2.0.1 seeds the block list, drops the al
   expect(configValue('SCM_COOKIE_SHOW_FOOTER_LINK')).toBe('0');
 });
 
-test('the 2.0.1 upgrade is idempotent: a reviewed, customised block list is kept when it runs again', () => {
+test('the 2.0.1 and 2.1.0 upgrades are idempotent: a reviewed block list and a set checkout label are kept when they run again', () => {
+  stack('config', 'ADS_CHECKOUT_LABEL', KEPT_CHECKOUT_LABEL);
   stack('config', 'PURCHASE_BLOCKED_STATES', '3,5');
   stack('config', 'PURCHASE_BLOCKED_SAVED', '1');
   stack('sql', "UPDATE ps_module SET version='2.0.0' WHERE name='scm_cookieconsent'");
   stack('upgrade');
-  expect(version()).toBe('2.0.1');
+  expect(version()).toBe(HEAD_VERSION);
+  expect(configValue(CHECKOUT_LABEL_KEY)).toBe(KEPT_CHECKOUT_LABEL);
+  expect(configValue(PURCHASE_LABEL_KEY)).toBe(PURCHASE_LABEL);
   expect(configValue(BLOCKED_KEY)).toBe('3,5');
   expect(configValue(BLOCKED_SAVED_KEY)).toBe('1');
   OLD_ALLOW_KEYS.forEach((key) => expect(configValue(key)).toBeNull());
@@ -165,7 +178,19 @@ test('the 2.0.1 upgrade is idempotent: a reviewed, customised block list is kept
   sql(`DELETE FROM ${LEDGER_TABLE} WHERE id_order=${HELD_ORDER_ID}`);
 });
 
-test('Upgrade from 1.9.0 through 2.0.0 to 2.0.1: consent categories, texts and Consent Mode settings are identical', () => {
+test('upgrade from 2.0.1 to 2.1.0 creates a missing checkout label empty and changes no other setting', () => {
+  sql(`DELETE FROM ps_configuration WHERE name='${CHECKOUT_LABEL_KEY}'`);
+  expect(configValue(CHECKOUT_LABEL_KEY)).toBeNull();
+  const before = sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' ORDER BY name");
+  sql("UPDATE ps_module SET version='2.0.1' WHERE name='scm_cookieconsent'");
+  stack('upgrade');
+  expect(version()).toBe(HEAD_VERSION);
+  expect(configValue(CHECKOUT_LABEL_KEY)).toBe('');
+  const after = sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' AND name <> '" + CHECKOUT_LABEL_KEY + "' ORDER BY name");
+  expect(after).toEqual(before.filter(([name]) => name !== CHECKOUT_LABEL_KEY));
+});
+
+test('Upgrade from 1.9.0 through 2.0.0 to 2.1.0: consent categories, texts and Consent Mode settings are identical', () => {
   expect(dumpBefore2_0_0, 'the 2.0.0 upgrade test must run first').toBeDefined();
   expect(consentSettingsDump()).toEqual(dumpBefore2_0_0);
 });

@@ -296,6 +296,112 @@ final class ScmPurchaseLedgerTest extends TestCase
         $this->assertMatchesRegularExpression('/WHERE `?id_order`? ?= ?5$/i', self::oneLine($sql->statements[0]));
     }
 
+    /* Payment-complete conversion (openspec add-ads-payment-complete-conversion, design D4). */
+
+    public function testMaxPaidChecksIsSixty()
+    {
+        $this->assertSame(60, ScmPurchaseLedger::MAX_PAID_CHECKS);
+    }
+
+    public function testCountPaidCheckIsOneConditionalIncrement()
+    {
+        $sql = new FakeSqlExecutor([1]);
+
+        $this->ledger($sql)->countPaidCheck(12, ScmPurchaseLedger::MAX_PAID_CHECKS);
+
+        $this->assertCount(1, $sql->statements);
+        $update = self::oneLine($sql->statements[0]);
+        $this->assertMatchesRegularExpression('/^UPDATE `?' . self::TABLE . '`? SET `?paid_checks`? ?= ?`?paid_checks`? ?\+ ?1 WHERE `?id_order`? ?= ?12 AND `?paid_checks`? ?< ?60$/i', $update);
+        $this->assertSame(1, $sql->affectedRowsCalls);
+    }
+
+    public function paidCheckAffectedRowsProvider()
+    {
+        return [
+            'one row changed: the check is counted' => [1, true],
+            'no row changed: cap reached or unknown order' => [0, false],
+            'two rows is impossible and not a win' => [2, false],
+            'negative (driver error)' => [-1, false],
+        ];
+    }
+
+    /** @dataProvider paidCheckAffectedRowsProvider */
+    public function testCountPaidCheckIsTrueOnlyWhenExactlyOneRowChanged($affected, $expected)
+    {
+        $sql = new FakeSqlExecutor([$affected]);
+
+        $this->assertSame($expected, $this->ledger($sql)->countPaidCheck(5, 60));
+    }
+
+    public function testCountPaidCheckReturnsFalseWhenTheStatementFails()
+    {
+        $sql = new FakeSqlExecutor([1], [false]);
+
+        $this->assertFalse($this->ledger($sql)->countPaidCheck(5, 60));
+    }
+
+    public function testCountPaidCheckUsesTheGivenMaximumAsAnInteger()
+    {
+        $sql = new FakeSqlExecutor([1]);
+
+        $this->ledger($sql)->countPaidCheck('9; DROP TABLE x', '3 OR 1=1');
+
+        $update = self::oneLine($sql->statements[0]);
+        $this->assertStringNotContainsString('DROP', $update);
+        $this->assertStringNotContainsString('OR 1=1', $update);
+        $this->assertMatchesRegularExpression('/WHERE `?id_order`? ?= ?9 AND `?paid_checks`? ?< ?3$/i', $update);
+    }
+
+    public function testClaimPaidIsOneConditionalUpdateOnPaidEmittedAt()
+    {
+        $sql = new FakeSqlExecutor([1]);
+
+        $this->ledger($sql)->claimPaid(12, self::NOW);
+
+        $this->assertCount(1, $sql->statements);
+        $update = self::oneLine($sql->statements[0]);
+        $this->assertMatchesRegularExpression('/^UPDATE `?' . self::TABLE . '`? SET `?paid_emitted_at`? ?= ?\'' . preg_quote(self::NOW, '/') . '\' WHERE `?id_order`? ?= ?12 AND `?paid_emitted_at`? IS NULL$/i', $update);
+        $this->assertSame(1, $sql->affectedRowsCalls);
+    }
+
+    public function testClaimPaidLeavesThePurchaseClaimColumnsAlone()
+    {
+        $sql = new FakeSqlExecutor([1]);
+
+        $this->ledger($sql)->claimPaid(12, self::NOW);
+
+        $this->assertDoesNotMatchRegularExpression('/`?emitted_at`? ?=|emitted_state|value_basis|`?value`? ?=/i', str_replace('paid_emitted_at', '', $sql->statements[0]));
+    }
+
+    /** @dataProvider affectedRowsProvider */
+    public function testClaimPaidIsWonOnlyWhenExactlyOneRowChanged($affected, $expected)
+    {
+        $sql = new FakeSqlExecutor([$affected]);
+
+        $this->assertSame($expected, $this->ledger($sql)->claimPaid(5, self::NOW));
+    }
+
+    public function testClaimPaidQuotesTheTimestampAndCastsTheId()
+    {
+        $sql = new FakeSqlExecutor([0]);
+
+        $this->ledger($sql)->claimPaid('9; DROP TABLE x', "2026-11-19' OR '1'='1");
+
+        $update = self::oneLine($sql->statements[0]);
+        $this->assertStringNotContainsString('DROP', $update);
+        $this->assertStringContainsString("'2026-11-19'' OR ''1''=''1'", $update);
+        $this->assertMatchesRegularExpression('/WHERE `?id_order`? ?= ?9 AND/i', $update);
+    }
+
+    public function testPurchaseTableSqlDeclaresThePaidColumns()
+    {
+        $source = file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+        $this->assertSame(1, preg_match('/function purchaseTableSql\(\).*?DEFAULT CHARSET/s', $source, $match));
+
+        $this->assertMatchesRegularExpression('/`paid_emitted_at`\s+DATETIME NULL DEFAULT NULL/', $match[0]);
+        $this->assertMatchesRegularExpression('/`paid_checks`\s+INT UNSIGNED NOT NULL DEFAULT 0/', $match[0]);
+    }
+
     public function testLedgerIsFinal()
     {
         $this->assertTrue((new ReflectionClass(ScmPurchaseLedger::class))->isFinal());

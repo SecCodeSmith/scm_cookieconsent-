@@ -611,7 +611,7 @@ class Scm_Cookieconsent extends Module
         foreach ($defaults as $key => $value) {
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
-        Configuration::updateValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
+        Configuration::updateGlobalValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -2155,7 +2155,7 @@ class Scm_Cookieconsent extends Module
     }
 
     /** The module is the Ads sender for the paid label: the same rule as the checkout conversion. */
-    private function sendsPaymentCompleteConversion()
+    public function sendsPaymentCompleteConversion()
     {
         return (int) Configuration::get(self::CONFIG_PREFIX . 'GCM_ENABLED') === 1
             && trim((string) Configuration::get(self::CONFIG_PREFIX . 'ADS_ID')) !== ''

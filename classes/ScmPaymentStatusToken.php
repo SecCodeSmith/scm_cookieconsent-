@@ -12,7 +12,7 @@ final class ScmPaymentStatusToken
     const LIFETIME_SECONDS = 900;
     const NOT_VALID        = 0;
 
-    const TOKEN_PATTERN = '/^([1-9][0-9]{0,9})\.([0-9]{1,12})\.([0-9a-f]{64})\z/';
+    const TOKEN_PATTERN = '/^([1-9][0-9]{0,9})\.([1-9][0-9]{0,11})\.([0-9a-f]{64})\z/';
 
     /** @var string */
     private $secret;

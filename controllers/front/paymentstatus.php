@@ -30,24 +30,45 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
 
     public $ajax = true;
 
-    /** Every path ends in sendJson(), so no template is ever rendered. */
-    public function postProcess()
+    /** @var int order id taken from the verified token */
+    private $idOrder = 0;
+
+    /** Method and token are checked before the storefront initialisation, so a bad request costs no queries. */
+    public function init()
     {
         if (!$this->isPostRequest()) {
             $this->sendJson(self::HTTP_METHOD_NOT_ALLOWED, ['status' => self::STATUS_ERROR], ['Allow: POST']);
         }
 
-        $tokenValue = Tools::getValue('token');
-        $idOrder    = $this->module->paymentStatusToken()->verify(is_string($tokenValue) ? $tokenValue : null);
-        if ($idOrder === 0) {
+        $this->idOrder = $this->verifiedOrderId();
+        if ($this->idOrder === 0) {
             $this->forbidden();
         }
 
+        parent::init();
+    }
+
+    /** Every path ends in sendJson(), so no template is ever rendered. */
+    public function postProcess()
+    {
         try {
-            $this->answerForOrder($idOrder);
+            $this->answerForOrder($this->idOrder);
         } catch (Exception $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: payment status failed (' . get_class($e) . ')', 3);
             $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_STOP]);
+        }
+    }
+
+    private function verifiedOrderId()
+    {
+        $tokenValue = Tools::getValue('token');
+
+        try {
+            return $this->module->paymentStatusToken()->verify(is_string($tokenValue) ? $tokenValue : null);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: payment status token unavailable (' . get_class($e) . ')', 3);
+
+            return 0;
         }
     }
 
@@ -70,7 +91,7 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
             $this->forbidden();
         }
 
-        if (Scm_Cookieconsent::orderPredatesEmissionStart($order)) {
+        if (!$this->module->sendsPaymentCompleteConversion() || Scm_Cookieconsent::orderPredatesEmissionStart($order)) {
             $this->answer(self::STATUS_STOP);
         }
         if (!$ledger->countPaidCheck($idOrder, ScmPurchaseLedger::MAX_PAID_CHECKS)) {
@@ -85,11 +106,12 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
         if (!$order->hasBeenPaid()) {
             $this->answer(self::STATUS_PENDING);
         }
+        $conversion = $this->conversionOf($order);
         if (!$ledger->claimPaid($idOrder, date(Scm_Cookieconsent::DATE_TIME_FORMAT))) {
             $this->answer(self::STATUS_DONE);
         }
 
-        $this->answer(self::STATUS_PAID, ['conversion' => $this->conversionOf($order)]);
+        $this->answer(self::STATUS_PAID, ['conversion' => $conversion]);
     }
 
     private function conversionOf(Order $order)

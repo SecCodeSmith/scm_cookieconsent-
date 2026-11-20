@@ -23,8 +23,8 @@ function upgrade_module_2_2_0($module)
     if (!Configuration::getIdByName('SCM_COOKIE_ADS_PAID_LABEL')) {
         Configuration::updateValue('SCM_COOKIE_ADS_PAID_LABEL', '');
     }
-    if (!Configuration::getIdByName(Scm_Cookieconsent::PAYMENT_STATUS_SECRET_KEY)) {
-        Configuration::updateValue(Scm_Cookieconsent::PAYMENT_STATUS_SECRET_KEY, Scm_Cookieconsent::newPaymentStatusSecret());
+    if (!Configuration::getIdByName(Scm_Cookieconsent::PAYMENT_STATUS_SECRET_KEY, 0, 0)) {
+        Configuration::updateGlobalValue(Scm_Cookieconsent::PAYMENT_STATUS_SECRET_KEY, Scm_Cookieconsent::newPaymentStatusSecret());
     }
 
     return scm_upgrade_2_2_0_add_ledger_column('paid_emitted_at', 'DATETIME NULL DEFAULT NULL')

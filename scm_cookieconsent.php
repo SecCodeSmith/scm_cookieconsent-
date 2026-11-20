@@ -316,6 +316,8 @@ class Scm_Cookieconsent extends Module
             `value_basis`      VARCHAR(16) NULL DEFAULT NULL,
             `value`            DECIMAL(20,6) NULL DEFAULT NULL,
             `diagnostic_at`    DATETIME NULL DEFAULT NULL,
+            `paid_emitted_at`  DATETIME NULL DEFAULT NULL,
+            `paid_checks`      INT UNSIGNED NOT NULL DEFAULT 0,
             PRIMARY KEY (`id_order`)
         ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4';
     }

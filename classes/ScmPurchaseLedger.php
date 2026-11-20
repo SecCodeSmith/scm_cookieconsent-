@@ -12,6 +12,9 @@ final class ScmPurchaseLedger
     const BASIS_NET_PRODUCTS = 'net_products';
     const BASIS_GROSS_TOTAL  = 'gross_total';
 
+    /** One full 3-minute wait is 36 checks; the rest covers a reload. */
+    const MAX_PAID_CHECKS = 60;
+
     /** @var ScmSqlExecutor */
     private $sql;
     /** @var string */
@@ -62,6 +65,32 @@ final class ScmPurchaseLedger
             (int) $stateId,
             $this->sql->quote($valueBasis),
             number_format(round((float) $value, 6), 6, '.', ''),
+            (int) $idOrder
+        ));
+
+        return $updated && $this->sql->affectedRows() === 1;
+    }
+
+    /** Atomic: counts one payment-status check while the order is under the cap. */
+    public function countPaidCheck($idOrder, $max)
+    {
+        $updated = $this->sql->execute(sprintf(
+            'UPDATE `%s` SET `paid_checks` = `paid_checks` + 1 WHERE `id_order` = %d AND `paid_checks` < %d',
+            $this->table,
+            (int) $idOrder,
+            (int) $max
+        ));
+
+        return $updated && $this->sql->affectedRows() === 1;
+    }
+
+    /** Atomic: of any number of concurrent callers exactly one gets true. */
+    public function claimPaid($idOrder, $now)
+    {
+        $updated = $this->sql->execute(sprintf(
+            'UPDATE `%s` SET `paid_emitted_at` = %s WHERE `id_order` = %d AND `paid_emitted_at` IS NULL',
+            $this->table,
+            $this->sql->quote($now),
             (int) $idOrder
         ));
 

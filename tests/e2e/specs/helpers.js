@@ -322,7 +322,15 @@ const CATEGORY = { functional: 2, analytics: 3, marketing: 4, personalisation: 5
 async function chooseConsent(page, categories = []) {
   const banner = page.locator('#scm-cookie-banner');
   if (!(await banner.isVisible())) {
-    await page.locator('#scm-reopen-widget').click();
+    // With the footer link on (default since 1.9.0) the round button is hidden; the link is the reopen control.
+    const widget = page.locator('#scm-reopen-widget');
+    if (await widget.isVisible()) {
+      await widget.click();
+    } else {
+      const link = page.locator('.scm-footer-link a.scm-reopen-link');
+      await link.scrollIntoViewIfNeeded();
+      await link.click();
+    }
     await banner.waitFor({ state: 'visible' });
   }
   // The banner has two screens: the category switches only exist visibly on the settings screen.

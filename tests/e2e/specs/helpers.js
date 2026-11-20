@@ -325,6 +325,12 @@ async function chooseConsent(page, categories = []) {
     await page.locator('#scm-reopen-widget').click();
     await banner.waitFor({ state: 'visible' });
   }
+  // The banner has two screens: the category switches only exist visibly on the settings screen.
+  const settingsScreen = page.locator('#scm-screen-settings');
+  if (!(await settingsScreen.isVisible())) {
+    await page.locator('#scm-btn-settings').click();
+    await settingsScreen.waitFor({ state: 'visible' });
+  }
   for (const [name, id] of Object.entries(CATEGORY)) {
     const toggle = page.locator(`.scm-toggle[data-category-id="${id}"]`);
     const wanted = categories.includes(name);

@@ -351,6 +351,10 @@ Optional third Google Ads conversion, sent once per order **only when the order 
   - A payment recorded more than 3 minutes after the buyer opened the page, or after the buyer closed it, is not counted. Opening the confirmation URL again waits again, but only while the order has checks left.
   - Bank wire and cash on delivery are normally paid days later (or never in the shop), so they are not counted. The purchase conversion still records them.
   - Each order accepts at most 60 status checks in total (36 per full wait), and none when the paid label is cleared. The orders before the emission start time (Conversions tab) are never sent.
+  - The 60 checks are shared by every tab and reload of the same order, so several open tabs use them up faster.
+  - The server marks the order as reported when it answers `paid`, before the browser sends the conversion. If the tab is closed or advertising consent is withdrawn at that moment, that order is not counted. Errors only ever under-count; an order is never counted twice.
+  - The token works for anyone who has it, for 15 minutes. It only reveals that order's total, currency and reference, which the confirmation page already shows. Consent is checked in the browser, not by the server.
+  - The signing secret is stored in the shop's configuration table, like other module settings. Anyone with database access can read it, but it only signs these status tokens.
 - **Endpoint:** `/module/scm_cookieconsent/paymentstatus`. POST only, with the form field `token`. It answers JSON `{"status":"pending"|"paid"|"done"|"stop"}` (`paid` adds `conversion`), 405 for other methods and 403 for an invalid, expired or unknown token. It answers with `Cache-Control: no-store` and never returns the token, the secret or another order's data. The signing secret (`SCM_COOKIE_PAYMENT_STATUS_SECRET`) is created at install or upgrade and is never shown in the back office.
 - The Integrations status table shows the state under the Google Ads row: *Płatność zakończona:* *wysyłane przez moduł*, *wymaga wysyłki bezpośredniej* or *wyłączone*.
 

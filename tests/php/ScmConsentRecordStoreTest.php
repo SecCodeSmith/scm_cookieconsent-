@@ -413,8 +413,8 @@ final class ScmConsentRecordStoreTest extends TestCase
         $first = ScmConsentRecordStore::newConsentId();
         $second = ScmConsentRecordStore::newConsentId();
 
-        $this->assertRegExp('/^[0-9a-f]{32}\z/', $first);
-        $this->assertRegExp('/^[0-9a-f]{32}\z/', $second);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\z/', $first);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\z/', $second);
         $this->assertNotSame($first, $second);
     }
 

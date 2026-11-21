@@ -16,7 +16,7 @@ final class ScmClientKeyTest extends TestCase
         $key = new ScmClientKey(self::DAILY);
         $value = $key->of('192.0.2.1');
 
-        $this->assertRegExp('/^[0-9a-f]{32}\z/', $value);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\z/', $value);
         $this->assertSame(bin2hex(substr(hash_hmac('sha256', '192.0.2.1', self::DAILY, true), 0, 16)), $value);
         $this->assertSame($value, (new ScmClientKey(self::DAILY))->of('192.0.2.1'));
         $this->assertNotSame($value, $key->of('192.0.2.2'));
@@ -30,7 +30,7 @@ final class ScmClientKeyTest extends TestCase
 
     public function testAnIpv6AddressGivesAKeyOfTheSameShape()
     {
-        $this->assertRegExp('/^[0-9a-f]{32}\z/', (new ScmClientKey(self::DAILY))->of('2001:db8::1'));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\z/', (new ScmClientKey(self::DAILY))->of('2001:db8::1'));
     }
 
     public function testANullAddressIsCastToAString()
@@ -38,12 +38,36 @@ final class ScmClientKeyTest extends TestCase
         $key = new ScmClientKey(self::DAILY);
 
         $this->assertSame($key->of(''), $key->of(null));
-        $this->assertRegExp('/^[0-9a-f]{32}\z/', $key->of(null));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\z/', $key->of(null));
     }
 
     public function testEmptyDailyKeyThrows()
     {
         $this->expectException(InvalidArgumentException::class);
         new ScmClientKey('');
+    }
+
+    public function testTwoIpv6AddressesInOneSlash64GiveTheSameKey()
+    {
+        $key = new ScmClientKey(self::DAILY);
+
+        $this->assertSame($key->of('2001:db8:1:2::1'), $key->of('2001:db8:1:2:ffff:ffff:ffff:ffff'));
+        $this->assertSame($key->of('2001:db8:1:2::1'), $key->of('2001:0db8:0001:0002:0:0:0:5'));
+    }
+
+    public function testTwoIpv6AddressesInDifferentSlash64GiveDifferentKeys()
+    {
+        $key = new ScmClientKey(self::DAILY);
+
+        $this->assertNotSame($key->of('2001:db8:1:2::1'), $key->of('2001:db8:1:3::1'));
+        $this->assertNotSame($key->of('2001:db8:1:2::1'), $key->of('2001:db8:2:2::1'));
+    }
+
+    public function testAnIpv4AddressIsUsedWhole()
+    {
+        $key = new ScmClientKey(self::DAILY);
+
+        $this->assertNotSame($key->of('192.0.2.1'), $key->of('192.0.2.2'));
+        $this->assertNotSame($key->of('192.0.2.1'), $key->of('192.0.3.1'));
     }
 }

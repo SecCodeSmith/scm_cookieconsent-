@@ -8,6 +8,8 @@ final class FakeSettings implements ScmSettings
     public $values;
     /** @var array[] list of [name, value] in write order */
     public $writes = [];
+    /** @var bool when true, set() throws like a failed write */
+    public $failOnSet = false;
 
     public function __construct(array $values = [])
     {
@@ -21,6 +23,9 @@ final class FakeSettings implements ScmSettings
 
     public function set($name, $value)
     {
+        if ($this->failOnSet) {
+            throw new RuntimeException('settings write failed');
+        }
         $this->writes[] = [$name, $value];
         $this->values[$name] = (string) $value;
     }

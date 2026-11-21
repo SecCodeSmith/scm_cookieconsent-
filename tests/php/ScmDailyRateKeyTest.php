@@ -39,7 +39,7 @@ final class ScmDailyRateKeyTest extends TestCase
         $settings = new FakeSettings();
         $key = $this->dailyKey($settings)->current();
 
-        $this->assertRegExp('/^[0-9a-f]{64}\z/', $key);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}\z/', $key);
         $this->assertSame($key, $settings->values[self::KEY_NAME]);
         $this->assertSame(self::today(), $settings->values[self::DAY_NAME]);
     }
@@ -59,7 +59,7 @@ final class ScmDailyRateKeyTest extends TestCase
         $key = $this->dailyKey($settings)->current();
 
         $this->assertNotSame(self::STORED_KEY, $key);
-        $this->assertRegExp('/^[0-9a-f]{64}\z/', $key);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}\z/', $key);
         $this->assertSame($key, $settings->values[self::KEY_NAME]);
         $this->assertSame(self::today(), $settings->values[self::DAY_NAME]);
     }
@@ -85,7 +85,7 @@ final class ScmDailyRateKeyTest extends TestCase
 
         $key = $this->dailyKey($settings)->current();
 
-        $this->assertRegExp('/^[0-9a-f]{64}\z/', $key);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}\z/', $key);
         $this->assertNotSame($stored, $key);
         $this->assertSame($key, $settings->values[self::KEY_NAME]);
     }
@@ -117,5 +117,14 @@ final class ScmDailyRateKeyTest extends TestCase
         $second = $this->dailyKey(new FakeSettings())->current();
 
         $this->assertNotSame($first, $second);
+    }
+
+    public function testAFailedSettingsWriteThrows()
+    {
+        $settings = new FakeSettings();
+        $settings->failOnSet = true;
+
+        $this->expectException(RuntimeException::class);
+        $this->dailyKey($settings)->current();
     }
 }

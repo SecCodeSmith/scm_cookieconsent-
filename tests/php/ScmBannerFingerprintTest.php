@@ -86,7 +86,7 @@ final class ScmBannerFingerprintTest extends TestCase
         $canonical = ScmBannerFingerprint::canonicalJson(self::texts(), self::categories());
 
         $this->assertSame(16, ScmBannerFingerprint::LENGTH);
-        $this->assertRegExp('/^[0-9a-f]{16}\z/', $fingerprint);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{16}\z/', $fingerprint);
         $this->assertSame(substr(hash('sha256', $canonical), 0, 16), $fingerprint);
     }
 
@@ -121,5 +121,17 @@ final class ScmBannerFingerprintTest extends TestCase
             'a category added' => [self::texts(), $added],
             'a category removed' => [self::texts(), $removed],
         ];
+    }
+
+    public function testCanonicalJsonThrowsOnInvalidUtf8()
+    {
+        $this->expectException(RuntimeException::class);
+        ScmBannerFingerprint::canonicalJson(['TITLE' => "bad ±1 bytes"], []);
+    }
+
+    public function testOfThrowsOnInvalidUtf8()
+    {
+        $this->expectException(RuntimeException::class);
+        ScmBannerFingerprint::of([], [['id' => 1, 'required' => true, 'name' => "Ã(", 'description' => '']]);
     }
 }

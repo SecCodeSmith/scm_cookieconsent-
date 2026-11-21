@@ -622,6 +622,26 @@ test.describe('Payment status endpoint', () => {
     expect(paidLedger()).toEqual({ paidEmittedAt: null, paidChecks: 0 });
   });
 
+  test('Missing token secret: repeated requests write no log row', async ({ request }) => {
+    markOrderPaid();
+    const secret = configValue(SECRET_KEY);
+    expect(secret, 'the secret exists before it is removed').toMatch(/^[0-9a-f]{64}$/);
+    const logRowCount = () => Number(sql('SELECT COUNT(*) FROM ps_log')[0][0]);
+    sql(`DELETE FROM ps_configuration WHERE name='${SECRET_KEY}'`);
+    const rowsBefore = logRowCount();
+    try {
+      for (const value of [token, '', 'not-a-token', token, '', 'not-a-token']) {
+        const response = await post(request, value);
+        expect(response.status()).toBe(403);
+        expect(await response.json()).toEqual({ status: 'error' });
+      }
+      expect(logRowCount(), 'an anonymous request must not add a ps_log row').toBe(rowsBefore);
+    } finally {
+      setConfig(SECRET_KEY, secret);
+    }
+    expect(paidLedger()).toEqual({ paidEmittedAt: null, paidChecks: 0 });
+  });
+
   test('Paid label cleared after the token was issued: stop, and the order is not reported', async ({ request }) => {
     markOrderPaid();
     setConfig(LABEL_KEY, '');

@@ -86,7 +86,7 @@ window.SCM_COOKIE_CONFIG = {
 
             <p id="scm-settings-desc" class="scm-banner-intro">{$scm_txt_settings_intro|escape:'html':'UTF-8'}</p>
 
-            <div id="scm-consent-id-block" class="scm-consent-id-block" hidden>
+            <div id="scm-consent-id-block" class="scm-consent-id-block" data-clarity-mask="true" hidden>
                 <p id="scm-consent-id" class="scm-consent-id" data-label="{l s='Identyfikator zgody:' mod='scm_cookieconsent'}"></p>
                 <p id="scm-consent-id-note" class="scm-consent-id-note">{l s='Podaj ten identyfikator, jeśli chcesz zapytać o swoją zgodę.' mod='scm_cookieconsent'}</p>
             </div>

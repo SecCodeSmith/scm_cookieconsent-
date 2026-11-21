@@ -66,8 +66,8 @@
   - bootstrap drift check;
   - every e2e spec, 01–12.
 - [x] 3.2 Red team on the release: injection, authz, secrets, privacy, abuse and deps, focused on the new endpoint and token. The report goes to `build/red-team/<date>-2.2.0.md`. Done when no high or critical finding is open; fixes go in as `fix-vuln` TDD commits.
-- [ ] 3.3 Build the 2.2.0 zip and copy it to the main `dist`. Verify: the zip lists the controller, the new class, the JS and the upgrade file; it contains no tests, openspec or secrets, and only placeholder IDs. Move the 2.1.0 zip to `dist-superseded/`.
-- [ ] 3.4 `graphify update .` and `openspec validate add-ads-payment-complete-conversion --strict` clean.
+- [x] 3.3 Build the 2.2.0 zip and copy it to the main `dist`. Verify: the zip lists the controller, the new class, the JS and the upgrade file; it contains no tests, openspec or secrets, and only placeholder IDs. Move the 2.1.0 zip to `dist-superseded/`.
+- [x] 3.4 `graphify update .` and `openspec validate add-ads-payment-complete-conversion --strict` clean.
 
 ## Workflow follow-up
 

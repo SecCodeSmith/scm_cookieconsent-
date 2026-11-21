@@ -6,15 +6,15 @@
     "semantic_hash": "ec1c122bc38fb5b9914ce1829f295ad3"
   },
   "build.ps1": {
-    "mtime": 1795118955.6743107,
-    "seen": 1795200728.1724846,
-    "ast_hash": "ab6a604321015874350d7342b417409b",
+    "mtime": 1795293016.8853002,
+    "seen": 1795293068.4781027,
+    "ast_hash": "6c78787717b55a27b715e491634f6661",
     "semantic_hash": ""
   },
   "scm_cookieconsent.php": {
-    "mtime": 1795196306.4833734,
-    "seen": 1795200728.1724925,
-    "ast_hash": "f1460482f8bb6eef55c12ec888d51f64",
+    "mtime": 1795210825.459741,
+    "seen": 1795293068.4781299,
+    "ast_hash": "a16e2d002f6d70eb9493178ab7ad2148",
     "semantic_hash": ""
   },
   "upgrade/upgrade-1.5.0.php": {
@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "views/js/src/gcm_bootstrap.src.js": {
-    "mtime": 1795197295.5478997,
-    "seen": 1795200728.1725368,
-    "ast_hash": "8729f2bd79c098c51c39f59f707d6f33",
+    "mtime": 1795210134.8331723,
+    "seen": 1795293068.4782565,
+    "ast_hash": "92e27a45d927678de5f9121ea06dd592",
     "semantic_hash": ""
   },
   ".claude/skills/openspec-apply-change/SKILL.md": {
@@ -102,9 +102,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795197317.6891303,
-    "seen": 1795200728.1725442,
-    "ast_hash": "5a93f4b48872a12ade66d7fac04513cd",
+    "mtime": 1795286385.335734,
+    "seen": 1795293068.4782748,
+    "ast_hash": "2d986f9387c5a20bb4d8ec71a62ea92b",
     "semantic_hash": ""
   },
   "openspec/config.yaml": {
@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/01-upgrade.spec.js": {
-    "mtime": 1795196163.722985,
-    "seen": 1795200728.1724956,
-    "ast_hash": "af6c590a29340a265e674b0994beaec5",
+    "mtime": 1795209892.1885371,
+    "seen": 1795293068.478137,
+    "ast_hash": "76ee67d7831c410c84029dc2eb464c13",
     "semantic_hash": ""
   },
   "tests/e2e/specs/02-catalog.spec.js": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/helpers.js": {
-    "mtime": 1795196001.1868443,
-    "seen": 1795200728.1725051,
-    "ast_hash": "a4a6cb28945b2e0f7d180f7b43b31cce",
+    "mtime": 1795209774.6957,
+    "seen": 1795293068.4781651,
+    "ast_hash": "2671865d9b0d742194bb0cb743c52b13",
     "semantic_hash": ""
   },
   "tests/e2e/stack.sh": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "classes/ScmPurchaseLedger.php": {
-    "mtime": 1795107235.1783924,
-    "seen": 1795115869.9825006,
-    "ast_hash": "f2e6428ba283b68ea39edf8b112e6120",
+    "mtime": 1795210041.4254992,
+    "seen": 1795293068.4781175,
+    "ast_hash": "26d2f29d216a620e07201b6c7413a28a",
     "semantic_hash": ""
   },
   "classes/ScmPurchaseStateGate.php": {
@@ -432,21 +432,21 @@
     "semantic_hash": ""
   },
   "tests/e2e/specs/09-payment-guard.spec.js": {
-    "mtime": 1795200157.90356,
-    "seen": 1795200728.1725028,
-    "ast_hash": "66c9e086d1ec835e8212113c49de2ca2",
+    "mtime": 1795209868.1826954,
+    "seen": 1795293068.4781568,
+    "ast_hash": "8d6cff244f46c00c4a4ff2a07e62c248",
     "semantic_hash": ""
   },
   "tests/e2e/specs/10-purchase-ledger.spec.js": {
-    "mtime": 1795200153.4410002,
-    "seen": 1795200728.1725035,
-    "ast_hash": "3871eb4de6cc293f58cbd972c1b711c0",
+    "mtime": 1795291282.4711685,
+    "seen": 1795293068.4781592,
+    "ast_hash": "f2dbee99abf3b5b00cb879fe526cccd7",
     "semantic_hash": ""
   },
   "tests/php/ScmPurchaseLedgerTest.php": {
-    "mtime": 1795106197.3730044,
-    "seen": 1795115869.9825518,
-    "ast_hash": "22ad35b22d594b255221c6474a2a101d",
+    "mtime": 1795209774.6967049,
+    "seen": 1795293068.478171,
+    "ast_hash": "086cd0a7d7e58641e879a0444f24ccc6",
     "semantic_hash": ""
   },
   "tests/php/ScmPurchaseStateGateTest.php": {
@@ -474,15 +474,15 @@
     "semantic_hash": ""
   },
   "tests/php/integration/ScmPurchaseLedgerIntegrationTest.php": {
-    "mtime": 1795106197.374511,
-    "seen": 1795115869.9825616,
-    "ast_hash": "c6e57804ed85eeebe61ebae7d4fbc337",
+    "mtime": 1795209774.697705,
+    "seen": 1795293068.4781823,
+    "ast_hash": "0bc336162e9864d99ee9e7f7045e62cb",
     "semantic_hash": ""
   },
   "tests/php/integration/claim_worker.php": {
-    "mtime": 1795103303.6277826,
-    "seen": 1795115869.9825633,
-    "ast_hash": "e2fe0122bcc9c92b658c2ed8548848f0",
+    "mtime": 1795209774.697705,
+    "seen": 1795293068.4781845,
+    "ast_hash": "19f2bc8e6f452be98b4765e1d654d994",
     "semantic_hash": ""
   },
   "tests/php/integration/run.sh": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/fix-purchase-conversions-and-mobile-product-page/tasks.md": {
-    "mtime": 1795180247.0880008,
-    "seen": 1795200728.1725771,
-    "ast_hash": "e6d24ff7428a22573e9cb06f239d2861",
+    "mtime": 1795209532.601715,
+    "seen": 1795293068.4783804,
+    "ast_hash": "66d9f90c1daa8a7584db50f38945ffa2",
     "semantic_hash": ""
   },
   "tests/e2e/specs/06-consent-basic.spec.js": {
@@ -618,9 +618,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/add-ads-checkout-conversion/tasks.md": {
-    "mtime": 1795200719.9825711,
-    "seen": 1795200728.1725488,
-    "ast_hash": "a543dec8a53c9c41928f8cc2bbc6cb92",
+    "mtime": 1795200757.04844,
+    "seen": 1795293068.4782853,
+    "ast_hash": "3adb22bd0462bf4f396de742f52bed09",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-16-add-google-ads-conversion-tracking/.openspec.yaml": {
@@ -783,6 +783,120 @@
     "mtime": 1795118944.3495107,
     "seen": 1795200728.172582,
     "ast_hash": "544e715b90edbd6b322e34fbe6dbfb9d",
+    "semantic_hash": ""
+  },
+  "classes/ScmPaymentStatusToken.php": {
+    "mtime": 1795210825.4602532,
+    "seen": 1795293068.4781082,
+    "ast_hash": "cb8b6d77767c59130f178a9ba672b14a",
+    "semantic_hash": ""
+  },
+  "controllers/front/paymentstatus.php": {
+    "mtime": 1795288572.5031686,
+    "seen": 1795293068.4781268,
+    "ast_hash": "949572c95bb90f61809a7677bbd504a2",
+    "semantic_hash": ""
+  },
+  "tests/e2e/specs/12-ads-payment-complete-conversion.spec.js": {
+    "mtime": 1795292012.5545864,
+    "seen": 1795293068.4781632,
+    "ast_hash": "d9fbdc6c9215c7ef925a0c5295fe2c19",
+    "semantic_hash": ""
+  },
+  "tests/php/ScmPaymentStatusTokenTest.php": {
+    "mtime": 1795209706.323254,
+    "seen": 1795293068.4781692,
+    "ast_hash": "cbb46e59971c0f3b7d1f9f8a38d8b4de",
+    "semantic_hash": ""
+  },
+  "tests/unit/ads-paid-conversion.test.js": {
+    "mtime": 1795209843.451908,
+    "seen": 1795293068.4781923,
+    "ast_hash": "5ee744e752f7fa35d78004e1301f308e",
+    "semantic_hash": ""
+  },
+  "tests/unit/payment-wait.test.js": {
+    "mtime": 1795210921.4459932,
+    "seen": 1795293068.47822,
+    "ast_hash": "50dc2dd037c5d712e651083a4f6459c6",
+    "semantic_hash": ""
+  },
+  "upgrade/upgrade-2.2.0.php": {
+    "mtime": 1795210825.4612584,
+    "seen": 1795293068.4782424,
+    "ast_hash": "9a5498ffe3aeeb99d4b0db7ee7950293",
+    "semantic_hash": ""
+  },
+  "views/js/scm_payment_wait.js": {
+    "mtime": 1795210129.7640107,
+    "seen": 1795293068.4782546,
+    "ast_hash": "ffc6db5b00147b609ba290cc121ad552",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-payment-complete-conversion/.openspec.yaml": {
+    "mtime": 1795206657.4900162,
+    "seen": 1795293068.4782875,
+    "ast_hash": "c6c05b1e1ae7f118a9ca3b6883a18027",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-payment-complete-conversion/design.md": {
+    "mtime": 1795287833.085244,
+    "seen": 1795293068.4782894,
+    "ast_hash": "45ec33617cc9080a07f1b90bfb94c529",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-payment-complete-conversion/proposal.md": {
+    "mtime": 1795206673.411549,
+    "seen": 1795293068.478291,
+    "ast_hash": "32ba48d0544d0c420896679c99df1706",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-payment-complete-conversion/specs/google-ads-conversion-tracking/spec.md": {
+    "mtime": 1795206712.5741062,
+    "seen": 1795293068.4782925,
+    "ast_hash": "243db45c88c69ed11014b31c47245543",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-ads-payment-complete-conversion/tasks.md": {
+    "mtime": 1795292981.5248985,
+    "seen": 1795293068.4782937,
+    "ast_hash": "af45f333acdfbb098bc99c9521d2e990",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-consent-records/.openspec.yaml": {
+    "mtime": 1795209428.3581464,
+    "seen": 1795293068.4782953,
+    "ast_hash": "c6c05b1e1ae7f118a9ca3b6883a18027",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-consent-records/design.md": {
+    "mtime": 1795209512.1194603,
+    "seen": 1795293068.4782963,
+    "ast_hash": "400a5a5dfc6d3b63fafdcf4d040a87ff",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-consent-records/proposal.md": {
+    "mtime": 1795209455.4322197,
+    "seen": 1795293068.4782977,
+    "ast_hash": "99d2bcd9f0da4d5c9f08f973196a2950",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-consent-records/specs/consent-banner-choices/spec.md": {
+    "mtime": 1795209512.000444,
+    "seen": 1795293068.478299,
+    "ast_hash": "3e66921db0a5550d448524e2ad55b13f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-consent-records/specs/consent-records/spec.md": {
+    "mtime": 1795209511.8001914,
+    "seen": 1795293068.4783003,
+    "ast_hash": "3a24ce673abefb1ef1acfb3e5125def0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-consent-records/tasks.md": {
+    "mtime": 1795209512.3170474,
+    "seen": 1795293068.478302,
+    "ast_hash": "9aff8b045f5c04526c04cd90a723ed24",
     "semantic_hash": ""
   }
 }

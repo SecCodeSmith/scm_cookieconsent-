@@ -43,6 +43,8 @@ window.SCM_COOKIE_CONFIG = {
     aria-labelledby="scm-banner-title"
     aria-describedby="scm-banner-desc"
     data-state="closed"
+    data-record-url="{$scm_record_url|escape:'html':'UTF-8'}"
+    data-banner-version="{$scm_banner_version|escape:'html':'UTF-8'}"
     hidden
 >
     <div class="scm-banner-inner">
@@ -83,6 +85,11 @@ window.SCM_COOKIE_CONFIG = {
             </div>
 
             <p id="scm-settings-desc" class="scm-banner-intro">{$scm_txt_settings_intro|escape:'html':'UTF-8'}</p>
+
+            <div id="scm-consent-id-block" class="scm-consent-id-block" hidden>
+                <p id="scm-consent-id" class="scm-consent-id" data-label="{l s='Identyfikator zgody:' mod='scm_cookieconsent'}"></p>
+                <p id="scm-consent-id-note" class="scm-consent-id-note">{l s='Podaj ten identyfikator, jeśli chcesz zapytać o swoją zgodę.' mod='scm_cookieconsent'}</p>
+            </div>
 
             <div class="scm-categories" role="group" aria-label="{l s='Kategorie plików cookie' mod='scm_cookieconsent'}">
                 {foreach from=$scm_categories item=cat}

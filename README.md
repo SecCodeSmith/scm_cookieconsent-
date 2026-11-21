@@ -461,6 +461,9 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 | `SCM_COOKIE_PURCHASE_STATES` | comma-separated order state ids that send the purchase (paid states without refund, cancelled and error) |
 | `SCM_COOKIE_PURCHASE_STATES_SAVED` | `0` until the list is saved once in the Conversions tab, then `1` |
 | `SCM_COOKIE_EMIT_FROM` | shop-time date (`Y-m-d H:i:s`); purchases are sent only for orders placed from then on (install or upgrade time) |
+| `SCM_COOKIE_CONSENT_RETENTION_MONTHS` | `24` (13-72; consent records older than this are purged) |
+| `SCM_COOKIE_CONSENT_LAST_PURGE` | shop-time date of the last consent-record purge; created on first purge, not shown in the admin |
+| `SCM_COOKIE_RATE_KEY` / `SCM_COOKIE_RATE_KEY_DAY` | daily random key (64 hex) for the consent-record rate limiter and the day it was made; replaced each day, never shown |
 | `SCM_COOKIE_GCM_*` | Consent Mode v2 settings (`GCM_ENABLED=1`, `GCM_WAIT_MS=500`, …) |
 | `SCM_COOKIE_TXT_*` | banner texts, stored **per language** (PL/EN/DE/FR defaults) |
 
@@ -473,7 +476,10 @@ scm_cookieconsent/
 │   ├── ScmPurchaseStateGate.php       — purchase order-state gate (pure PHP)
 │   ├── ScmPurchaseLedger.php          — once-per-order ledger (pure PHP)
 │   ├── ScmSqlExecutor.php             — SQL seam interface
-│   └── ScmPrestaShopSqlExecutor.php   — seam over Db::getInstance()
+│   ├── ScmPrestaShopSqlExecutor.php   — seam over Db::getInstance()
+│   ├── ScmPaymentStatusToken.php      — signed payment-status token (2.2.0)
+│   └── ScmConsent*.php, ScmBanner*.php, ScmRateLimiter.php, … — consent records (2.3.0)
+├── controllers/front/                — paymentstatus.php (2.2.0), consentrecord.php (2.3.0)
 ├── upgrade/                          — upgrade scripts
 ├── views/
 │   ├── css/
@@ -506,6 +512,9 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | `scm_cookie_categories` | cookie categories (base data + default-language name/description) |
 | `scm_cookie_purchase` | purchase ledger: one row per order (first and last view, state, emitted at, value) |
 | `scm_cookie_categories_lang` | per-language category name/description |
+| `scm_cookie_consent_record` | consent records (2.3.0): consent ID, time, action, granted category ids, banner version; no personal data |
+| `scm_cookie_banner_version` | banner and category texts per banner-version fingerprint, shop and language |
+| `scm_cookie_rate` | per-minute counters of the consent-record endpoint (keyed by a daily HMAC, no address stored) |
 
 ## Hooks
 

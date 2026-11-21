@@ -4,23 +4,23 @@
 
 ## 1. Tests first (red, committed separately)
 
-- [ ] 1.1 PHPUnit `ScmPaymentStatusTokenTest`, with an injected clock. Verify: the suite runs and the new tests fail. Cases:
+- [x] 1.1 PHPUnit `ScmPaymentStatusTokenTest`, with an injected clock. Verify: the suite runs and the new tests fail. Cases:
   - issue and verify round-trip;
   - changed order id, changed expiry or changed signature rejected;
   - expired token rejected;
   - malformed and non-numeric parts rejected;
   - `hash_equals` used.
-- [ ] 1.2 PHPUnit integration `ScmPurchaseLedgerIntegrationTest`. Verify: red. Cases:
+- [x] 1.2 PHPUnit integration `ScmPurchaseLedgerIntegrationTest`. Verify: red. Cases:
   - the paid claim succeeds once under concurrent callers;
   - the check counter stops at 60;
   - existing purchase claim columns are untouched.
-- [ ] 1.3 JS unit `tests/unit/payment-wait.test.js`, run against `scm_payment_wait.js` with fake timers and fake XHR. Verify: `npm test` shows only the new tests failing. Cases:
+- [x] 1.3 JS unit `tests/unit/payment-wait.test.js`, run against `scm_payment_wait.js` with fake timers and fake XHR. Verify: `npm test` shows only the new tests failing. Cases:
   - requests every 5 s and none after 3 min;
   - no request while `adsAllowed()` is false;
   - starts after a grant on the page;
   - stops on `paid`, `done`, `stop`, a non-200 response or bad JSON;
   - a `paid` answer calls `paidConversion` once with value, currency and transaction_id.
-- [ ] 1.4 JS unit bootstrap: `SCM_GCM.paidConversion` sends `conversion` with `send_to: <Ads ID>/<paid label>`, and sends nothing when there is no label, in GTM mode without direct send, or without `ad_user_data`. `SCM_GCM.adsAllowed` mirrors the current grants. Verify: red.
+- [x] 1.4 JS unit bootstrap: `SCM_GCM.paidConversion` sends `conversion` with `send_to: <Ads ID>/<paid label>`, and sends nothing when there is no label, in GTM mode without direct send, or without `ad_user_data`. `SCM_GCM.adsAllowed` mirrors the current grants. Verify: red.
 - [ ] 1.5 e2e `12-ads-payment-complete-conversion.spec.js`. Verify: the spec runs red on the 2.1.0 code. Cases:
   - admin save and validation of the paid label, and the status row in all three states;
   - an order already paid gives one conversion;
@@ -74,3 +74,5 @@
 - Before enabling the label on the live store, confirm that the Tpay success state has the *paid* flag (design.md, Open Questions).
 - After release: create the Ads conversion action and set Primary/Secondary as in design.md (Migration Plan).
 - Archive the change after deployment is confirmed.
+- Red team 2026-11-20, finding 7 (pre-existing since 2.0.0): rows in `scm_cookie_purchase` are never purged or erased. Plan a retention rule as its own change: delete rows older than N months in batches, and erase the row when the order or customer is deleted. Add tests for the purge and the delete path.
+- Red team 2026-11-20, findings 3–6 (low, accepted): the shared 60-check cap, the claim spent before the send, the bearer token and the plaintext secret. They are documented in the README limits; nothing to build.

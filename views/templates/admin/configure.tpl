@@ -48,6 +48,9 @@
         <li class="{if $scm_active_tab == 'conversions'}active{/if}">
             <a href="{$scm_form_action}&scm_tab=conversions" data-scm-tab="conversions"><i class="icon-shopping-cart"></i> {l s='Konwersje' mod='scm_cookieconsent'}</a>
         </li>
+        <li class="{if $scm_active_tab == 'records'}active{/if}">
+            <a href="{$scm_form_action}&scm_tab=records" data-scm-tab="records"><i class="icon-archive"></i> {l s='Rejestr zgód' mod='scm_cookieconsent'}</a>
+        </li>
         <li class="{if $scm_active_tab == 'gcm'}active{/if}">
             <a href="{$scm_form_action}&scm_tab=gcm"><i class="icon-google"></i> {l s='Consent Mode v2' mod='scm_cookieconsent'}</a>
         </li>
@@ -971,6 +974,126 @@
             </button>
         </div>
     </form>
+    {/if}
+
+    {* ========================================================== *}
+    {*  TAB — CONSENT RECORDS (register, export, delete, retention)  *}
+    {* ========================================================== *}
+    {if $scm_active_tab == 'records'}
+    <div id="scm-records-tab">
+
+        <form method="post" id="scm-retention-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+            <div class="panel-heading"><i class="icon-time"></i> {l s='Okres przechowywania zgód' mod='scm_cookieconsent'}</div>
+            <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <div class="form-group">
+                <label class="control-label" for="scm-consent-retention">{l s='Przechowuj zapisy zgód przez (miesiące, 13-72)' mod='scm_cookieconsent'}</label>
+                <input type="number" min="13" max="72" step="1" name="SCM_COOKIE_CONSENT_RETENTION_MONTHS" id="scm-consent-retention" class="form-control" value="{$scm_config.CONSENT_RETENTION_MONTHS|escape:'html':'UTF-8'}">
+                <p class="help-block">{l s='Starsze zapisy są usuwane automatycznie, najwyżej raz na godzinę.' mod='scm_cookieconsent'}</p>
+            </div>
+            <div class="panel-footer">
+                <button type="submit" name="submitScmConsentRetention" class="btn btn-primary pull-right"><i class="icon-save"></i> {l s='Zapisz' mod='scm_cookieconsent'}</button>
+            </div>
+        </form>
+
+        <form method="get" id="scm-records-lookup-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+            <div class="panel-heading"><i class="icon-search"></i> {l s='Wyszukaj zapisy po identyfikatorze zgody' mod='scm_cookieconsent'}</div>
+            <input type="hidden" name="controller" value="AdminModules">
+            <input type="hidden" name="configure" value="scm_cookieconsent">
+            <input type="hidden" name="token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <input type="hidden" name="scm_tab" value="records">
+            <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <div class="form-group">
+                <label class="control-label" for="scm-records-lookup-id">{l s='Identyfikator zgody' mod='scm_cookieconsent'}</label>
+                <input type="text" name="scm_record_lookup" id="scm-records-lookup-id" class="form-control" maxlength="64" autocomplete="off" value="{if $scm_records.lookup}{$scm_records.lookup.consent_id|escape:'html':'UTF-8'}{/if}">
+            </div>
+            <div class="panel-footer">
+                <button type="submit" id="scm-records-lookup-submit" class="btn btn-default pull-right"><i class="icon-search"></i> {l s='Szukaj' mod='scm_cookieconsent'}</button>
+            </div>
+        </form>
+
+        {if $scm_records.lookup}
+            {if $scm_records.lookup.rows}
+            <table id="scm-records-result" class="table">
+                <thead>
+                    <tr>
+                        <th>{l s='Czas' mod='scm_cookieconsent'}</th>
+                        <th>{l s='Akcja' mod='scm_cookieconsent'}</th>
+                        <th>{l s='Kategorie' mod='scm_cookieconsent'}</th>
+                        <th>{l s='Wersja baneru' mod='scm_cookieconsent'}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {foreach from=$scm_records.lookup.rows item=row}
+                    <tr class="scm-record-row">
+                        <td class="scm-record-time">{$row.time|escape:'html':'UTF-8'}</td>
+                        <td class="scm-record-action">{$row.action|escape:'html':'UTF-8'}</td>
+                        <td class="scm-record-categories">{$row.categories|escape:'html':'UTF-8'}</td>
+                        <td class="scm-record-version"><a class="scm-banner-version-link" href="{$scm_form_action}&scm_tab=records&scm_banner_version={$row.version|escape:'url':'UTF-8'}&scm_records_token={$scm_records_token|escape:'url':'UTF-8'}">{$row.version|escape:'html':'UTF-8'}</a></td>
+                    </tr>
+                    {/foreach}
+                </tbody>
+            </table>
+            {else}
+            <p id="scm-records-empty">{l s='Brak zapisów dla tego identyfikatora.' mod='scm_cookieconsent'}</p>
+            {/if}
+        {/if}
+
+        {if $scm_records.banner}
+        <section id="scm-banner-texts" class="panel">
+            <div class="panel-heading">{l s='Teksty baneru, wersja' mod='scm_cookieconsent'} {$scm_records.banner.version|escape:'html':'UTF-8'}</div>
+            {foreach from=$scm_records.banner.languages item=bannerLanguage}
+            <h4>{$bannerLanguage.language|escape:'html':'UTF-8'} <small>{$bannerLanguage.first_seen_at|escape:'html':'UTF-8'}</small></h4>
+            <dl>
+                {foreach from=$bannerLanguage.texts item=bannerText}
+                <dt>{$bannerText.key|escape:'html':'UTF-8'}</dt>
+                <dd>{$bannerText.value|escape:'html':'UTF-8'}</dd>
+                {/foreach}
+            </dl>
+            <ul>
+                {foreach from=$bannerLanguage.categories item=bannerCategory}
+                <li><strong>{$bannerCategory.name|escape:'html':'UTF-8'}</strong>: {$bannerCategory.description|escape:'html':'UTF-8'}</li>
+                {/foreach}
+            </ul>
+            {foreachelse}
+            <p>{l s='Nie znaleziono tej wersji baneru.' mod='scm_cookieconsent'}</p>
+            {/foreach}
+        </section>
+        {/if}
+
+        <form method="get" id="scm-records-export-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+            <div class="panel-heading"><i class="icon-download"></i> {l s='Eksport CSV' mod='scm_cookieconsent'}</div>
+            <input type="hidden" name="controller" value="AdminModules">
+            <input type="hidden" name="configure" value="scm_cookieconsent">
+            <input type="hidden" name="token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <input type="hidden" name="scm_tab" value="records">
+            <input type="hidden" name="scm_records_export" value="1">
+            <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <div class="form-group">
+                <label class="control-label" for="scm-export-from">{l s='Od' mod='scm_cookieconsent'}</label>
+                <input type="date" name="scm_export_from" id="scm-export-from" class="form-control">
+            </div>
+            <div class="form-group">
+                <label class="control-label" for="scm-export-to">{l s='Do' mod='scm_cookieconsent'}</label>
+                <input type="date" name="scm_export_to" id="scm-export-to" class="form-control">
+            </div>
+            <p class="help-block">{l s='Najwyżej 366 dni.' mod='scm_cookieconsent'}</p>
+            <div class="panel-footer">
+                <button type="submit" id="scm-records-export-submit" class="btn btn-default pull-right"><i class="icon-download"></i> {l s='Pobierz CSV' mod='scm_cookieconsent'}</button>
+            </div>
+        </form>
+
+        <form method="post" id="scm-records-delete-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel" onsubmit="return confirm('{l s='Usunąć wszystkie zapisy tego identyfikatora zgody? Tej operacji nie można cofnąć.' mod='scm_cookieconsent' js=1}');">
+            <div class="panel-heading"><i class="icon-trash"></i> {l s='Usuń zapisy na żądanie' mod='scm_cookieconsent'}</div>
+            <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <div class="form-group">
+                <label class="control-label" for="scm-records-delete-id">{l s='Identyfikator zgody' mod='scm_cookieconsent'}</label>
+                <input type="text" name="scm_record_delete_id" id="scm-records-delete-id" class="form-control" maxlength="64" autocomplete="off">
+            </div>
+            <div class="panel-footer">
+                <button type="submit" name="submitScmDeleteConsentRecords" id="scm-records-delete-submit" class="btn btn-danger pull-right"><i class="icon-trash"></i> {l s='Usuń' mod='scm_cookieconsent'}</button>
+            </div>
+        </form>
+    </div>
     {/if}
 
     {* ========================================================== *}

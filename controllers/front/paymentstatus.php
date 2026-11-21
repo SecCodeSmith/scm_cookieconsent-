@@ -65,9 +65,8 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
 
         try {
             return $this->module->paymentStatusToken()->verify(is_string($tokenValue) ? $tokenValue : null);
-        } catch (Exception $e) {
-            PrestaShopLogger::addLog('scm_cookieconsent: payment status token unavailable (' . get_class($e) . ')', 3);
-
+        } catch (InvalidArgumentException $e) {
+            // Not logged: an anonymous client would add a ps_log row per request; the missing secret is logged where tokens are issued.
             return 0;
         }
     }

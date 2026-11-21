@@ -71,6 +71,8 @@ const setDirectMode = ({ paidLabel = PAID_LABEL, purchaseLabel = PURCHASE_LABEL,
 
 const stateIdOf = (name) => Number(configValue(name));
 
+const CONSENT_COOKIE = 'scm_consent';
+
 let order;
 let guestCookies;
 let historyBaseline;
@@ -157,7 +159,11 @@ test.beforeAll(async ({ browser }) => {
   for (const name of RESTORED_KEYS) { savedConfig[name] = configValue(name); }
   setDirectMode();
   setConfig(EMIT_FROM, LONG_AGO);
-  ({ order, guestCookies } = await reuseOrPlaceOrder(browser));
+  const placed = await reuseOrPlaceOrder(browser);
+  order = placed.order;
+  // The guest's identity is its session cookies; the banner choice made while placing the order is not
+  // carried over, so each test starts without stored consent (go() accepts the banner when it shows).
+  guestCookies = placed.guestCookies.filter((cookie) => cookie.name !== CONSENT_COOKIE);
   historyBaseline = Number(sql(`SELECT IFNULL(MAX(id_order_history), 0) FROM ps_order_history WHERE id_order=${order.idOrder}`)[0][0]);
 });
 

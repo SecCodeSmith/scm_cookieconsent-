@@ -102,7 +102,7 @@ Tests and code both follow these names. Changing one needs the leader's approval
 
 - **PHP syntax: 7.1.** The README declares "PHP 7.1+" (`README.md:59`) and the ledger test header says production is PHP 7.1 (`tests/php/ScmPurchaseLedgerTest.php:4`). So no typed properties, no arrow functions, no trailing comma in calls, no `JSON_THROW_ON_ERROR`, no `str_contains`. Nullable and `void` return types are allowed but not used: the contract uses docblocks like `ScmPurchaseLedger`.
 - **JS: ES5 IIFE**, like `views/js/scm_cookieconsent.js:12`. The front loads `views/js/scm_cookieconsent.min.js` (`scm_cookieconsent.php` `hookDisplayHeader`), so the implementer rebuilds it with the command in `build.ps1:95` and keeps the existing `/*! ... */` first line. A unit test guards the drift (see the map).
-- **Line endings:** every new PHP file is CRLF, like `upgrade/*.php` and `classes/*.php` (all lines end in CRLF, checked with grep). Templates and JS keep the line ending of the file they edit.
+- **Line endings:** new `classes/*.php` files are LF like the existing classes; `upgrade/upgrade-2.3.0.php` is CRLF like the other upgrade files. Check with `git ls-files --eol` (corrected by the leader, 2026-11-21: `grep -c $''` misreports in Git Bash). Templates and JS keep the line ending of the file they edit.
 - **Fail loudly:** the new classes throw `InvalidArgumentException` for bad input (before any SQL) and `RuntimeException` when `execute()` returns false. The older `ScmPurchaseLedger` returns bool; the new classes do not copy that.
 - **No new SQL seam break:** `ScmSqlExecutor` has no "fetch all rows" method and `FakeSqlExecutor` (declared inside `ScmPurchaseLedgerTest.php:19`, `implements ScmSqlExecutor`) would fatal if the interface grew. So a new interface extends it (C2). Rejected: adding `fetchAll` to `ScmSqlExecutor` (breaks the existing frozen test).
 - **Clock:** `callable $clock` returning Unix seconds, as in `ScmPaymentStatusToken`. Tests that format dates call `date_default_timezone_set('UTC')` first. Production formats with `date('Y-m-d H:i:s', ...)` like `Scm_Cookieconsent::DATE_TIME_FORMAT` (`scm_cookieconsent.php:33`).
@@ -432,3 +432,15 @@ PHPUnit files are in `tests/php/`, new classes are `require_once`d in `tests/php
 2. **Marketing text:** accepted as written in C8. New installs only; category names stay unchanged.
 3. **PHP:** 7.1 syntax, as in the README.
 4. **Clock:** the implementer compares `date()` with `SELECT NOW()` on the stack and reports the result. If they differ, the e2e purge test computes `recorded_at` from the PHP clock (a SQL value written by the test from `SELECT NOW()` offsets is not used).
+
+**Amendments from the class review (leader, 2026-11-21):**
+- `ScmClientKey::of()` cuts an IPv6 address to its /64 prefix before the HMAC. One IPv6 host owns a whole /64, so without the cut it could get unlimited client keys. IPv4 is used whole.
+- `ScmPrestaShopSqlExecutor`:
+  - `fetchRow` bypasses the PrestaShop query cache (`getRow($sql, false)`) and returns null for no row;
+  - `fetchAll` uses `executeS($sql, true, false)` and throws `RuntimeException` when the query fails;
+  - `quote()` uses `pSQL($value, true)`, so text containing `<` survives in `texts_json`.
+
+  These also apply to the purchase ledger, so the full e2e run (specs 09, 10 and 12) covers them.
+- `ScmPrestaShopSettings::set()` throws `RuntimeException` when the write fails, so the limiter never fails open on a silent write error.
+- `ScmBannerFingerprint::canonicalJson()` throws `RuntimeException` when `json_encode` fails (for example invalid UTF-8).
+- `ScmBannerVersionStore::exists()` sends no `LIMIT` of its own; `Db::getRow` adds one.

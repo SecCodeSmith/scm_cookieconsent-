@@ -265,6 +265,19 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertSame(0, $this->store($sql)->deleteByConsentId(self::CONSENT_ID, 1));
     }
 
+    public function testDeleteByConsentIdRejectsAMalformedIdBeforeAnySql()
+    {
+        $sql = new FakeRowsSqlExecutor([5]);
+
+        try {
+            $this->store($sql)->deleteByConsentId("abc' OR '1'='1", 1);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+            $this->assertSame([], $sql->quoted);
+        }
+    }
+
     public function testDeleteOnlyTouchesTheGivenShopAndId()
     {
         $sql = new FakeRowsSqlExecutor([1]);

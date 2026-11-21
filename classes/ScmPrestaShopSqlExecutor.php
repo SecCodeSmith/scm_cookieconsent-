@@ -11,7 +11,7 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
-final class ScmPrestaShopSqlExecutor implements ScmSqlExecutor
+final class ScmPrestaShopSqlExecutor implements ScmSqlRowsExecutor
 {
     public function execute($sql)
     {
@@ -25,13 +25,24 @@ final class ScmPrestaShopSqlExecutor implements ScmSqlExecutor
 
     public function fetchRow($sql)
     {
-        $row = Db::getInstance()->getRow($sql);
+        // Without the query cache: it stores "no row" as an empty array, which must not read as a row.
+        $row = Db::getInstance()->getRow($sql, false);
 
-        return $row === false ? null : $row;
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    public function fetchAll($sql)
+    {
+        $rows = Db::getInstance()->executeS($sql, true, false);
+        if ($rows === false) {
+            throw new RuntimeException('The database could not read the rows.');
+        }
+
+        return $rows;
     }
 
     public function quote($value)
     {
-        return "'" . pSQL((string) $value) . "'";
+        return "'" . pSQL((string) $value, true) . "'";
     }
 }

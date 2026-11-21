@@ -179,8 +179,8 @@ test.afterAll(() => {
   }
 });
 
-test('the module is at 2.2.0 with the paid label and the token secret', () => {
-  expect(sql("SELECT version FROM ps_module WHERE name='scm_cookieconsent'")).toEqual([['2.2.0']]);
+test('the module is at 2.3.0 with the paid label and the token secret', () => {
+  expect(sql("SELECT version FROM ps_module WHERE name='scm_cookieconsent'")).toEqual([['2.3.0']]);
   expect(savedConfig[LABEL_KEY], `configuration row ${LABEL_KEY} exists (module 2.2.0)`).not.toBeNull();
   expect(configValue(SECRET_KEY), `configuration row ${SECRET_KEY} exists`).toMatch(/^[0-9a-f]{64}$/);
 });

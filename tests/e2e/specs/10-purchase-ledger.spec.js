@@ -592,7 +592,7 @@ test.describe('install, upgrade and uninstall', () => {
 
     stack('sync');
     stack('upgrade');
-    expect(moduleVersion()).toBe('2.2.0');
+    expect(moduleVersion()).toBe('2.3.0');
     expectLedgerTableAsContracted();
     expectEmitFromSetToNow();
 

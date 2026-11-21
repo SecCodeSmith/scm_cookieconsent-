@@ -44,8 +44,8 @@
   - bootstrap drift check;
   - e2e 01–13.
 - [x] 3.2 Red team on the release (injection, authz, secrets, privacy, abuse, deps), focused on the record endpoint and the export. The report goes to `build/red-team/<date>-2.3.0.md`. Done when no high or critical finding is open.
-- [ ] 3.3 Build the 2.3.0 zip into the main `dist`. Verify the contents: no tests, openspec or secrets. Move the previous zip to `dist-superseded/`.
-- [ ] 3.4 `graphify update .` and `openspec validate add-consent-records --strict` clean.
+- [x] 3.3 Build the 2.3.0 zip into the main `dist`. Verify the contents: no tests, openspec or secrets. Move the previous zip to `dist-superseded/`.
+- [x] 3.4 `graphify update .` and `openspec validate add-consent-records --strict` clean.
 
 ## Workflow follow-up
 

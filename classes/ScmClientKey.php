@@ -11,6 +11,7 @@ final class ScmClientKey
 {
     const KEY_BYTES = 16;
     const IPV6_PREFIX_BYTES = 8;
+    const IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     /** @var string */
     private $dailyKey;
@@ -37,6 +38,12 @@ final class ScmClientKey
             return $remoteAddr;
         }
 
-        return bin2hex(substr(inet_pton($remoteAddr), 0, self::IPV6_PREFIX_BYTES));
+        $packed = inet_pton($remoteAddr);
+
+        if (strncmp($packed, self::IPV4_MAPPED_PREFIX, strlen(self::IPV4_MAPPED_PREFIX)) === 0) {
+            return inet_ntop(substr($packed, strlen(self::IPV4_MAPPED_PREFIX)));
+        }
+
+        return bin2hex(substr($packed, 0, self::IPV6_PREFIX_BYTES));
     }
 }

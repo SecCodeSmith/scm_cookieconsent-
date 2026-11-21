@@ -1,6 +1,6 @@
 ## 0. Sequencing
 
-- [ ] 0.1 Branch `feat/consent-records` from the merged 2.2.0 work (`add-ads-payment-complete-conversion` done). Verify: `git log` shows the 2.2.0 version bump as an ancestor.
+- [x] 0.1 Branch `feat/consent-records` from the 2.2.0 branch head 994badd (2.2.0 is built but not merged, so this branch stacks on it, as 2.2.0 stacked on 2.1.0). Verify: `git log` shows the 2.2.0 version bump as an ancestor.
 
 ## 1. Tests first (red, committed separately)
 

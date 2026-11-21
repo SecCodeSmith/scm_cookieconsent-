@@ -383,8 +383,10 @@ The shop keeps a register of consent choices, so you can show what a visitor agr
 - **Behind a reverse proxy or CDN:** the per-client limit uses the connection address (`REMOTE_ADDR`). Without a forwarded address, all visitors share one limit of 10 records per minute. Make the web server pass the real visitor address into `REMOTE_ADDR` only from your proxy addresses: Apache `mod_remoteip`, or nginx `real_ip`. The module does not read `X-Forwarded-For`, because a client could send it.
 - **RODO checklist for the merchant:**
   - The privacy policy names Google (Google Analytics 4 and Google Ads), Microsoft (Microsoft Clarity), and Meta if the Meta Pixel is used. It states the purposes of each category.
-  - The privacy policy states how long the consent register is kept, and the retention setting should match it.
-  - The privacy policy states that data may be transferred to the USA under the EU-US Data Privacy Framework.
+  - The privacy policy states how long the consent register is kept, and the retention setting should match it. It also states why the register is kept: to be able to demonstrate consent (RODO art. 7(1)), on the basis of art. 6(1)(c) or (f).
+  - The consent ID is random and the register holds no name, e-mail or address, but an ID with its timestamps is still a pseudonymous identifier and therefore personal data. Treat the register and its CSV exports as personal data: limit who has the configure right and delete exports you no longer need.
+  - The register shows what the visitor's browser reported. It is evidence, not a tamper-proof log: anyone can send records under new random IDs, within the rate limits.
+  - The privacy policy states that data may be transferred to the USA under the EU-US Data Privacy Framework. The framework has been challenged in court. Check its current status and keep a fallback (standard contractual clauses) in mind.
   - Check the category descriptions in the *Categories* tab. New installs get default descriptions that name the providers and the Data Privacy Framework. Upgraded stores keep their own texts.
 
 ## Upgrade to 2.3.0

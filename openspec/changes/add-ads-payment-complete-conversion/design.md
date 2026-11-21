@@ -173,3 +173,9 @@ Tests and code both follow these names. Changing one needs the leader's approval
 - Status `#scm-status-ads-paid`: text "Płatność zakończona:" followed by one of *wysyłane przez moduł* / *wymaga wysyłki bezpośredniej* / *wyłączone*.
 - Error messages contain "Etykieta konwersji (płatność zakończona)".
 - **Version:** `2.2.0`. The e2e asserts that pin `'2.1.0'` in 01, 09 and 10 move to `'2.2.0'` in a separate test commit that says why.
+
+## Red-team decisions (team leader, 2026-11-21)
+
+- **Finding 1, token source:** the endpoint reads the token from the POST body only (`$_POST['token']`). A token in the query string is ignored, so it is never accepted from a URL that ends up in access logs or a Referer. Guarded by the e2e test "a token in the query string only is not read".
+- **Finding 2, no log per request:** with the signing secret missing, the endpoint answers 403 and writes no `ps_log` row. The misconfiguration is still logged, once per confirmation page render, where the token is issued (`renderPaymentWait`). So an anonymous client can't fill the log.
+- **Findings 3–6** (shared check cap, claim before send, bearer token, secret in configuration) are accepted as low and documented in the README limits. **Finding 7** (ledger retention) is a follow-up task.

@@ -595,7 +595,10 @@ test.describe('Consent record endpoint', () => {
     expect(keys.filter((key) => key !== firstClientKey)).toHaveLength(1);
     expect(configValue(DAILY_KEY)).toMatch(/^[0-9a-f]{64}$/);
     expect(configValue(DAILY_KEY)).not.toBe(firstDailyKey);
-    const [[today]] = sql("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d')");
+    // The module stamps the day with PHP date() in the shop time zone (PS_TIMEZONE), not the database clock
+    // (UTC on the stack): around midnight the two dates differ.
+    const [[shopTimeZone]] = sql("SELECT value FROM ps_configuration WHERE name='PS_TIMEZONE' LIMIT 1");
+    const today = new Date().toLocaleString('sv-SE', { timeZone: shopTimeZone }).slice(0, 10);
     expect(configValue(DAILY_KEY_DAY)).toBe(today);
   });
 });

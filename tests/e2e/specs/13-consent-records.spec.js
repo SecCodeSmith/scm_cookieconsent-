@@ -1055,8 +1055,14 @@ test('the purge removes expired records in batches and keeps newer ones', async 
 
   await expect.poll(expiredRows, { message: 'every expired record is gone', timeout: 30_000 }).toBe(0);
   expect(currentRows(), 'the new records stay').toBe(NEW_ROWS);
-  const [[secondsSincePurge]] = sql(`SELECT TIMESTAMPDIFF(SECOND, CAST(value AS DATETIME), NOW()) FROM ps_configuration WHERE name='${LAST_PURGE_KEY}'`);
-  expect(Math.abs(Number(secondsSincePurge)), 'the purge time is within a minute of now').toBeLessThanOrEqual(60);
+  // The module writes the purge time with PHP date() in the shop time zone (PS_TIMEZONE); the database
+  // clock may run in another zone (UTC on the stack), so "now" is taken in the shop zone here.
+  const [[shopTimeZone]] = sql("SELECT value FROM ps_configuration WHERE name='PS_TIMEZONE' LIMIT 1");
+  const shopNow = new Date().toLocaleString('sv-SE', { timeZone: shopTimeZone, hour12: false });
+  const [[lastPurge]] = sql(`SELECT value FROM ps_configuration WHERE name='${LAST_PURGE_KEY}'`);
+  const asUtcMs = (dateTime) => Date.parse(`${dateTime.replace(' ', 'T')}Z`);
+  const secondsSincePurge = (asUtcMs(shopNow) - asUtcMs(lastPurge)) / 1000;
+  expect(Math.abs(secondsSincePurge), 'the purge time is within a minute of now in the shop time zone').toBeLessThanOrEqual(60);
 });
 
 test('the purge runs at most once an hour', async ({ page }) => {

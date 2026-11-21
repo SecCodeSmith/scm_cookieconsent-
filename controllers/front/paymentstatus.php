@@ -61,7 +61,7 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
 
     private function verifiedOrderId()
     {
-        $tokenValue = Tools::getValue('token');
+        $tokenValue = isset($_POST['token']) ? $_POST['token'] : null;
 
         try {
             return $this->module->paymentStatusToken()->verify(is_string($tokenValue) ? $tokenValue : null);

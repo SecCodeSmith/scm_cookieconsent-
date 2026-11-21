@@ -167,6 +167,9 @@ async function openFirstVisit(page, url = '/') {
 
 async function openSettingsFromFooter(page) {
   const banner = page.locator('#scm-cookie-banner');
+  // Right after a choice the banner is still playing its closing animation (data-state="closing", not yet
+  // hidden): wait for the close to finish, otherwise it counts as open and the settings click races it.
+  await expect(banner).not.toHaveAttribute('data-state', 'closing');
   if (!(await banner.isVisible())) {
     const link = page.locator('.scm-footer-link a.scm-reopen-link');
     await link.scrollIntoViewIfNeeded();

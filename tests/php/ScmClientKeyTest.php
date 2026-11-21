@@ -70,4 +70,16 @@ final class ScmClientKeyTest extends TestCase
         $this->assertNotSame($key->of('192.0.2.1'), $key->of('192.0.2.2'));
         $this->assertNotSame($key->of('192.0.2.1'), $key->of('192.0.3.1'));
     }
+
+    /**
+     * Red-team 2026-11-21 (secrets F1): a dual-stack server reports IPv4 clients as ::ffff:a.b.c.d. Cut to /64 they
+     * all share the all-zero prefix, so one client would exhaust the rate limit of every IPv4 visitor.
+     */
+    public function testIpv4MappedIpv6AddressesAreKeyedAsTheirIpv4Address()
+    {
+        $key = new ScmClientKey(self::DAILY);
+
+        $this->assertNotSame($key->of('::ffff:192.0.2.1'), $key->of('::ffff:192.0.2.2'));
+        $this->assertSame($key->of('192.0.2.1'), $key->of('::ffff:192.0.2.1'));
+    }
 }

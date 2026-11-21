@@ -142,7 +142,7 @@ if ($robocopyExitCode -ge 8) {
 $allowedTopLevel = @(
     'scm_cookieconsent.php', 'logo.png', 'LICENSE', 'README.md',
     'index.php',
-    'classes', 'upgrade', 'views', 'translations'
+    'classes', 'controllers', 'upgrade', 'views', 'translations'
 )
 $unexpected = Get-ChildItem -LiteralPath $staging -Force |
     Where-Object { $name = $_.Name; -not ($allowedTopLevel | Where-Object { $name -like $_ }) } |

@@ -363,6 +363,37 @@ Optional third Google Ads conversion, sent once per order **only when the order 
 - The upgrade adds, each only when missing: the configuration key `SCM_COOKIE_ADS_PAID_LABEL` (empty, so the new conversion stays off), the signing secret `SCM_COOKIE_PAYMENT_STATUS_SECRET`, and the columns `paid_emitted_at` and `paid_checks` of the purchase ledger table. Running it again changes nothing. Existing labels, ledger rows and consent settings are untouched.
 - To use it, create the Primary conversion action in Google Ads, set the other two Secondary, and enter its label in the Integrations tab. Rollback: clear the label, or install the 2.1.0 zip (the extra columns are harmless).
 
+## Consent records (2.3.0)
+
+The shop keeps a register of consent choices, so you can show what a visitor agreed to and when.
+
+- **What is stored:** one record per saved choice (accept all, reject optional, save selection, or a later change from the footer). A record holds the consent ID, the server time, the action (`accept_all`, `reject_optional` or `save_selection`), the optional categories switched on (`granted`) and the banner version. Required categories are not stored. No IP address, user agent, customer ID, e-mail or URL is stored. The record is kept minimal on purpose: an IP address or user agent would add personal data with its own retention and access duties.
+- **Banner version:** a 16-character fingerprint of the banner texts and of the categories (their ids, required flags, names and descriptions) in the visitor's language. Any edit of those changes it. The texts of each version are stored once, so the admin can show what the visitor saw.
+- **Consent ID:** the shop issues a random 32-character ID with the first choice. The browser keeps it in the `scm_consent` store next to the choice, and sends it with later choices. The settings screen shows it only after a choice, as *Identyfikator zgody: <ID>* with a short note.
+- **Endpoint:** `/module/scm_cookieconsent/consentrecord`. POST only, from the shop's own origin (`Origin`, or `Referer` when `Origin` is missing; a request with neither is refused). The body is JSON with `consent_id` (optional), `action`, `granted` and `banner_version`, at most 2 KB. Unknown fields, unknown category ids or an unknown banner version are refused.
+  - Limits: 10 records per client per minute and 600 per minute in total. Clients are counted with a daily random key and a keyed hash of the connection address, so the address itself is not stored.
+  - Answers: `200` with `{"status":"ok","consent_id":"..."}`; `400` bad fields; `403` foreign origin; `405` other methods (with `Allow: POST`); `413` body over 2 KB; `415` content type not JSON; `429` over a limit (with `Retry-After: 60`); `503` database error. Refusals use the same generic body and store nothing.
+  - Saving a choice never waits for the answer. The choice applies at once. A failed or refused record shows no error and is not retried.
+- **Retention:** setting *Przechowuj zapisy zgód przez (miesiące, 13-72)* in the *Rejestr zgód* tab (`SCM_COOKIE_CONSENT_RETENTION_MONTHS`). Default 24 months, allowed 13 to 72. A value outside the range is refused and nothing is saved. Older records are deleted in batches of 1000, at most once an hour, during storefront traffic. No cron job is needed.
+- **Admin tab *Rejestr zgód*:** needs configure rights on the module. Every form carries the admin token.
+  - *Wyszukaj zapisy po identyfikatorze zgody:* lists the records of one consent ID with time, action, categories (`Zgoda: 3, 4 | Odmowa: 2, 5`) and banner version. The version links to its texts. An ID that is not 32 lowercase hex characters is refused.
+  - *Eksport CSV:* a date range of at most 366 days, inclusive. The file has the columns `consent_id,recorded_at,action,granted,banner_version`. Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe, and tab and carriage return are removed. The file is named `scm-consent-records-<from>-<to>.csv`.
+  - *Usuń zapisy na żądanie:* deletes all records of one consent ID. It asks for confirmation and runs only on POST. A GET with the same parameters deletes nothing.
+- **Answering a visitor's request:** ask the visitor for the ID on their settings screen. Records hold no customer or e-mail data, so the ID is the only key. Use the lookup to see the choices and banner versions, the export to give a copy for a date range, or the delete to remove the ID's records.
+- **Behind a reverse proxy or CDN:** the per-client limit uses the connection address (`REMOTE_ADDR`). Without a forwarded address, all visitors share one limit of 10 records per minute. Make the web server pass the real visitor address into `REMOTE_ADDR` only from your proxy addresses: Apache `mod_remoteip`, or nginx `real_ip`. The module does not read `X-Forwarded-For`, because a client could send it.
+- **RODO checklist for the merchant:**
+  - The privacy policy names Google (Google Analytics 4 and Google Ads), Microsoft (Microsoft Clarity), and Meta if the Meta Pixel is used. It states the purposes of each category.
+  - The privacy policy states how long the consent register is kept, and the retention setting should match it.
+  - The privacy policy states that data may be transferred to the USA under the EU-US Data Privacy Framework.
+  - Check the category descriptions in the *Categories* tab. New installs get default descriptions that name the providers and the Data Privacy Framework. Upgraded stores keep their own texts.
+
+## Upgrade to 2.3.0
+
+- The upgrade creates, only when missing, the tables `scm_cookie_consent_record`, `scm_cookie_banner_version` and `scm_cookie_rate`, and the configuration key `SCM_COOKIE_CONSENT_RETENTION_MONTHS` with the value 24. Running it again changes nothing.
+- It leaves the category names and texts, the banner texts and the existing settings untouched.
+- Records start with the first choices made after the upgrade. Choices made before it have no record, and a visitor gets a consent ID with the next choice.
+- Rollback: install the 2.2.0 zip. The extra tables are harmless and are dropped on uninstall.
+
 ## Conversions and order states (2.0.1)
 
 The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page for **every order**, unless the order's **current status** is checked in the **Conversions** tab. Checked statuses form a **block list**: an order in a checked status sends nothing.

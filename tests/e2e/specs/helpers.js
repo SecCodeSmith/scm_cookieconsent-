@@ -442,4 +442,14 @@ async function placeBankWireOrder(page, emailPrefix = 'e2e-order') {
   return { confirmationUrl: page.url(), idOrder: Number(row[0]), reference: row[1], state: Number(row[2]) };
 }
 
-module.exports = { placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };
+/** Forget every rate-limit row of the consent record endpoint (the limiter is per client and per minute). */
+function clearConsentRateLimits() {
+  sql('DELETE FROM ps_scm_cookie_rate');
+}
+
+/** Forget every stored consent record. */
+function clearConsentRecords() {
+  sql('DELETE FROM ps_scm_cookie_consent_record');
+}
+
+module.exports = { clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

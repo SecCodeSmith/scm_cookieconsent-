@@ -19,6 +19,7 @@ const TABLE = 'ps_scm_cookie_purchase';
 const LEDGER_COLUMNS = [
   'id_order', 'order_reference', 'first_view_at', 'first_view_state', 'last_view_at',
   'emitted_at', 'emitted_state', 'value_basis', 'value', 'diagnostic_at',
+  'paid_emitted_at', 'paid_checks',
 ];
 const BLOCKED = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
 const SAVED = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';

@@ -54,7 +54,7 @@
 - [x] 4.2 `ScmClientAddress`, `clientAddress()` and check 6 of the endpoint per C14. Verify: 4.1 green. Then the implementer's single security reviewer escalation.
 - [x] 4.3 README: Cloudflare is detected automatically; other proxies need `mod_remoteip` / `real_ip`; the ranges source. Reference tables list the class.
 - [x] 4.4 Red team re-run on the touched dimensions (abuse, authz). Done when no high or critical finding is open.
-- [ ] 4.5 All suites green from my own run (PHPUnit, JS, bootstrap check, e2e 01-13); rebuild the 2.3.0 zip into the main `dist`; `graphify update .`; `openspec validate add-consent-records --strict` clean.
+- [x] 4.5 All suites green from my own run (PHPUnit, JS, bootstrap check, e2e 01-13); rebuild the 2.3.0 zip into the main `dist`; `graphify update .`; `openspec validate add-consent-records --strict` clean.
 
 ## Workflow follow-up
 

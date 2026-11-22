@@ -37,7 +37,7 @@ final class ScmClientAddressTest extends TestCase
             'first of 104.16.0.0/13' => ['104.16.0.0', true],
             'last of 104.16.0.0/13' => ['104.23.255.255', true],
             'just below' => ['104.15.255.255', false],
-            'just above' => ['104.24.0.0', false],
+            'just above the next range 104.24.0.0/14' => ['104.28.0.0', false],
         ];
     }
 

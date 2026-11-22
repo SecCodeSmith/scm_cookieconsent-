@@ -17,6 +17,7 @@ foreach ([
     'ScmBannerFingerprint',
     'ScmBannerVersionStore',
     'ScmClientKey',
+    'ScmClientAddress',
     'ScmDailyRateKey',
     'ScmRateLimiter',
     'ScmConsentCsv',

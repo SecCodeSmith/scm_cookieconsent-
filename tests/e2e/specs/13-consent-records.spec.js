@@ -197,8 +197,8 @@ async function saveSelection(page, ids) {
 const validBody = (version, overrides = {}) => ({ action: 'save_selection', granted: [3], banner_version: version, ...overrides });
 
 /** A raw request through page.request. Playwright sends no Origin or Referer by itself, so each case adds what it needs. */
-function send(page, url, { method = 'POST', origin = BASE_URL, referer, contentType = 'application/json', body } = {}) {
-  const headers = {};
+function send(page, url, { method = 'POST', origin = BASE_URL, referer, contentType = 'application/json', body, extraHeaders = {} } = {}) {
+  const headers = { ...extraHeaders };
   if (origin) { headers.Origin = origin; }
   if (referer) { headers.Referer = referer; }
   if (contentType) { headers['Content-Type'] = contentType; }
@@ -553,6 +553,19 @@ test.describe('Consent record endpoint', () => {
       expect((await send(page, endpoint.url, { body: validBody(endpoint.version) })).status(), `post ${i + 1}`).toBe(200);
     }
     const refused = await send(page, endpoint.url, { body: validBody(endpoint.version) });
+    expect(refused.status()).toBe(429);
+    expect(recordCount(), 'the 11th is not stored').toBe(PER_CLIENT_LIMIT);
+  });
+
+  // Design C14. The e2e stack is not a Cloudflare address, so the forged header must be ignored: this is a regression
+  // guard that passes before and after the change.
+  test('Flood from one client with a forged CF-Connecting-IP on every post', async ({ page }) => {
+    await waitForSafeSecond();
+    for (let i = 0; i < PER_CLIENT_LIMIT; i += 1) {
+      const forged = { 'CF-Connecting-IP': `203.0.113.${i + 1}` };
+      expect((await send(page, endpoint.url, { body: validBody(endpoint.version), extraHeaders: forged })).status(), `post ${i + 1}`).toBe(200);
+    }
+    const refused = await send(page, endpoint.url, { body: validBody(endpoint.version), extraHeaders: { 'CF-Connecting-IP': '198.51.100.99' } });
     expect(refused.status()).toBe(429);
     expect(recordCount(), 'the 11th is not stored').toBe(PER_CLIENT_LIMIT);
   });

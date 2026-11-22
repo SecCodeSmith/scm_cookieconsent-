@@ -47,6 +47,15 @@
 - [x] 3.3 Build the 2.3.0 zip into the main `dist`. Verify the contents: no tests, openspec or secrets. Move the previous zip to `dist-superseded/`.
 - [x] 3.4 `graphify update .` and `openspec validate add-consent-records --strict` clean.
 
+
+## 4. Cloudflare client address (owner: the live shop is behind Cloudflare, 2026-11-22; design C14)
+
+- [ ] 4.1 Tests first (red, own commit): `tests/php/ScmClientAddressTest.php` and the spec 13 forged-header case from C14. Verify: red.
+- [ ] 4.2 `ScmClientAddress`, `clientAddress()` and check 6 of the endpoint per C14. Verify: 4.1 green. Then the implementer's single security reviewer escalation.
+- [ ] 4.3 README: Cloudflare is detected automatically; other proxies need `mod_remoteip` / `real_ip`; the ranges source. Reference tables list the class.
+- [ ] 4.4 Red team re-run on the touched dimensions (abuse, authz). Done when no high or critical finding is open.
+- [ ] 4.5 All suites green from my own run (PHPUnit, JS, bootstrap check, e2e 01-13); rebuild the 2.3.0 zip into the main `dist`; `graphify update .`; `openspec validate add-consent-records --strict` clean.
+
 ## Workflow follow-up
 
 - Merchant: update the privacy policy (providers, purposes, retention, US transfer under DPF) and check the category texts on the live store.
@@ -55,7 +64,7 @@
 ## Red-team follow-ups (2026-11-21, accepted for 2.3.0, each its own change)
 
 - **Refused records are visible.** Keep one integer counter of records refused with 429 or 503 (no per-request log) and show it in the *Rejestr zgód* tab, with a warning when the per-client limit is hit often (a sign of a proxy). Red team: privacy F1, abuse F1/F2.
-- **Trusted proxy setting.** Add a list of proxy CIDRs; read a forwarded address only when `REMOTE_ADDR` is in that list. Red team: abuse F2.
+- **Trusted proxy setting.** Add a list of proxy CIDRs for proxies other than Cloudflare (Cloudflare is handled by section 4); read a forwarded address only when `REMOTE_ADDR` is in that list. Red team: abuse F2.
 - **Purge keeps up.** Loop within a time budget, offer a "purge now" admin action and an optional cron controller, and purge every shop. Log once when a run hits the batch cap. Red team: privacy F2, abuse F4.
 - **A dismissed banner is not a refusal.** Closing with ✕, the overlay or Escape records a distinct action (for example `dismiss_default_deny`) instead of `reject_optional`. Needs a spec change and an ENUM migration. Red team: privacy F6.
 - **Multistore admin actions.** In the all-shops context, look up and delete across shops or ask for a shop. Show a warning, not a confirmation, when a delete removes 0 rows. Red team: privacy F3.

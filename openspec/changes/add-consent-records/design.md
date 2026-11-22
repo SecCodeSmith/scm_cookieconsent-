@@ -428,7 +428,7 @@ PHPUnit files are in `tests/php/`, new classes are `require_once`d in `tests/php
 4. **Clock and time zone.** Records use PHP `date()` like the rest of the module; the purge test uses MySQL `NOW()` for old rows. They agree on the e2e stack only if PHP and MySQL share a time zone. The implementer checks `SELECT NOW()` against `date()` on the stack; if they differ, the contract needs one of them as the reference.
 
 **Leader answers (2026-11-21):**
-1. **Proxy:** `REMOTE_ADDR` stays the only client key, because forwarded headers can be spoofed. The README tells the merchant to forward the real address (`mod_remoteip` / nginx `real_ip`) when the shop is behind a proxy or CDN. The owner has been asked about the live setup; the answer does not change the code.
+1. **Proxy:** `REMOTE_ADDR` stays the only client key, because forwarded headers can be spoofed. The README tells the merchant to forward the real address (`mod_remoteip` / nginx `real_ip`) when the shop is behind a proxy or CDN. The owner has been asked about the live setup; the answer does not change the code. **Superseded 2026-11-22 by C14:** the owner confirmed the live shop is behind Cloudflare.
 2. **Marketing text:** accepted as written in C8. New installs only; category names stay unchanged.
 3. **PHP:** 7.1 syntax, as in the README.
 4. **Clock:** the implementer compares `date()` with `SELECT NOW()` on the stack and reports the result. If they differ, the e2e purge test computes `recorded_at` from the PHP clock (a SQL value written by the test from `SELECT NOW()` offsets is not used).
@@ -444,3 +444,26 @@ PHPUnit files are in `tests/php/`, new classes are `require_once`d in `tests/php
 - `ScmPrestaShopSettings::set()` throws `RuntimeException` when the write fails, so the limiter never fails open on a silent write error.
 - `ScmBannerFingerprint::canonicalJson()` throws `RuntimeException` when `json_encode` fails (for example invalid UTF-8).
 - `ScmBannerVersionStore::exists()` sends no `LIMIT` of its own; `Db::getRow` adds one.
+
+### C14. Cloudflare client address (leader, 2026-11-22)
+
+The owner confirmed the live shop runs behind Cloudflare. Without a change, `REMOTE_ADDR` is a Cloudflare edge address, so many visitors share one client bucket and real records get 429. The hosting may or may not restore the visitor address (`mod_remoteip`); the module must work either way, with no merchant setting.
+
+**Class** `classes/ScmClientAddress.php`: `final`, PHP 7.1 syntax, LF, the same file header as the other classes, `require_once` in `scm_cookieconsent.php` next to `ScmClientKey`.
+- `const CLOUDFLARE_RANGES`: the 15 IPv4 and 7 IPv6 ranges published at `https://www.cloudflare.com/ips-v4` and `https://www.cloudflare.com/ips-v6` (fetched 2026-11-22), as `'addr/prefix'` strings, with a comment naming the source and the date.
+- `__construct(array $trustedRanges)`: every item must be a string `addr/prefix` with a valid IPv4 (prefix 0-32) or IPv6 (prefix 0-128) address; otherwise `InvalidArgumentException`.
+- `static cloudflare()`: `new self(self::CLOUDFLARE_RANGES)`.
+- `isTrusted($remoteAddr)`: bool. True only when `$remoteAddr` is a string valid IP inside one trusted range of the same family. An IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is matched as its IPv4 address. Anything else (null, `''`, garbage, an address with a port) is false.
+- `resolve($remoteAddr, $connectingIp)`: string. Returns `$connectingIp` exactly as given when `isTrusted($remoteAddr)` and `$connectingIp` is a string that passes `filter_var(..., FILTER_VALIDATE_IP)` unchanged (no trimming, so `'1.2.3.4, 5.6.7.8'`, `' 1.2.3.4'` and `''` fail). Otherwise returns `(string) $remoteAddr` (null gives `''`).
+
+**Module:** `Scm_Cookieconsent::clientAddress()` returns `ScmClientAddress::cloudflare()`.
+
+**Endpoint (C5 check 6):** the client key is `ScmClientKey::of($module->clientAddress()->resolve($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_CF_CONNECTING_IP']))`, both read through `serverValue()` (non-strings are null). `X-Forwarded-For` is still never read.
+
+**Why this is safe:** the header is believed only from a Cloudflare edge address, and Cloudflare overwrites any `CF-Connecting-IP` a client sends. A direct request to the origin from any other address with a forged header is keyed by its own `REMOTE_ADDR`. A forged header that still got through could only spread one attacker over several client buckets; the 600-per-minute global cap still holds. When the hosting already restores the visitor address, `REMOTE_ADDR` is not a Cloudflare address and is used as before.
+
+**Upkeep:** Cloudflare rarely changes its ranges. The README names the source pages; a change needs a module update. Other proxies still need `mod_remoteip` / nginx `real_ip` (the generic trusted-proxy list stays a follow-up).
+
+**Tests:**
+- PHPUnit `tests/php/ScmClientAddressTest.php`: an IPv4 and an IPv6 Cloudflare edge with a valid header give the header; the first (`104.16.0.0`) and last (`104.23.255.255`) address of `104.16.0.0/13` are trusted and `104.15.255.255` is not; a non-Cloudflare `REMOTE_ADDR` with a header gives `REMOTE_ADDR`; a Cloudflare edge with `null`, `''`, `'not-an-ip'`, `'1.2.3.4, 5.6.7.8'`, `' 1.2.3.4'` gives `REMOTE_ADDR`; `::ffff:162.158.0.1` is trusted; null `REMOTE_ADDR` gives `''`; a bad range (`'10.0.0.0/33'`, `'nope/8'`, `'10.0.0.0'`, a non-string) throws; `cloudflare()` builds and holds 22 ranges.
+- e2e spec 13: from the stack (not a Cloudflare address), 11 valid posts in a minute, each with a different `CF-Connecting-IP`, still give 429 on the 11th.

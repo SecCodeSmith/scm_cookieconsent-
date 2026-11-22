@@ -65,6 +65,7 @@
 
 - **Refused records are visible.** Keep one integer counter of records refused with 429 or 503 (no per-request log) and show it in the *Rejestr zgód* tab, with a warning when the per-client limit is hit often (a sign of a proxy). Red team: privacy F1, abuse F1/F2.
 - **Trusted proxy setting.** Add a list of proxy CIDRs for proxies other than Cloudflare (Cloudflare is handled by section 4); read a forwarded address only when `REMOTE_ADDR` is in that list. Red team: abuse F2.
+- **Secret origin header (optional).** Behind Cloudflare, believe `CF-Connecting-IP` only when a secret header set by a Cloudflare Transform Rule matches (`hash_equals`); needs a merchant setting. Closes the other-account Worker gap noted in C14. Reviewer, 2026-11-22.
 - **Purge keeps up.** Loop within a time budget, offer a "purge now" admin action and an optional cron controller, and purge every shop. Log once when a run hits the batch cap. Red team: privacy F2, abuse F4.
 - **A dismissed banner is not a refusal.** Closing with ✕, the overlay or Escape records a distinct action (for example `dismiss_default_deny`) instead of `reject_optional`. Needs a spec change and an ENUM migration. Red team: privacy F6.
 - **Multistore admin actions.** In the all-shops context, look up and delete across shops or ask for a shop. Show a warning, not a confirmation, when a delete removes 0 rows. Red team: privacy F3.

@@ -22,6 +22,7 @@ require_once dirname(__FILE__) . '/classes/ScmConsentRecordStore.php';
 require_once dirname(__FILE__) . '/classes/ScmBannerFingerprint.php';
 require_once dirname(__FILE__) . '/classes/ScmBannerVersionStore.php';
 require_once dirname(__FILE__) . '/classes/ScmClientKey.php';
+require_once dirname(__FILE__) . '/classes/ScmClientAddress.php';
 require_once dirname(__FILE__) . '/classes/ScmDailyRateKey.php';
 require_once dirname(__FILE__) . '/classes/ScmRateLimiter.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentCsv.php';
@@ -1870,6 +1871,11 @@ class Scm_Cookieconsent extends Module
     public function dailyRateKey()
     {
         return new ScmDailyRateKey(new ScmPrestaShopSettings(), 'time');
+    }
+
+    public function clientAddress()
+    {
+        return ScmClientAddress::cloudflare();
     }
 
     /** Ids a visitor may grant: active categories that are not required. */

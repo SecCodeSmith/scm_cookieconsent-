@@ -76,7 +76,7 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
         $module = $this->module;
 
         $clientKey = new ScmClientKey($module->dailyRateKey()->current());
-        if (!$module->consentRateLimiter()->allow($clientKey->of($this->serverValue('REMOTE_ADDR')))) {
+        if (!$module->consentRateLimiter()->allow($clientKey->of($module->clientAddress()->resolve($this->serverValue('REMOTE_ADDR'), $this->serverValue('HTTP_CF_CONNECTING_IP'))))) {
             $this->refuse(self::HTTP_TOO_MANY_REQUESTS, ['Retry-After: ' . self::RETRY_AFTER_SECONDS]);
         }
 

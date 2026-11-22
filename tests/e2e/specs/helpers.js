@@ -436,7 +436,7 @@ async function placeBankWireOrder(page, emailPrefix = 'e2e-order') {
   await chooseCarrier(page, 'My carrier');
   await page.locator('input[name="payment-option"][data-module-name="ps_wirepayment"]').check();
   await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
-  await page.locator('#payment-confirmation button[type="submit"]:not([disabled])').click();
+  await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
   await page.waitForURL(/order-confirmation/);
   const [row] = sql('SELECT id_order, reference, current_state FROM ps_orders ORDER BY id_order DESC LIMIT 1');
   return { confirmationUrl: page.url(), idOrder: Number(row[0]), reference: row[1], state: Number(row[2]) };

@@ -126,7 +126,7 @@ test('full guest journey: add_to_cart, view_cart, begin_checkout, add_shipping_i
   let confirmationUrl;
   await test.step('terms + place order -> purchase', async () => {
     await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
-    await page.locator('#payment-confirmation button[type="submit"]:not([disabled])').click();
+    await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
     await page.waitForURL(/order-confirmation/);
     confirmationUrl = page.url();
     const [pu] = await ga.waitFor('purchase');

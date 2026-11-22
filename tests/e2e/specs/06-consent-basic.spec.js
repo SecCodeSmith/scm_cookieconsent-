@@ -117,7 +117,7 @@ async function journey(page, { choice = 'all', toPayment = false, pick = true } 
     await page.locator('input[name="payment-option"][data-module-name="ps_wirepayment"]').check();
   }
   await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
-  await page.locator('#payment-confirmation button[type="submit"]:not([disabled])').click();
+  await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
   await page.waitForURL(/order-confirmation/);
   return page.url();
 }

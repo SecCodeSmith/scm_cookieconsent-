@@ -380,7 +380,8 @@ The shop keeps a register of consent choices, so you can show what a visitor agr
   - *Eksport CSV:* a date range of at most 366 days, inclusive. The file has the columns `consent_id,recorded_at,action,granted,banner_version`. Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe, and tab and carriage return are removed. The file is named `scm-consent-records-<from>-<to>.csv`.
   - *Usuń zapisy na żądanie:* deletes all records of one consent ID. It asks for confirmation and runs only on POST. A GET with the same parameters deletes nothing.
 - **Answering a visitor's request:** ask the visitor for the ID on their settings screen. Records hold no customer or e-mail data, so the ID is the only key. Use the lookup to see the choices and banner versions, the export to give a copy for a date range, or the delete to remove the ID's records.
-- **Behind a reverse proxy or CDN:** the per-client limit uses the connection address (`REMOTE_ADDR`). Without a forwarded address, all visitors share one limit of 10 records per minute. Make the web server pass the real visitor address into `REMOTE_ADDR` only from your proxy addresses: Apache `mod_remoteip`, or nginx `real_ip`. The module does not read `X-Forwarded-For`, because a client could send it.
+- **Behind Cloudflare:** detected automatically. When the connection comes from a Cloudflare address, the per-client limit uses the visitor address that Cloudflare sends in `CF-Connecting-IP`. The header is believed only from Cloudflare's published ranges (https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, built into `ScmClientAddress`, fetched 2026-11-22); from any other address it is ignored, so a client cannot fake it by calling the shop directly. If your host already restores the visitor address (`mod_remoteip`), nothing changes. If Cloudflare ever changes its ranges, the module needs an update.
+- **Behind another reverse proxy or CDN:** the per-client limit uses the connection address (`REMOTE_ADDR`). Without a forwarded address, all visitors share one limit of 10 records per minute. Make the web server pass the real visitor address into `REMOTE_ADDR` only from your proxy addresses: Apache `mod_remoteip`, or nginx `real_ip`. The module does not read `X-Forwarded-For`, because a client could send it.
 - **RODO checklist for the merchant:**
   - The privacy policy names Google (Google Analytics 4 and Google Ads), Microsoft (Microsoft Clarity), and Meta if the Meta Pixel is used. It states the purposes of each category.
   - The privacy policy states how long the consent register is kept, and the retention setting should match it. It also states why the register is kept: to be able to demonstrate consent (RODO art. 7(1)), on the basis of art. 6(1)(c) or (f).
@@ -480,7 +481,7 @@ scm_cookieconsent/
 │   ├── ScmSqlExecutor.php             — SQL seam interface
 │   ├── ScmPrestaShopSqlExecutor.php   — seam over Db::getInstance()
 │   ├── ScmPaymentStatusToken.php      — signed payment-status token (2.2.0)
-│   └── ScmConsent*.php, ScmBanner*.php, ScmRateLimiter.php, … — consent records (2.3.0)
+│   └── ScmConsent*.php, ScmBanner*.php, ScmClient*.php, ScmRateLimiter.php, … — consent records (2.3.0)
 ├── controllers/front/                — paymentstatus.php (2.2.0), consentrecord.php (2.3.0)
 ├── upgrade/                          — upgrade scripts
 ├── views/

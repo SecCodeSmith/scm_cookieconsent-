@@ -38,6 +38,14 @@ final class ScmClientAddressTest extends TestCase
             'last of 104.16.0.0/13' => ['104.23.255.255', true],
             'just below' => ['104.15.255.255', false],
             'just above the next range 104.24.0.0/14' => ['104.28.0.0', false],
+            'last of 198.41.128.0/17' => ['198.41.255.255', true],
+            'just above 198.41.128.0/17' => ['198.42.0.0', false],
+            'last of 162.158.0.0/15' => ['162.159.255.255', true],
+            'just above 162.158.0.0/15' => ['162.160.0.0', false],
+            'last of 2a06:98c0::/29' => ['2a06:98c7:ffff:ffff:ffff:ffff:ffff:ffff', true],
+            'just above 2a06:98c0::/29' => ['2a06:98c8::', false],
+            'last of 2606:4700::/32' => ['2606:4700:ffff:ffff:ffff:ffff:ffff:ffff', true],
+            'just above 2606:4700::/32' => ['2606:4701::', false],
         ];
     }
 
@@ -126,7 +134,18 @@ final class ScmClientAddressTest extends TestCase
             'ipv6 prefix too long' => ['2606:4700::/129'],
             'a non-string' => [12345],
             'null' => [null],
+            'ipv4-mapped range with an ipv4 prefix' => ['::ffff:10.0.0.0/8'],
+            'ipv4-mapped range with a prefix under 96' => ['::ffff:10.0.0.0/95'],
         ];
+    }
+
+    public function testAnIpv4MappedRangeUsesTheIpv6PrefixLength()
+    {
+        $mapped = new ScmClientAddress(['::ffff:192.0.2.0/120']);
+
+        $this->assertTrue($mapped->isTrusted('192.0.2.255'));
+        $this->assertTrue($mapped->isTrusted('::ffff:192.0.2.1'));
+        $this->assertFalse($mapped->isTrusted('192.0.3.0'));
     }
 
     public function testOneBadRangeAmongGoodOnesStillThrows()

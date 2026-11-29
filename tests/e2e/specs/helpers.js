@@ -48,6 +48,20 @@ function setMode(mode) {
  * plain objects stay as they are.
  */
 const RECORDER = () => {
+  // The binding call made while the page itself unloads is dropped on some browsers (Edge 158 / Playwright 1.64.1), so an entry
+  // pushed after beforeunload or pagehide is also kept in sessionStorage and handed over by the next page. Every record has an
+  // id (page-load id + sequence); the fixture ignores an id it has already seen, so no entry is ever counted twice.
+  const QUEUE_KEY = '__scmUnloadQueue';
+  const pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  let sequence = 0;
+  let unloading = false;
+  ['beforeunload', 'pagehide'].forEach((name) => window.addEventListener(name, () => { unloading = true; }, true));
+  try {
+    const handedOver = JSON.parse(sessionStorage.getItem(QUEUE_KEY) || '[]');
+    sessionStorage.removeItem(QUEUE_KEY);
+    handedOver.forEach((record) => { try { window.__scmRecord(record); } catch (err) {} });
+  } catch (err) {}
+
   const dl = (window.dataLayer = window.dataLayer || []);
   const orig = dl.push;
   dl.push = function () {
@@ -59,7 +73,16 @@ const RECORDER = () => {
           ? { gtag: JSON.parse(JSON.stringify(Array.prototype.slice.call(e))) }
           : JSON.parse(JSON.stringify(e));
       } catch (err) { norm = { unserialisable: String(e) }; }
-      try { window.__scmRecord({ url: location.href, entry: norm }); } catch (err) {}
+      sequence += 1;
+      const record = { id: pageId + ':' + sequence, url: location.href, entry: norm };
+      if (unloading) {
+        try {
+          const queue = JSON.parse(sessionStorage.getItem(QUEUE_KEY) || '[]');
+          queue.push(record);
+          sessionStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+        } catch (err) {}
+      }
+      try { window.__scmRecord(record); } catch (err) {}
     }
     return orig.apply(this, arguments);
   };
@@ -148,7 +171,14 @@ const test = base.extend({
   ...withRequests,
   ga: async ({ page, requests }, use) => { // eslint-disable-line no-unused-vars
     const log = [];
-    await page.exposeFunction('__scmRecord', (rec) => { log.push(rec); });
+    const seenIds = new Set();
+    await page.exposeFunction('__scmRecord', (rec) => {
+      if (rec.id) {
+        if (seenIds.has(rec.id)) { return; }
+        seenIds.add(rec.id);
+      }
+      log.push({ url: rec.url, entry: rec.entry });
+    });
     await page.addInitScript(RECORDER);
     page.on('dialog', (d) => { log.push({ url: page.url(), entry: { dialog: d.message() } }); d.dismiss(); });
 

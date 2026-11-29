@@ -209,7 +209,7 @@ The head bootstrap SHALL decide whether a stored choice is valid before it recor
 
 #### Scenario: Complete store within its lifetime
 - **WHEN** the stored value covers every optional category and is 10 days old
-- **THEN** the `default` is denied, the `update` carries the stored grants and the granted tags load
+- **THEN** the `default` and the `update` carry the stored grants, as in 2.3.0, and the granted tags load
 
 #### Scenario: Lifetime shortened by the admin
 - **WHEN** the lifetime is set to 30 days and a store is 31 days old

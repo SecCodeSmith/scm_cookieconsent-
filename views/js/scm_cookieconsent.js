@@ -19,6 +19,10 @@
     var VERSION_PATTERN = /^[0-9a-f]{16}$/;
     var MAX_QUEUED_RECORDS = 10;
     var JSON_TYPE = 'application/json';
+    var DAY_MS = 86400000;
+    var MAX_LIFETIME_DAYS = 365;
+    var CHOICE_PAGE_LANDING = 'landing';
+    var CHOICE_PAGE_LATER = 'later';
 
     // Defaults only. The real config is injected by cookie_banner.tpl at the
     // END of <body> — i.e. AFTER this file (loaded in <head>) is evaluated —
@@ -46,7 +50,8 @@
     function readCookie(name) {
         var safe  = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         var match = document.cookie.match('(?:^|;)\\s*' + safe + '=([^;]*)');
-        return match ? decodeURIComponent(match[1]) : null;
+        if (!match) { return null; }
+        try { return decodeURIComponent(match[1]); } catch (e) { return null; }
     }
 
     function writeCookie(name, value, days) {
@@ -94,16 +99,21 @@
 
         var store;
         try { store = JSON.parse(raw); } catch (e) { return null; }
+        if (!store || typeof store !== 'object' || Array.isArray(store)) { return null; }
 
-        // localStorage never expires on its own — honour the consent TTL
-        if (store && store.__ts) {
-            var age = Date.now() - Date.parse(store.__ts);
-            if (isFinite(age) && age > config.expiryDays * 86400000) {
-                lsRemove();
-                return null;
-            }
+        // localStorage never expires on its own; an unparsable timestamp cannot be aged, so it does not count either
+        if (store.__ts !== undefined && !isWithinLifetime(store.__ts)) {
+            lsRemove();
+            return null;
         }
         return store;
+    }
+
+    /** Same rule as the head bootstrap: the lifetime is capped at one year whatever the setting says. */
+    function isWithinLifetime(timestamp) {
+        var age = Date.now() - Date.parse(timestamp);
+        var lifetimeDays = Math.min(config.expiryDays > 0 ? config.expiryDays : MAX_LIFETIME_DAYS, MAX_LIFETIME_DAYS);
+        return isFinite(age) && age <= lifetimeDays * DAY_MS;
     }
 
     /**
@@ -168,6 +178,15 @@
         return ids.sort(function (a, b) { return a - b; });
     }
 
+    /** 'later' when the visitor arrived from another page of this shop, else 'landing'. Only this label is sent, never the referrer. */
+    function choicePage() {
+        var referrer = document.referrer;
+        if (!referrer) { return CHOICE_PAGE_LANDING; }
+        var link = document.createElement('a');
+        link.href = referrer;
+        return link.protocol + '//' + link.host === window.location.origin ? CHOICE_PAGE_LATER : CHOICE_PAGE_LANDING;
+    }
+
     /** The ID is read when the record is sent, so a queued record carries the ID the earlier answer brought. */
     function recordBody(item) {
         var body = {};
@@ -176,6 +195,7 @@
         body.action = item.action;
         body.granted = item.granted;
         body.banner_version = bannerAttribute('data-banner-version');
+        body.choice_page = item.choicePage;
         return JSON.stringify(body);
     }
 
@@ -246,7 +266,7 @@
     function queueRecord(action, store) {
         try {
             if (!recordIsConfigured()) { return; }
-            recordQueue.push({ action: action, granted: grantedIds(store) });
+            recordQueue.push({ action: action, granted: grantedIds(store), choicePage: choicePage() });
             if (recordQueue.length > MAX_QUEUED_RECORDS) { recordQueue.shift(); }
             sendNextRecord();
         } catch (e) {}
@@ -607,7 +627,7 @@
     }
 
     /**
-     * Close (X), overlay click and Escape on the first screen:
+     * Close (X) and Escape on the first screen:
      *  - first decision (no stored consent) -> reject optional, per UODO closing
      *    a banner without a choice cannot be treated as consent;
      *  - editing an existing decision -> just dismiss, the saved choice stays.
@@ -650,7 +670,9 @@
     /* ===== Public status API ===== */
 
     function getStatus() {
+        resolveConfig();
         var stored = readConsentStore();
+        if (!isStoreComplete(stored)) { stored = null; }
         var perCategory = {};
         var perSignal = {};
 
@@ -803,10 +825,6 @@
         var btnClose = document.getElementById('scm-btn-close');
         if (btnClose) {
             btnClose.addEventListener('click', dismissBanner);
-        }
-
-        if (overlay) {
-            overlay.addEventListener('click', dismissBanner);
         }
 
         if (widget) {

@@ -843,6 +843,9 @@
                         <a class="slide-button btn"></a>
                     </span>
                     <p class="help-block">{l s='Gdy ad_storage=denied, Google redaguje identyfikatory z requestów reklamowych. Wymagane dla zgodności RODO.' mod='scm_cookieconsent'}</p>
+                    {if $scm_config.GCM_COOKIELESS}
+                    <p class="help-block" id="scm-redaction-cookieless-note">{l s='Ta ochrona nie jest stosowana, dopóki włączony jest pomiar bez plików cookie po dokonaniu wyboru.' mod='scm_cookieconsent'}</p>
+                    {/if}
                 </div>
             </div>
 
@@ -862,13 +865,19 @@
         </fieldset>
 
         <fieldset class="scm-fieldset">
-            <legend>{l s='Ograniczenie regionalne (opcjonalne)' mod='scm_cookieconsent'}</legend>
+            <legend>{l s='Pomiar bez plików cookie' mod='scm_cookieconsent'}</legend>
 
             <div class="form-group">
-                <label class="control-label col-lg-3">{l s='Region (kody ISO 3166-1)' mod='scm_cookieconsent'}</label>
+                <label class="control-label col-lg-3">{l s='Pomiar bez plików cookie po dokonaniu wyboru' mod='scm_cookieconsent'}</label>
                 <div class="col-lg-6">
-                    <input type="text" name="SCM_COOKIE_GCM_REGION" value="{$scm_config.GCM_REGION|escape:'html':'UTF-8'}" class="form-control" placeholder="PL, DE, FR, ES, IT">
-                    <p class="help-block">{l s='Lista krajów oddzielonych przecinkami w których obowiązuje wymóg zgody (np. cały EOG). Pozostaw puste, aby zgoda obowiązywała globalnie. Przykład EOG: PL, AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PT, RO, SK, SI, ES, SE, IS, LI, NO, GB.' mod='scm_cookieconsent'}</p>
+                    <span class="switch prestashop-switch fixed-width-lg">
+                        <input type="radio" name="SCM_COOKIE_GCM_COOKIELESS" id="gcm_cookieless_on"  value="1" {if $scm_config.GCM_COOKIELESS}checked{/if}>
+                        <label for="gcm_cookieless_on">{l s='TAK' mod='scm_cookieconsent'}</label>
+                        <input type="radio" name="SCM_COOKIE_GCM_COOKIELESS" id="gcm_cookieless_off" value="0" {if !$scm_config.GCM_COOKIELESS}checked{/if}>
+                        <label for="gcm_cookieless_off">{l s='NIE' mod='scm_cookieconsent'}</label>
+                        <a class="slide-button btn"></a>
+                    </span>
+                    <p class="help-block">{l s='Po wyborze odwiedzającego (także po odmowie) strona wysyła do Google anonimowe pomiary bez plików cookie. Przed wyborem nic nie jest wysyłane. Włącz tylko po konsultacji z prawnikiem: stosowanie art. 399 Prawa komunikacji elektronicznej do takich pomiarów nie jest rozstrzygnięte. Ochrona danych reklamowych (ads_data_redaction) nie jest wtedy stosowana.' mod='scm_cookieconsent'}</p>
                 </div>
             </div>
         </fieldset>
@@ -946,6 +955,18 @@
             <i class="icon-info-circle"></i>
             {l s='Zdarzenie zakupu (purchase) i konwersja Google Ads są wysyłane dla każdego zamówienia, chyba że jego bieżący status jest zaznaczony poniżej. NIE zaznaczaj statusów oczekiwania na płatność (Tpay, przelew bankowy, płatność przy odbiorze), ponieważ Tpay odsyła kupującego na stronę potwierdzenia, zanim potwierdzi płatność.' mod='scm_cookieconsent'}
         </div>
+
+        <fieldset class="scm-fieldset">
+            <legend>{l s='Podstawa wartości zamówienia' mod='scm_cookieconsent'}</legend>
+            <div class="form-group">
+                <label class="control-label" for="scm-value-basis">{l s='Wartość zakupu w GA4 i konwersjach Google Ads' mod='scm_cookieconsent'}</label>
+                <select name="SCM_COOKIE_VALUE_BASIS" id="scm-value-basis" class="form-control">
+                    <option value="net_products" {if $scm_config.VALUE_BASIS == 'net_products'}selected{/if}>{l s='Wartość netto produktów po rabatach, bez dostawy (net_products)' mod='scm_cookieconsent'}</option>
+                    <option value="gross_total" {if $scm_config.VALUE_BASIS == 'gross_total'}selected{/if}>{l s='Kwota brutto zamówienia z dostawą (gross_total)' mod='scm_cookieconsent'}</option>
+                </select>
+                <p class="help-block" id="scm-value-basis-notice">{l s='Uwaga: zmiana podstawy zmienia każdą wartość raportowaną do Google Analytics i Google Ads (zakup, początek zamówienia, płatność zakończona). Po aktualizacji z wersji 2.3.0 ustawiona jest podstawa brutto, czyli ta sama wartość co dotychczas. Po przełączeniu na netto przelicz docelowy ROAS w Google Ads i oznacz datę zmiany.' mod='scm_cookieconsent'}</p>
+            </div>
+        </fieldset>
 
         <fieldset class="scm-fieldset">
             <legend>{l s='Początek wysyłki zakupów' mod='scm_cookieconsent'}</legend>
@@ -1081,6 +1102,46 @@
                 <button type="submit" id="scm-records-export-submit" class="btn btn-default pull-right"><i class="icon-download"></i> {l s='Pobierz CSV' mod='scm_cookieconsent'}</button>
             </div>
         </form>
+
+        <form method="post" id="scm-records-counts-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+            <div class="panel-heading"><i class="icon-bar-chart"></i> {l s='Wybory zgody: strona docelowa i późniejsza' mod='scm_cookieconsent'}</div>
+            <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
+            <div class="form-group">
+                <label class="control-label" for="scm-counts-from">{l s='Od' mod='scm_cookieconsent'}</label>
+                <input type="date" name="scm_counts_from" id="scm-counts-from" class="form-control" value="{$scm_records.counts.from|escape:'html':'UTF-8'}">
+            </div>
+            <div class="form-group">
+                <label class="control-label" for="scm-counts-to">{l s='Do' mod='scm_cookieconsent'}</label>
+                <input type="date" name="scm_counts_to" id="scm-counts-to" class="form-control" value="{$scm_records.counts.to|escape:'html':'UTF-8'}">
+            </div>
+            <p class="help-block">{l s='Najwyżej 366 dni. Tabela pokazuje tylko liczby, bez pojedynczych zapisów.' mod='scm_cookieconsent'}</p>
+            <div class="panel-footer">
+                <button type="submit" name="submitScmConsentCounts" id="scm-records-counts-submit" class="btn btn-default pull-right"><i class="icon-bar-chart"></i> {l s='Pokaż liczby' mod='scm_cookieconsent'}</button>
+            </div>
+        </form>
+
+        {if $scm_records.counts.rows}
+        <table id="scm-records-counts" class="table">
+            <thead>
+                <tr>
+                    <th>{l s='Akcja' mod='scm_cookieconsent'}</th>
+                    <th>{l s='Strona docelowa' mod='scm_cookieconsent'}</th>
+                    <th>{l s='Późniejsza strona' mod='scm_cookieconsent'}</th>
+                    <th>{l s='Nieznana' mod='scm_cookieconsent'}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {foreach from=$scm_records.counts.rows item=countRow}
+                <tr class="scm-count-row" data-action="{$countRow.action|escape:'html':'UTF-8'}">
+                    <td>{$countRow.label|escape:'html':'UTF-8'}</td>
+                    <td class="scm-count-landing">{$countRow.landing|intval}</td>
+                    <td class="scm-count-later">{$countRow.later|intval}</td>
+                    <td class="scm-count-unknown">{$countRow.unknown|intval}</td>
+                </tr>
+                {/foreach}
+            </tbody>
+        </table>
+        {/if}
 
         <form method="post" id="scm-records-delete-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel" onsubmit="return confirm('{l s='Usunąć wszystkie zapisy tego identyfikatora zgody? Tej operacji nie można cofnąć.' mod='scm_cookieconsent' js=1}');">
             <div class="panel-heading"><i class="icon-trash"></i> {l s='Usuń zapisy na żądanie' mod='scm_cookieconsent'}</div>

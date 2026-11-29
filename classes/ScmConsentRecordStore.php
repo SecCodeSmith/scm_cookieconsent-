@@ -14,6 +14,11 @@ final class ScmConsentRecordStore
     const ACTION_SAVE_SELECTION  = 'save_selection';
     const ACTIONS                = [self::ACTION_ACCEPT_ALL, self::ACTION_REJECT_OPTIONAL, self::ACTION_SAVE_SELECTION];
 
+    const CHOICE_PAGE_LANDING = 'landing';
+    const CHOICE_PAGE_LATER   = 'later';
+    const CHOICE_PAGE_UNKNOWN = 'unknown';
+    const CHOICE_PAGES        = [self::CHOICE_PAGE_LANDING, self::CHOICE_PAGE_LATER];
+
     const CONSENT_ID_PATTERN    = '/^[0-9a-f]{32}\z/';
     const BANNER_VERSION_PATTERN = '/^[0-9a-f]{16}\z/';
     const DATE_PATTERN          = '/^([0-9]{4})-([0-9]{2})-([0-9]{2})\z/';
@@ -81,27 +86,69 @@ final class ScmConsentRecordStore
     }
 
     /**
-     * @param int[] $grantedKeys id_category of the optional categories the visitor switched on
+     * @param int[]       $grantedKeys id_category of the optional categories the visitor switched on
+     * @param string|null $choicePage  'landing' or 'later'; null leaves the column out, so the row keeps its NULL default (page unknown)
      *
      * @throws InvalidArgumentException on any malformed value, before any SQL
      * @throws RuntimeException when the statement fails
      */
-    public function insert($idShop, $consentId, $action, array $grantedKeys, $bannerVersion)
+    public function insert($idShop, $consentId, $action, array $grantedKeys, $bannerVersion, $choicePage = null)
     {
         $this->assertConsentId($consentId);
         $this->assertAction($action);
         $this->assertBannerVersion($bannerVersion);
+        $this->assertChoicePage($choicePage);
         $granted = $this->grantedColumn($grantedKeys);
 
-        $this->run(
-            'INSERT INTO `' . $this->table . '` (`id_shop`, `consent_id`, `recorded_at`, `action`, `granted`, `banner_version`)'
-            . ' VALUES (' . (int) $idShop
+        $columns = '`id_shop`, `consent_id`, `recorded_at`, `action`, `granted`, `banner_version`';
+        $values  = (int) $idShop
             . ', ' . $this->sql->quote($consentId)
             . ', ' . $this->sql->quote($this->formatTime($this->now()))
             . ', ' . $this->sql->quote($action)
             . ', ' . $this->sql->quote($granted)
-            . ', ' . $this->sql->quote($bannerVersion) . ')'
+            . ', ' . $this->sql->quote($bannerVersion);
+        if ($choicePage !== null) {
+            $columns .= ', `choice_page`';
+            $values  .= ', ' . $this->sql->quote($choicePage);
+        }
+
+        $this->run('INSERT INTO `' . $this->table . '` (' . $columns . ') VALUES (' . $values . ')');
+    }
+
+    /**
+     * Statistics for the register tab: how many choices of each action were made on the landing page or on a later page.
+     *
+     * @param string $fromDate Y-m-d
+     * @param string $toDate   Y-m-d, inclusive
+     *
+     * @return array<string, array{landing: int, later: int, unknown: int}> every action, in ACTIONS order
+     *
+     * @throws InvalidArgumentException on a range the export refuses
+     */
+    public function countByActionAndPage($idShop, $fromDate, $toDate)
+    {
+        $this->assertExportRange($fromDate, $toDate);
+
+        $rows = $this->sql->fetchAll(
+            'SELECT `action`, `choice_page`, COUNT(*) AS `total` FROM `' . $this->table . '`'
+            . ' WHERE `id_shop` = ' . (int) $idShop
+            . ' AND `recorded_at` >= ' . $this->sql->quote($fromDate . ' 00:00:00')
+            . ' AND `recorded_at` <= ' . $this->sql->quote($toDate . ' 23:59:59')
+            . ' GROUP BY `action`, `choice_page`'
         );
+
+        $counts = [];
+        foreach (self::ACTIONS as $action) {
+            $counts[$action] = [self::CHOICE_PAGE_LANDING => 0, self::CHOICE_PAGE_LATER => 0, self::CHOICE_PAGE_UNKNOWN => 0];
+        }
+        foreach ($rows as $row) {
+            $page = in_array($row['choice_page'], self::CHOICE_PAGES, true) ? $row['choice_page'] : self::CHOICE_PAGE_UNKNOWN;
+            if (isset($counts[$row['action']])) {
+                $counts[$row['action']][$page] += (int) $row['total'];
+            }
+        }
+
+        return $counts;
     }
 
     /** @return array[] records of one consent ID, oldest first */
@@ -203,6 +250,13 @@ final class ScmConsentRecordStore
     {
         if (!in_array($action, self::ACTIONS, true)) {
             throw new InvalidArgumentException('Unknown consent action.');
+        }
+    }
+
+    private function assertChoicePage($choicePage)
+    {
+        if ($choicePage !== null && !in_array($choicePage, self::CHOICE_PAGES, true)) {
+            throw new InvalidArgumentException('The choice page must be landing or later.');
         }
     }
 

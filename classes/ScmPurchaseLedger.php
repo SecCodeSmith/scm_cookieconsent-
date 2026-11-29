@@ -12,6 +12,11 @@ final class ScmPurchaseLedger
     const BASIS_NET_PRODUCTS = 'net_products';
     const BASIS_GROSS_TOTAL  = 'gross_total';
 
+    public static function isBasis($basis)
+    {
+        return $basis === self::BASIS_NET_PRODUCTS || $basis === self::BASIS_GROSS_TOTAL;
+    }
+
     /** One full 3-minute wait is 36 checks; the rest covers a reload. */
     const MAX_PAID_CHECKS = 60;
 
@@ -54,7 +59,7 @@ final class ScmPurchaseLedger
     /** Atomic: of any number of concurrent callers exactly one gets true. */
     public function claim($idOrder, $stateId, $valueBasis, $value, $now)
     {
-        if ($valueBasis !== self::BASIS_NET_PRODUCTS && $valueBasis !== self::BASIS_GROSS_TOTAL) {
+        if (!self::isBasis($valueBasis)) {
             throw new InvalidArgumentException('Unknown purchase value basis, expected net_products or gross_total.');
         }
 

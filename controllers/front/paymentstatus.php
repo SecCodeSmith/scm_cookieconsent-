@@ -105,7 +105,7 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
         if (!$order->hasBeenPaid()) {
             $this->answer(self::STATUS_PENDING);
         }
-        $conversion = $this->conversionOf($order);
+        $conversion = $this->conversionOf($order, $row);
         if (!$ledger->claimPaid($idOrder, date(Scm_Cookieconsent::DATE_TIME_FORMAT))) {
             $this->answer(self::STATUS_DONE);
         }
@@ -113,12 +113,17 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
         $this->answer(self::STATUS_PAID, ['conversion' => $conversion]);
     }
 
-    private function conversionOf(Order $order)
+    /** The basis recorded when the purchase was claimed, so the paid conversion equals purchase.value even if the setting changed since. */
+    private function conversionOf(Order $order, array $ledgerRow)
     {
         $currency = new Currency((int) $order->id_currency);
+        $basis    = isset($ledgerRow['value_basis']) && ScmPurchaseLedger::isBasis($ledgerRow['value_basis'])
+            ? $ledgerRow['value_basis']
+            : $this->module->configuredValueBasis();
+        $amounts  = $this->module->purchaseValueOf($order, $basis);
 
         return [
-            'value'          => round((float) $order->total_paid_tax_incl, 2),
+            'value'          => round($amounts['value'], ScmPurchaseValue::DECIMALS),
             'currency'       => (string) $currency->iso_code,
             'transaction_id' => (string) $order->reference,
         ];

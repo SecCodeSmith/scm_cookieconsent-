@@ -19,6 +19,9 @@ final class ScmConsentRecordRequest
     const FIELD_ACTION         = 'action';
     const FIELD_GRANTED        = 'granted';
     const FIELD_BANNER_VERSION = 'banner_version';
+    const FIELD_CHOICE_PAGE    = 'choice_page';
+
+    const CHOICE_PAGES = ScmConsentRecordStore::CHOICE_PAGES;
 
     /** @var string|null */
     private $consentId;
@@ -28,13 +31,16 @@ final class ScmConsentRecordRequest
     private $grantedKeys;
     /** @var string */
     private $bannerVersion;
+    /** @var string|null */
+    private $choicePage;
 
-    private function __construct($consentId, $action, array $grantedKeys, $bannerVersion)
+    private function __construct($consentId, $action, array $grantedKeys, $bannerVersion, $choicePage)
     {
         $this->consentId     = $consentId;
         $this->action        = $action;
         $this->grantedKeys   = $grantedKeys;
         $this->bannerVersion = $bannerVersion;
+        $this->choicePage    = $choicePage;
     }
 
     /** @return bool true for application/json, with or without charset=utf-8 */
@@ -72,11 +78,17 @@ final class ScmConsentRecordRequest
             throw new InvalidArgumentException('The banner version must be 16 lowercase hex characters.');
         }
 
+        $choicePage = array_key_exists(self::FIELD_CHOICE_PAGE, $data) ? $data[self::FIELD_CHOICE_PAGE] : null;
+        if (array_key_exists(self::FIELD_CHOICE_PAGE, $data) && !in_array($choicePage, self::CHOICE_PAGES, true)) {
+            throw new InvalidArgumentException('The choice page must be landing or later.');
+        }
+
         return new self(
             $consentId,
             $data[self::FIELD_ACTION],
             self::grantedKeysFrom($data[self::FIELD_GRANTED]),
-            $data[self::FIELD_BANNER_VERSION]
+            $data[self::FIELD_BANNER_VERSION],
+            $choicePage
         );
     }
 
@@ -104,15 +116,21 @@ final class ScmConsentRecordRequest
         return $this->bannerVersion;
     }
 
+    /** @return string|null */
+    public function choicePage()
+    {
+        return $this->choicePage;
+    }
+
+    /** The three required keys plus either, both or none of the two optional ones (consent_id, choice_page), and no other. */
     private static function hasExpectedKeys(array $data)
     {
         $keys = array_map('strval', array_keys($data));
-        sort($keys);
 
         $required = [self::FIELD_ACTION, self::FIELD_BANNER_VERSION, self::FIELD_GRANTED];
-        $withId   = [self::FIELD_ACTION, self::FIELD_BANNER_VERSION, self::FIELD_CONSENT_ID, self::FIELD_GRANTED];
+        $allowed  = array_merge($required, [self::FIELD_CONSENT_ID, self::FIELD_CHOICE_PAGE]);
 
-        return $keys === $required || $keys === $withId;
+        return array_diff($required, $keys) === [] && array_diff($keys, $allowed) === [];
     }
 
     private static function matches($pattern, $value)

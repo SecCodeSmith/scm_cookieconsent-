@@ -96,7 +96,8 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
             $consentId,
             $this->record->action(),
             $this->record->grantedKeys(),
-            $this->record->bannerVersion()
+            $this->record->bannerVersion(),
+            $this->record->choicePage()
         );
 
         $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_OK, 'consent_id' => $consentId]);

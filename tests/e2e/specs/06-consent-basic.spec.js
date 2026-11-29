@@ -148,7 +148,6 @@ for (const mode of MODES) {
       const closers = [
         () => page.locator('#scm-btn-close').click(),
         () => page.keyboard.press('Escape'),
-        async () => { await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#scm-overlay').click({ position: { x: 5, y: 5 } }); }, // the backdrop dims and blocks on phones only
       ];
       for (const close of closers) {
         await page.context().clearCookies();

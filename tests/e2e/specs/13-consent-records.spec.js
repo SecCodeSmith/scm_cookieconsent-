@@ -228,8 +228,8 @@ const rejections = (page, { url, version }) => [
    Install, version and default texts
    ===================================================================================================== */
 
-test('the module is at 2.3.0 with the three tables and the default retention', () => {
-  expect(moduleVersion()).toBe('2.3.0');
+test('the module is at 2.4.0 with the three tables and the default retention', () => {
+  expect(moduleVersion()).toBe('2.4.0');
   expect(configValue(RETENTION_KEY)).toBe('24');
 });
 
@@ -380,18 +380,18 @@ test('No personal data', async ({ page }) => {
   const consentId = await waitForConsentId(page);
   await expect.poll(() => recordsOf(consentId)).toHaveLength(1);
   const columns = sql(`SHOW COLUMNS FROM ${RECORD_TABLE}`).map((row) => row[0]);
-  expect(columns).toEqual(['id_record', 'id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version']);
+  expect(columns).toEqual(['id_record', 'id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version', 'choice_page']);
   const [[rowText]] = sql(`SELECT CONCAT_WS('|', id_record, id_shop, consent_id, recorded_at, action, granted, banner_version) FROM ${RECORD_TABLE}`);
   ['127.', '172.', 'Mozilla', 'Chrome', 'Edg', 'localhost', 'http', '@'].forEach((fragment) => expect(rowText).not.toContain(fragment));
 });
 
-test('the stored row has only the six contracted columns and no address, agent or URL', async ({ page }) => {
+test('the stored row has only the seven contracted columns and no address, agent or URL', async ({ page }) => {
   await openFirstVisit(page);
   await page.locator('#scm-btn-accept-all').click();
   const consentId = await waitForConsentId(page);
   await expect.poll(() => recordsOf(consentId)).toHaveLength(1);
   const columns = sql(`SHOW COLUMNS FROM ${RECORD_TABLE}`).map((row) => row[0]);
-  expect(columns.filter((name) => name !== 'id_record')).toEqual(['id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version']);
+  expect(columns.filter((name) => name !== 'id_record')).toEqual(['id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version', 'choice_page']);
   const [[rowText]] = sql(`SELECT CONCAT_WS('|', id_record, id_shop, consent_id, recorded_at, action, granted, banner_version) FROM ${RECORD_TABLE}`);
   ['127.', '172.', 'Mozilla', 'Chrome', 'localhost'].forEach((fragment) => expect(rowText).not.toContain(fragment));
 });

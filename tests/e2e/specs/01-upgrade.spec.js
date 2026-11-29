@@ -20,7 +20,7 @@ const RELEASE_2_0_0 = '6263eaa';
 const OLD_ALLOW_KEYS = ['SCM_COOKIE_PURCHASE_STATES', 'SCM_COOKIE_PURCHASE_STATES_SAVED'];
 const BLOCKED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
 const BLOCKED_SAVED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
-const HEAD_VERSION = '2.3.0';
+const HEAD_VERSION = '2.4.0';
 const CHECKOUT_LABEL_KEY = 'SCM_COOKIE_ADS_CHECKOUT_LABEL';
 const PURCHASE_LABEL_KEY = 'SCM_COOKIE_ADS_CONVERSION_LABEL';
 const PURCHASE_LABEL = 'AbCdEfGh_123';
@@ -137,7 +137,7 @@ test('upgrade from the live 1.9.0 to the shipped 2.0.0 registers the newsletter 
   emitFromAt2_0_0 = configValue('SCM_COOKIE_EMIT_FROM');
 });
 
-test('upgrade from the shipped 2.0.0 to HEAD (2.3.0) seeds the block list, drops the allow list, keeps the ledger and the emission start, and creates the empty checkout label', () => {
+test('upgrade from the shipped 2.0.0 to HEAD (2.4.0) seeds the block list, drops the allow list, keeps the ledger and the emission start, and creates the empty checkout label', () => {
   expect(emitFromAt2_0_0, 'the 2.0.0 upgrade test must run first').toBeDefined();
   expect(configValue(BLOCKED_KEY)).toBeNull();
   expect(configValue(CHECKOUT_LABEL_KEY), 'the shipped 2.0.0 has no checkout label').toBeNull();
@@ -185,7 +185,7 @@ const SETTINGS_ADDED_BY_2_2_0 = ['SCM_COOKIE_ADS_PAID_LABEL', 'SCM_COOKIE_PAYMEN
 // The 2.3.0 step creates the retention setting on stores that do not have it yet.
 const SETTINGS_ADDED_BY_2_3_0 = ['SCM_COOKIE_CONSENT_RETENTION_MONTHS'];
 
-test('upgrade from 2.0.1 to HEAD (2.3.0) creates a missing checkout label empty and changes no other setting except the 2.2.0 and 2.3.0 ones', () => {
+test('upgrade from 2.0.1 to HEAD (2.4.0) creates a missing checkout label empty and changes no other setting except the 2.2.0 and 2.3.0 ones', () => {
   sql(`DELETE FROM ps_configuration WHERE name='${CHECKOUT_LABEL_KEY}'`);
   expect(configValue(CHECKOUT_LABEL_KEY)).toBeNull();
   const before = sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' ORDER BY name");
@@ -223,7 +223,7 @@ function arrangeStoreAt2_1_0() {
   stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
 }
 
-test('Store upgraded from 2.1.0: the chain ends at 2.3.0, the paid label is empty, the secret exists, the ledger has the paid columns and keeps its row', () => {
+test('Store upgraded from 2.1.0: the chain ends at 2.4.0, the paid label is empty, the secret exists, the ledger has the paid columns and keeps its row', () => {
   arrangeStoreAt2_1_0();
   const rowBefore = ledgerRowOfHeldOrder();
   expect(rowBefore).toHaveLength(1);
@@ -231,7 +231,7 @@ test('Store upgraded from 2.1.0: the chain ends at 2.3.0, the paid label is empt
 
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   expect(configValue(PAID_LABEL_KEY), 'the paid label exists and is empty').toBe('');
   expect(configValue(SECRET_KEY)).toMatch(SECRET_FORMAT);
   expect(configValue(CHECKOUT_LABEL_KEY), 'the checkout label is unchanged').toBe(KEPT_CHECKOUT_LABEL);
@@ -261,7 +261,7 @@ test('Upgrade repeated: a set paid label and the token secret are unchanged, the
   stack('sql', "UPDATE ps_module SET version='2.1.0' WHERE name='scm_cookieconsent'");
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   expect(configValue(PAID_LABEL_KEY)).toBe(KEPT_PAID_LABEL);
   expect(configValue(SECRET_KEY), 'the secret is not regenerated').toBe(secret);
   expect(configValue(CHECKOUT_LABEL_KEY)).toBe(KEPT_CHECKOUT_LABEL);
@@ -279,7 +279,7 @@ test('Upgrade from 2.1.0 creates a missing paid label empty and a missing secret
 
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   expect(configValue(PAID_LABEL_KEY)).toBe('');
   expect(configValue(SECRET_KEY), 'an existing secret is kept').toBe(secretBefore);
   const after = sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' ORDER BY name").filter(([name]) => name !== PAID_LABEL_KEY && !SETTINGS_ADDED_BY_2_3_0.includes(name));
@@ -321,14 +321,14 @@ const keptRows = () => ({
   rate: sql(`SELECT bucket_key, window_start, hits FROM ps_scm_cookie_rate WHERE bucket_key='${KEPT_RATE_KEY}'`),
 });
 
-test('Store upgraded from 2.2.0: the chain ends at 2.3.0, the three tables exist and retention is 24', () => {
+test('Store upgraded from 2.2.0: the chain ends at 2.4.0, the three tables exist and retention is 24', () => {
   arrangeStoreAt2_2_0();
   CONSENT_TABLES.forEach((table) => expect(tableExists(table), table + ' is absent before the upgrade').toBe(false));
   expect(configValue(RETENTION_KEY)).toBeNull();
 
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   CONSENT_TABLES.forEach((table) => expect(tableExists(table), table + ' exists after the upgrade').toBe(true));
   expect(sql('SHOW COLUMNS FROM ps_scm_cookie_consent_record').map((row) => row[0])).toEqual(RECORD_COLUMNS);
   expect(configValue(RETENTION_KEY)).toBe(DEFAULT_RETENTION);
@@ -359,7 +359,7 @@ test('Upgrade from 2.2.0 keeps existing records, banner versions, rate rows and 
 
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   expect(keptRows()).toEqual(before);
   expect(configValue(RETENTION_KEY), 'an existing retention is not reset').toBe(KEPT_RETENTION);
 });
@@ -374,7 +374,7 @@ test('the 2.3.0 step is idempotent', () => {
   stack('sql', "UPDATE ps_module SET version='2.2.0' WHERE name='scm_cookieconsent'");
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   CONSENT_TABLES.forEach((table) => expect(tableExists(table)).toBe(true));
   expect(keptRows()).toEqual(before);
   expect(sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\_COOKIE\_%' ORDER BY name")).toEqual(configBefore);
@@ -387,7 +387,7 @@ test('Upgrade to 2.3.0 leaves categories, category texts and banner texts identi
 
   stack('upgrade');
 
-  expect(version()).toBe('2.3.0');
+  expect(version()).toBe('2.4.0');
   expect(consentSettingsDump()).toEqual(dumpBefore);
   sql(`DELETE FROM ps_scm_cookie_consent_record WHERE consent_id='${KEPT_CONSENT_ID}'`);
   sql(`DELETE FROM ps_scm_cookie_banner_version WHERE banner_version='${KEPT_BANNER_VERSION}'`);

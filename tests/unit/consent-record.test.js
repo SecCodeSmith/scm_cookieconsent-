@@ -8,7 +8,7 @@
  * Contract readings these tests fix (all from C6, nothing invented):
  *  - every save sends one record: accept all -> accept_all, reject -> reject_optional, "Zapisz wybor" -> save_selection,
  *    closing the banner with no stored choice -> reject_optional; closing it with a stored choice sends nothing;
- *  - body {action, granted, banner_version} plus consent_id only when the stored value has a valid __id (32 hex);
+ *  - body {action, granted, banner_version, choice_page} plus consent_id only when the stored value has a valid __id (32 hex);
  *    granted = ascending numeric ids of the non-required categories switched on;
  *  - transport: fetch(url, {method POST, keepalive true, credentials same-origin, Content-Type application/json, body}),
  *    XMLHttpRequest open('POST', url, true) + the same header and body when fetch is not a function;
@@ -235,7 +235,7 @@ test('accept all sends accept_all with every optional id', async () => {
   page.click('scm-btn-accept-all');
 
   assert.equal(page.fetchCalls.length, 1);
-  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'accept_all', granted: OPTIONAL_IDS, banner_version: VERSION });
+  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'accept_all', granted: OPTIONAL_IDS, banner_version: VERSION, choice_page: 'landing' });
 });
 
 test('accept all on the settings screen sends accept_all too', async () => {
@@ -252,7 +252,7 @@ test('reject optional sends reject_optional with an empty list', async () => {
   page.click('scm-btn-reject-all');
 
   assert.equal(page.fetchCalls.length, 1);
-  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION });
+  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing' });
 });
 
 test('reject optional on the settings screen sends reject_optional too', async () => {
@@ -262,7 +262,7 @@ test('reject optional on the settings screen sends reject_optional too', async (
   page.click('scm-btn-reject-settings');
 
   assert.equal(page.fetchCalls.length, 1);
-  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION });
+  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing' });
 });
 
 test('save selection sends only the switched-on ids ascending', async () => {
@@ -273,7 +273,7 @@ test('save selection sends only the switched-on ids ascending', async () => {
   page.click('scm-btn-save');
 
   assert.equal(page.fetchCalls.length, 1);
-  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'save_selection', granted: [3, 5], banner_version: VERSION });
+  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'save_selection', granted: [3, 5], banner_version: VERSION, choice_page: 'landing' });
   const granted = page.bodyOf(page.fetchCalls[0]).granted;
   assert.ok(granted.every((id) => typeof id === 'number'), 'ids are numbers, not strings');
 });
@@ -283,7 +283,7 @@ test('closing the banner without a choice sends reject_optional', async () => {
   page.click('scm-btn-close');
 
   assert.equal(page.fetchCalls.length, 1);
-  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION });
+  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing' });
 });
 
 test('closing the banner with a stored choice sends nothing', async () => {
@@ -319,7 +319,7 @@ test('a later change from the reopened banner sends save_selection under the sam
 
   assert.equal(page.fetchCalls.length, 2);
   assert.deepEqual(page.bodyOf(page.fetchCalls[1]), {
-    consent_id: ID_ONE, action: 'save_selection', granted: [2, 3, 5], banner_version: VERSION,
+    consent_id: ID_ONE, action: 'save_selection', granted: [2, 3, 5], banner_version: VERSION, choice_page: 'landing',
   });
 });
 
@@ -353,7 +353,7 @@ test('the second record sends the stored ID', async () => {
 
   assert.equal(page.fetchCalls.length, 1);
   assert.deepEqual(page.bodyOf(page.fetchCalls[0]), {
-    consent_id: ID_ONE, action: 'reject_optional', granted: [], banner_version: VERSION,
+    consent_id: ID_ONE, action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing',
   });
   assert.equal(page.storedChoice().__id, ID_ONE, 'the ID is copied onto the new store');
 });
@@ -367,7 +367,7 @@ test('a store without __id keeps working', async () => {
   page.reopen();
   page.click('scm-btn-reject-all');
 
-  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION });
+  assert.deepEqual(page.bodyOf(page.fetchCalls[0]), { action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing' });
   assert.equal(page.storedChoice()[3], false);
 });
 
@@ -417,7 +417,7 @@ test('two quick choices are sent one after the other with the ID of the first an
 
   assert.equal(page.fetchCalls.length, 2);
   assert.deepEqual(page.bodyOf(page.fetchCalls[1]), {
-    consent_id: ID_ONE, action: 'reject_optional', granted: [], banner_version: VERSION,
+    consent_id: ID_ONE, action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing',
   });
   assert.equal(page.storedChoice().__id, ID_ONE);
 });

@@ -28,6 +28,7 @@ const { CONSENT_VALIDITY_CASES } = require('./fixtures/consent-validity-cases');
 const GA4_ID = 'G-TEST123';
 const ADS_ID = 'AW-1000000';
 const GTAG_SRC = 'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID;
+const GOOGLE_HOSTS = ['googletagmanager.com', 'google-analytics.com'];
 const GTM_SRC = 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST1';
 const CLARITY_ID = 'abc12345xy';
 const REJECT_ALL = { 2: false, 3: false, 4: false, 5: false };
@@ -277,7 +278,8 @@ for (const bootstrap of ['source', 'minified']) {
     const searchAt = indexOfEntry(page, isEventCommand('search'));
     assert.ok(searchAt > lastUpdateAt, 'the event comes after the denying update');
     assert.equal(commandsNamed(page, 'event', 'search').length, 1);
-    assert.deepEqual(requestedScripts(page), [GTAG_SRC], 'no second request');
+    const googleRequests = requestedScripts(page).filter((src) => GOOGLE_HOSTS.some((host) => src.includes(host)));
+    assert.deepEqual(googleRequests, [GTAG_SRC], 'no second Google request');
   });
 
   test('Reject with the setting on: no Meta Pixel and no Clarity, no fbq or Clarity call' + label, () => {

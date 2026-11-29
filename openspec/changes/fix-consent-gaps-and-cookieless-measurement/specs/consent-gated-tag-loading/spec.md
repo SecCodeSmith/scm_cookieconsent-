@@ -201,7 +201,7 @@ The admin form, the README and `docs/cookie-policy-cookieless-pl.md` SHALL descr
 - **THEN** `docs/` is not in it, as the build allow-list already excludes it
 
 ### Requirement: An invalid stored choice counts as no choice
-The head bootstrap SHALL decide whether a stored choice is valid before it records the Consent Mode `default`. An invalid store (older than the configured lifetime, capped at 365 days, or without an explicit value for every current optional category, or not parsable) SHALL NOT drive the `default`, the returning-visitor `update`, `startFromStored`, Meta Pixel or Clarity. `window.SCM_GCM.stored` SHALL be `null` for it.
+The head bootstrap SHALL decide whether a stored choice is valid before it records the Consent Mode `default`. An invalid store (older than the configured lifetime, capped at 365 days, dated more than a day ahead, or without an explicit value for every current optional category, or not parsable) SHALL NOT drive the `default`, the returning-visitor `update`, `startFromStored`, Meta Pixel or Clarity. `window.SCM_GCM.stored` SHALL be `null` for it.
 
 #### Scenario: Year-old store
 - **WHEN** the stored value grants analytics but its `__ts` is 366 days old with a lifetime of 365
@@ -211,6 +211,29 @@ The head bootstrap SHALL decide whether a stored choice is valid before it recor
 - **WHEN** the stored value covers every optional category and is 10 days old
 - **THEN** the `default` and the `update` carry the stored grants, as in 2.3.0, and the granted tags load
 
+#### Scenario: Future-dated store
+- **WHEN** the stored value grants analytics and its `__ts` is two days in the future
+- **THEN** the store is invalid in the bootstrap and in the banner, and the banner asks again
+
 #### Scenario: Lifetime shortened by the admin
 - **WHEN** the lifetime is set to 30 days and a store is 31 days old
 - **THEN** the store is invalid in the bootstrap and in the banner
+
+### Requirement: A choice made before the cookieless notice is asked again
+While the cookieless setting is on, the banner SHALL stamp every choice it saves with `__cl: 1`. A stored choice without that stamp which leaves any of `analytics_storage`, `ad_storage`, `ad_user_data` or `ad_personalization` denied SHALL count as no choice in the bootstrap and in the banner, so the visitor sees the banner with the cookieless sentence before any denied ping is sent. With the setting off the stamp is ignored.
+
+#### Scenario: Reject saved under 2.3.0, setting switched on
+- **WHEN** the cookieless setting is on and a visitor whose store has no `__cl` and rejects all optional categories opens a page
+- **THEN** no Google request is made, `window.SCM_GCM.stored` is `null`, and the banner is shown
+
+#### Scenario: Accept all saved under 2.3.0, setting switched on
+- **WHEN** the cookieless setting is on and a visitor whose store has no `__cl` and grants every category opens a page
+- **THEN** the store stays valid and the granted tags load as before
+
+#### Scenario: Reject saved with the setting on
+- **WHEN** the cookieless setting is on and the visitor rejects in the banner
+- **THEN** the stored value carries `__cl: 1` and later pages start the Google tag under the denied state
+
+#### Scenario: Setting off
+- **WHEN** the cookieless setting is off and a valid store has no `__cl`
+- **THEN** the store is valid, as in 2.3.0

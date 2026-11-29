@@ -1,0 +1,1533 @@
+{
+  "direct / no choice": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      }
+    ],
+    "scripts": [],
+    "clarityCalls": [],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "none",
+      "ads": "none"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "direct / reject": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      }
+    ],
+    "scripts": [],
+    "clarityCalls": [],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "none",
+      "ads": "none"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "direct / partial, analytics only": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "granted",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "js",
+          "<date>"
+        ]
+      },
+      {
+        "gtag": [
+          "config",
+          "G-TEST123"
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "granted",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      },
+      {
+        "gtag": [
+          "event",
+          "view_item_before",
+          {
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "search_before",
+          {
+            "search_term": "x"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "begin_checkout",
+          {
+            "currency": "EUR",
+            "value": 10,
+            "items": []
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "purchase",
+          {
+            "transaction_id": "REF-before",
+            "value": 10,
+            "currency": "EUR",
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "view_item_after",
+          {
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "search_after",
+          {
+            "search_term": "x"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "begin_checkout",
+          {
+            "currency": "EUR",
+            "value": 10,
+            "items": []
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "purchase",
+          {
+            "transaction_id": "REF-after",
+            "value": 10,
+            "currency": "EUR",
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "scripts": [
+      "https://www.clarity.ms/tag/abc12345xy",
+      "https://www.googletagmanager.com/gtag/js?id=G-TEST123"
+    ],
+    "clarityCalls": [
+      [
+        "consentv2",
+        {
+          "analytics_Storage": "granted",
+          "ad_Storage": "denied"
+        }
+      ],
+      [
+        "set",
+        "page_type",
+        "index"
+      ]
+    ],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "gtag",
+      "ads": "none"
+    },
+    "ready": true,
+    "paidConversionSent": false
+  },
+  "direct / accept": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "granted",
+            "ad_user_data": "granted",
+            "ad_personalization": "granted",
+            "analytics_storage": "granted",
+            "functionality_storage": "granted",
+            "personalization_storage": "granted",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "js",
+          "<date>"
+        ]
+      },
+      {
+        "gtag": [
+          "config",
+          "G-TEST123"
+        ]
+      },
+      {
+        "gtag": [
+          "config",
+          "AW-1000000"
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "granted",
+          "functionality_storage": "granted",
+          "personalization_storage": "granted",
+          "security_storage": "granted"
+        }
+      },
+      {
+        "gtag": [
+          "event",
+          "view_item_before",
+          {
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "search_before",
+          {
+            "search_term": "x"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "begin_checkout",
+          {
+            "currency": "EUR",
+            "value": 10,
+            "items": []
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/CHECKOUT1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "checkout-41"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "purchase",
+          {
+            "transaction_id": "REF-before",
+            "value": 10,
+            "currency": "EUR",
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/LABEL1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "REF-before"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "view_item_after",
+          {
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "search_after",
+          {
+            "search_term": "x"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "begin_checkout",
+          {
+            "currency": "EUR",
+            "value": 10,
+            "items": []
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/CHECKOUT1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "checkout-42"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "purchase",
+          {
+            "transaction_id": "REF-after",
+            "value": 10,
+            "currency": "EUR",
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/LABEL1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "REF-after"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/PAID1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "REF1"
+          }
+        ]
+      }
+    ],
+    "scripts": [
+      "https://connect.facebook.net/en_US/fbevents.js",
+      "https://www.clarity.ms/tag/abc12345xy",
+      "https://www.googletagmanager.com/gtag/js?id=G-TEST123"
+    ],
+    "clarityCalls": [
+      [
+        "consentv2",
+        {
+          "analytics_Storage": "granted",
+          "ad_Storage": "granted"
+        }
+      ],
+      [
+        "set",
+        "page_type",
+        "index"
+      ]
+    ],
+    "metaPixelLoaded": true,
+    "modes": {
+      "ecommerce": "gtag",
+      "ads": "gtag"
+    },
+    "ready": true,
+    "paidConversionSent": true
+  },
+  "direct / returning reject (stored)": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      }
+    ],
+    "scripts": [],
+    "clarityCalls": [],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "none",
+      "ads": "none"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "direct / withdrawal on the same page (accept, then reject)": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "granted",
+            "ad_user_data": "granted",
+            "ad_personalization": "granted",
+            "analytics_storage": "granted",
+            "functionality_storage": "granted",
+            "personalization_storage": "granted",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "js",
+          "<date>"
+        ]
+      },
+      {
+        "gtag": [
+          "config",
+          "G-TEST123"
+        ]
+      },
+      {
+        "gtag": [
+          "config",
+          "AW-1000000"
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "granted",
+          "functionality_storage": "granted",
+          "personalization_storage": "granted",
+          "security_storage": "granted"
+        }
+      },
+      {
+        "gtag": [
+          "event",
+          "view_item_before",
+          {
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "search_before",
+          {
+            "search_term": "x"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "begin_checkout",
+          {
+            "currency": "EUR",
+            "value": 10,
+            "items": []
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/CHECKOUT1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "checkout-41"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "purchase",
+          {
+            "transaction_id": "REF-before",
+            "value": 10,
+            "currency": "EUR",
+            "items": [
+              {
+                "item_id": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "event",
+          "conversion",
+          {
+            "send_to": "AW-1000000/LABEL1",
+            "value": 10,
+            "currency": "EUR",
+            "transaction_id": "REF-before"
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      }
+    ],
+    "scripts": [
+      "https://connect.facebook.net/en_US/fbevents.js",
+      "https://www.clarity.ms/tag/abc12345xy",
+      "https://www.googletagmanager.com/gtag/js?id=G-TEST123"
+    ],
+    "clarityCalls": [
+      [
+        "consentv2",
+        {
+          "analytics_Storage": "granted",
+          "ad_Storage": "granted"
+        }
+      ],
+      [
+        "set",
+        "page_type",
+        "index"
+      ],
+      [
+        "stop"
+      ]
+    ],
+    "metaPixelLoaded": true,
+    "modes": {
+      "ecommerce": "gtag",
+      "ads": "gtag"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "gtm / no choice": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      }
+    ],
+    "scripts": [],
+    "clarityCalls": [],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "none",
+      "ads": "none"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "gtm / reject": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      }
+    ],
+    "scripts": [],
+    "clarityCalls": [],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "none",
+      "ads": "none"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "gtm / partial, analytics only": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "granted",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "gtm.start": "<ms>",
+        "event": "gtm.js"
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "granted",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "view_item_before",
+        "ecommerce": {
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "event": "search_before",
+        "search_term": "x"
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "begin_checkout",
+        "ecommerce": {
+          "currency": "EUR",
+          "value": 10,
+          "items": []
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "purchase",
+        "ecommerce": {
+          "transaction_id": "REF-before",
+          "value": 10,
+          "currency": "EUR",
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "view_item_after",
+        "ecommerce": {
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "event": "search_after",
+        "search_term": "x"
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "begin_checkout",
+        "ecommerce": {
+          "currency": "EUR",
+          "value": 10,
+          "items": []
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "purchase",
+        "ecommerce": {
+          "transaction_id": "REF-after",
+          "value": 10,
+          "currency": "EUR",
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      }
+    ],
+    "scripts": [
+      "https://www.clarity.ms/tag/abc12345xy",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-TEST1"
+    ],
+    "clarityCalls": [
+      [
+        "consentv2",
+        {
+          "analytics_Storage": "granted",
+          "ad_Storage": "denied"
+        }
+      ],
+      [
+        "set",
+        "page_type",
+        "index"
+      ]
+    ],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "gtm",
+      "ads": "container"
+    },
+    "ready": true,
+    "paidConversionSent": false
+  },
+  "gtm / accept": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "granted",
+            "ad_user_data": "granted",
+            "ad_personalization": "granted",
+            "analytics_storage": "granted",
+            "functionality_storage": "granted",
+            "personalization_storage": "granted",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "gtm.start": "<ms>",
+        "event": "gtm.js"
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "granted",
+          "functionality_storage": "granted",
+          "personalization_storage": "granted",
+          "security_storage": "granted"
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "view_item_before",
+        "ecommerce": {
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "event": "search_before",
+        "search_term": "x"
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "begin_checkout",
+        "ecommerce": {
+          "currency": "EUR",
+          "value": 10,
+          "items": []
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "purchase",
+        "ecommerce": {
+          "transaction_id": "REF-before",
+          "value": 10,
+          "currency": "EUR",
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "view_item_after",
+        "ecommerce": {
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "event": "search_after",
+        "search_term": "x"
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "begin_checkout",
+        "ecommerce": {
+          "currency": "EUR",
+          "value": 10,
+          "items": []
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "purchase",
+        "ecommerce": {
+          "transaction_id": "REF-after",
+          "value": 10,
+          "currency": "EUR",
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      }
+    ],
+    "scripts": [
+      "https://connect.facebook.net/en_US/fbevents.js",
+      "https://www.clarity.ms/tag/abc12345xy",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-TEST1"
+    ],
+    "clarityCalls": [
+      [
+        "consentv2",
+        {
+          "analytics_Storage": "granted",
+          "ad_Storage": "granted"
+        }
+      ],
+      [
+        "set",
+        "page_type",
+        "index"
+      ]
+    ],
+    "metaPixelLoaded": true,
+    "modes": {
+      "ecommerce": "gtm",
+      "ads": "container"
+    },
+    "ready": true,
+    "paidConversionSent": false
+  },
+  "gtm / returning reject (stored)": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      }
+    ],
+    "scripts": [],
+    "clarityCalls": [],
+    "metaPixelLoaded": false,
+    "modes": {
+      "ecommerce": "none",
+      "ads": "none"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  },
+  "gtm / withdrawal on the same page (accept, then reject)": {
+    "dataLayer": [
+      {
+        "gtag": [
+          "consent",
+          "default",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted",
+            "wait_for_update": 500
+          }
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "ads_data_redaction",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "set",
+          "url_passthrough",
+          true
+        ]
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "granted",
+            "ad_user_data": "granted",
+            "ad_personalization": "granted",
+            "analytics_storage": "granted",
+            "functionality_storage": "granted",
+            "personalization_storage": "granted",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "gtm.start": "<ms>",
+        "event": "gtm.js"
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "granted",
+          "functionality_storage": "granted",
+          "personalization_storage": "granted",
+          "security_storage": "granted"
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "view_item_before",
+        "ecommerce": {
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "event": "search_before",
+        "search_term": "x"
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "begin_checkout",
+        "ecommerce": {
+          "currency": "EUR",
+          "value": 10,
+          "items": []
+        }
+      },
+      {
+        "ecommerce": null
+      },
+      {
+        "event": "purchase",
+        "ecommerce": {
+          "transaction_id": "REF-before",
+          "value": 10,
+          "currency": "EUR",
+          "items": [
+            {
+              "item_id": "1"
+            }
+          ]
+        }
+      },
+      {
+        "gtag": [
+          "consent",
+          "update",
+          {
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "denied",
+            "analytics_storage": "denied",
+            "functionality_storage": "denied",
+            "personalization_storage": "denied",
+            "security_storage": "granted"
+          }
+        ]
+      },
+      {
+        "event": "scm_consent_update",
+        "scm_consent": {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      }
+    ],
+    "scripts": [
+      "https://connect.facebook.net/en_US/fbevents.js",
+      "https://www.clarity.ms/tag/abc12345xy",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-TEST1"
+    ],
+    "clarityCalls": [
+      [
+        "consentv2",
+        {
+          "analytics_Storage": "granted",
+          "ad_Storage": "granted"
+        }
+      ],
+      [
+        "set",
+        "page_type",
+        "index"
+      ],
+      [
+        "stop"
+      ]
+    ],
+    "metaPixelLoaded": true,
+    "modes": {
+      "ecommerce": "gtm",
+      "ads": "container"
+    },
+    "ready": false,
+    "paidConversionSent": false
+  }
+}

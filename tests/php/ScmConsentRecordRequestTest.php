@@ -208,6 +208,124 @@ final class ScmConsentRecordRequestTest extends TestCase
         ScmConsentRecordRequest::parse($raw);
     }
 
+    // ---- choice_page (fix-consent-gaps-and-cookieless-measurement, design D8) ----
+    //
+    // The key set is now one of four: action, granted, banner_version, plus optionally consent_id and optionally choice_page.
+    // choice_page is a two-value whitelist ('landing' | 'later'); a present key with any other value, type or null is refused,
+    // an absent key is accepted (an older script) and choicePage() then returns null.
+
+    public function testTheChoicePageFieldAndItsWhitelistAreContracted()
+    {
+        $this->assertSame('choice_page', ScmConsentRecordRequest::FIELD_CHOICE_PAGE);
+        $this->assertSame(['landing', 'later'], ScmConsentRecordRequest::CHOICE_PAGES);
+    }
+
+    /** @dataProvider fourKeySetsProvider */
+    public function testParseAcceptsEachOfTheFourKeySets($withConsentId, $withChoicePage)
+    {
+        $remove = array_merge($withConsentId ? [] : ['consent_id'], $withChoicePage ? [] : ['choice_page']);
+
+        $request = ScmConsentRecordRequest::parse(self::body(['choice_page' => 'later'], $remove));
+
+        $this->assertSame($withConsentId ? self::CONSENT_ID : null, $request->consentId());
+        $this->assertSame($withChoicePage ? 'later' : null, $request->choicePage());
+        $this->assertSame('save_selection', $request->action());
+        $this->assertSame([3, 4], $request->grantedKeys());
+        $this->assertSame(self::VERSION, $request->bannerVersion());
+    }
+
+    public function fourKeySetsProvider()
+    {
+        return [
+            'consent_id and choice_page' => [true, true],
+            'consent_id only' => [true, false],
+            'choice_page only' => [false, true],
+            'neither' => [false, false],
+        ];
+    }
+
+    /** @dataProvider choicePageValuesProvider */
+    public function testParseReturnsTheChoicePageOfTheWhitelist($value)
+    {
+        $this->assertSame($value, ScmConsentRecordRequest::parse(self::body(['choice_page' => $value]))->choicePage());
+    }
+
+    public function choicePageValuesProvider()
+    {
+        return ['landing' => ['landing'], 'later' => ['later']];
+    }
+
+    public function testAnOlderScriptWithoutChoicePageIsAcceptedAndTheAccessorReturnsNull()
+    {
+        $this->assertNull(ScmConsentRecordRequest::parse(self::body())->choicePage());
+    }
+
+    /** @dataProvider badChoicePageProvider */
+    public function testRejectsAChoicePageOutsideTheWhitelist($rawValue)
+    {
+        $raw = '{"action":"save_selection","granted":[3],"banner_version":"' . self::VERSION . '","choice_page":' . $rawValue . '}';
+
+        $this->expectException(InvalidArgumentException::class);
+        ScmConsentRecordRequest::parse($raw);
+    }
+
+    public function badChoicePageProvider()
+    {
+        return [
+            'other' => ['"other"'],
+            'an empty string' => ['""'],
+            'the number 1' => ['1'],
+            'the number 0' => ['0'],
+            'null' => ['null'],
+            'true' => ['true'],
+            'false' => ['false'],
+            'a list holding a valid value' => ['["landing"]'],
+            'an empty list' => ['[]'],
+            'an object' => ['{"landing":1}'],
+            'upper case' => ['"LANDING"'],
+            'capitalised' => ['"Later"'],
+            'a leading space' => ['" landing"'],
+            'a trailing space' => ['"landing "'],
+            'a trailing line feed' => ['"landing\n"'],
+            'two values joined' => ['"landing,later"'],
+            'a prefix' => ['"land"'],
+            'a quote for SQL' => ['"landing\' OR \'1\'=\'1"'],
+            'unknown' => ['"unknown"'],
+        ];
+    }
+
+    public function testChoicePageDoesNotOpenTheDoorToOtherKeys()
+    {
+        foreach ([['ip' => '192.0.2.1'], ['referrer' => 'https://example.test/'], ['choice_pages' => 'landing'], ['Choice_Page2' => 'later']] as $extra) {
+            try {
+                ScmConsentRecordRequest::parse(self::body(array_merge(['choice_page' => 'landing'], $extra)));
+                $this->fail('InvalidArgumentException expected for ' . json_encode($extra));
+            } catch (InvalidArgumentException $e) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testChoicePageStillNeedsTheThreeRequiredKeys()
+    {
+        foreach (['action', 'granted', 'banner_version'] as $missing) {
+            try {
+                ScmConsentRecordRequest::parse(self::body(['choice_page' => 'landing'], [$missing]));
+                $this->fail('InvalidArgumentException expected without ' . $missing);
+            } catch (InvalidArgumentException $e) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testTheLargestContractedBodyStaysUnderTheSizeCap()
+    {
+        $json = self::body(['granted' => range(1, ScmConsentRecordRequest::MAX_GRANTED), 'choice_page' => 'landing']);
+
+        $this->assertLessThanOrEqual(ScmConsentRecordRequest::MAX_BODY_BYTES, strlen($json));
+        $this->assertSame('landing', ScmConsentRecordRequest::parse($json)->choicePage());
+    }
+
     /** @dataProvider contentTypeProvider */
     public function testIsJsonContentType($header, $expected)
     {

@@ -8,7 +8,7 @@
 //      the 2.3.0 step creates the three consent-record tables and the retention setting (24 months).
 // The friction / engagement / Clarity work was first numbered 1.9.0 on its own branch; a shop that already
 // runs the live 1.9.0 never re-runs a 1.9.0 script, so its upgrade steps live in upgrade-2.0.0.php.
-const { test, expect, stack, sql, configValue } = require('./helpers');
+const { test, expect, stack, sql, configValue, setConfigRow } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
@@ -392,4 +392,133 @@ test('Upgrade to 2.3.0 leaves categories, category texts and banner texts identi
   sql(`DELETE FROM ps_scm_cookie_consent_record WHERE consent_id='${KEPT_CONSENT_ID}'`);
   sql(`DELETE FROM ps_scm_cookie_banner_version WHERE banner_version='${KEPT_BANNER_VERSION}'`);
   sql(`DELETE FROM ps_scm_cookie_rate WHERE bucket_key='${KEPT_RATE_KEY}'`);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The 2.4.0 step (OpenSpec change fix-consent-gaps-and-cookieless-measurement, design D10, spec google-tag-integration
+// "One Consent Mode default and no region mode", google-ads-conversion-tracking "Configurable value basis",
+// consent-gated-tag-loading "Cookieless measurement setting", consent-records "choice_page"):
+//  - the region key is deleted,
+//  - SCM_COOKIE_VALUE_BASIS is seeded gross_total and SCM_COOKIE_GCM_COOKIELESS 0, each only when absent (getIdByName),
+//  - the nullable enum column choice_page is added to the consent record table when it is missing,
+//  - the step is idempotent.
+// Red until 2.4.0. The older tests of this file that pin the module version 2.3.0 move with it (an approved test change).
+// ---------------------------------------------------------------------------------------------------------------
+const VERSION_2_4_0 = '2.4.0';
+const REGION_KEY = 'SCM_COOKIE_GCM_REGION';
+const BASIS_KEY = 'SCM_COOKIE_VALUE_BASIS';
+const COOKIELESS_KEY = 'SCM_COOKIE_GCM_COOKIELESS';
+const RECORD_TABLE = 'ps_scm_cookie_consent_record';
+const CHOICE_PAGE_COLUMN = 'choice_page';
+const REGION_VALUE = 'PL,DE';
+const KEPT_RECORD_ID = 'fedcba9876543210fedcba9876543210';
+const NEW_SETTING_KEYS = [BASIS_KEY, COOKIELESS_KEY];
+
+const choicePageColumn = () => sql(`SHOW COLUMNS FROM ${RECORD_TABLE} LIKE '${CHOICE_PAGE_COLUMN}'`);
+const configDump = () => sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\\_COOKIE\\_%' ORDER BY name");
+
+/** A 2.3.0 store: the region key (with a value), neither new setting, no choice_page column, one record. */
+function arrangeStoreAt2_3_0() {
+  setConfigRow(REGION_KEY, REGION_VALUE);
+  sql(`DELETE FROM ps_configuration WHERE name IN ('${BASIS_KEY}', '${COOKIELESS_KEY}')`);
+  sql(`ALTER TABLE ${RECORD_TABLE} DROP COLUMN IF EXISTS ${CHOICE_PAGE_COLUMN}`);
+  sql(`DELETE FROM ${RECORD_TABLE} WHERE consent_id='${KEPT_RECORD_ID}'`);
+  sql(
+    `INSERT INTO ${RECORD_TABLE} (id_shop, consent_id, recorded_at, action, granted, banner_version) ` +
+    `VALUES (1, '${KEPT_RECORD_ID}', '2026-11-01 10:00:00', 'accept_all', '2,3,4,5', '${KEPT_BANNER_VERSION}')`
+  );
+  stack('sql', "UPDATE ps_module SET version='2.3.0' WHERE name='scm_cookieconsent'");
+}
+
+const keptRecord = () => sql(`SELECT consent_id, recorded_at, action, granted, banner_version FROM ${RECORD_TABLE} WHERE consent_id='${KEPT_RECORD_ID}'`);
+
+test('Store upgraded from 2.3.0: the chain ends at 2.4.0, the region key is deleted, the basis is gross_total, cookieless measurement is off and choice_page exists', () => {
+  stack('sync', 'HEAD');
+  arrangeStoreAt2_3_0();
+  const recordBefore = keptRecord();
+  expect(recordBefore).toHaveLength(1);
+  expect(configValue(REGION_KEY), 'the region key is present before the upgrade').toBe(REGION_VALUE);
+  expect(choicePageColumn(), 'choice_page is absent before the upgrade').toHaveLength(0);
+
+  stack('upgrade');
+
+  expect(version()).toBe(VERSION_2_4_0);
+  expect(configValue(REGION_KEY), 'the region key is deleted').toBeNull();
+  expect(configValue(BASIS_KEY), 'an upgraded shop keeps reporting the 2.3.0 value').toBe('gross_total');
+  expect(configValue(COOKIELESS_KEY), 'cookieless measurement is off').toBe('0');
+  const [column] = choicePageColumn();
+  expect(column.slice(0, 3).map((cell) => cell.toLowerCase())).toEqual([CHOICE_PAGE_COLUMN, "enum('landing','later')", 'yes']);
+  expect(column[4], 'the default is NULL').toBe('NULL');
+  expect(keptRecord(), 'an existing record keeps its values').toEqual(recordBefore);
+  expect(sql(`SELECT IFNULL(${CHOICE_PAGE_COLUMN}, 'NULL') FROM ${RECORD_TABLE} WHERE consent_id='${KEPT_RECORD_ID}'`), 'and has an unknown page').toEqual([['NULL']]);
+});
+
+test('Upgrade from 2.3.0 keeps a basis and a cookieless setting that already exist', () => {
+  arrangeStoreAt2_3_0();
+  setConfigRow(BASIS_KEY, 'net_products');
+  setConfigRow(COOKIELESS_KEY, '1');
+
+  stack('upgrade');
+
+  expect(version()).toBe(VERSION_2_4_0);
+  expect(configValue(BASIS_KEY), 'an existing basis is not reset').toBe('net_products');
+  expect(configValue(COOKIELESS_KEY), 'an existing cookieless choice is not reset').toBe('1');
+  expect(configValue(REGION_KEY)).toBeNull();
+});
+
+test('the 2.4.0 step is idempotent: a second run succeeds and changes nothing', () => {
+  arrangeStoreAt2_3_0();
+  stack('upgrade');
+  expect(version()).toBe(VERSION_2_4_0);
+  const configBefore = configDump();
+  const recordBefore = keptRecord();
+  expect(configValue(BASIS_KEY), 'the first run created the basis').not.toBeNull();
+
+  stack('sql', "UPDATE ps_module SET version='2.3.0' WHERE name='scm_cookieconsent'");
+  stack('upgrade');
+
+  expect(version()).toBe(VERSION_2_4_0);
+  expect(choicePageColumn(), 'the column exists exactly once').toHaveLength(1);
+  expect(configDump()).toEqual(configBefore);
+  expect(keptRecord()).toEqual(recordBefore);
+  NEW_SETTING_KEYS.forEach((key) => expect(sql(`SELECT COUNT(*) FROM ps_configuration WHERE name='${key}'`), `${key} exists once`).toEqual([['1']]));
+});
+
+test('Upgrade to 2.4.0 leaves categories, category texts and banner texts identical', () => {
+  const categories = () => sql('SELECT * FROM ps_scm_cookie_categories ORDER BY id_category');
+  const categoryTexts = () => sql('SELECT * FROM ps_scm_cookie_categories_lang ORDER BY id_category, id_lang');
+  const bannerTexts = () => sql("SELECT name, value FROM ps_configuration WHERE name LIKE 'SCM\\_COOKIE\\_TXT\\_%' ORDER BY name");
+  const before = { categories: categories(), categoryTexts: categoryTexts(), bannerTexts: bannerTexts() };
+  expect(before.categories.length).toBeGreaterThan(0);
+  arrangeStoreAt2_3_0();
+
+  stack('upgrade');
+
+  expect(version()).toBe(VERSION_2_4_0);
+  expect({ categories: categories(), categoryTexts: categoryTexts(), bannerTexts: bannerTexts() }).toEqual(before);
+});
+
+test('Store upgraded from 2.2.0: the chain ends at 2.4.0 with the tables, the retention, the basis and the column', () => {
+  arrangeStoreAt2_2_0();
+  sql(`DELETE FROM ps_configuration WHERE name IN ('${BASIS_KEY}', '${COOKIELESS_KEY}')`);
+
+  stack('upgrade');
+
+  expect(version()).toBe(VERSION_2_4_0);
+  CONSENT_TABLES.forEach((table) => expect(tableExists(table), table + ' exists').toBe(true));
+  expect(configValue(RETENTION_KEY)).toBe(DEFAULT_RETENTION);
+  expect(configValue(BASIS_KEY)).toBe('gross_total');
+  expect(configValue(COOKIELESS_KEY)).toBe('0');
+  expect(choicePageColumn()).toHaveLength(1);
+});
+
+test('Uninstall removes the two new settings', () => {
+  setConfigRow(BASIS_KEY, 'net_products');
+  setConfigRow(COOKIELESS_KEY, '1');
+
+  stack('uninstall');
+
+  NEW_SETTING_KEYS.forEach((key) => expect(configValue(key), `${key} is deleted`).toBeNull());
+  expect(configValue(REGION_KEY)).toBeNull();
+  expect(tableExists(RECORD_TABLE), 'the record table is dropped').toBe(false);
 });

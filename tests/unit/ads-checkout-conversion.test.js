@@ -225,3 +225,44 @@ for (const bootstrap of ['source', 'minified']) {
     assert.equal(conversions(page).length, 0);
   });
 }
+
+/**
+ * Value basis, JS side (change fix-consent-gaps-and-cookieless-measurement, D5): under net_products the page carries
+ * window.SCM_ECOM.checkoutValue and the checkout conversion uses it when it is a finite number; otherwise (gross_total
+ * has no such key, or it is not a number) the value is the begin_checkout value, byte-identical to 2.3.0.
+ */
+const CHECKOUT_VALUE_CASES = [
+  { name: 'a finite number is used', checkoutValue: 247.5, expectedValue: 247.5 },
+  { name: 'zero is a finite number and is used', checkoutValue: 0, expectedValue: 0 },
+  { name: 'absent falls back to the begin_checkout value', checkoutValue: undefined, expectedValue: 300 },
+  { name: 'null falls back', checkoutValue: null, expectedValue: 300 },
+  { name: 'a numeric string falls back', checkoutValue: '247.50', expectedValue: 300 },
+  { name: 'NaN falls back', checkoutValue: NaN, expectedValue: 300 },
+  { name: 'Infinity falls back', checkoutValue: Infinity, expectedValue: 300 },
+];
+
+for (const bootstrap of ['source', 'minified']) {
+  for (const c of CHECKOUT_VALUE_CASES) {
+    test('Checkout conversion value basis: ' + c.name + ' [' + bootstrap + ']', () => {
+      const page = loadAfterChoice({ bootstrap, tags: DIRECT_TAGS, consent: ALL_CONSENT });
+      page.window.SCM_ECOM = { checkoutValue: c.checkoutValue };
+
+      startCheckout(page, 'scm_begin_42');
+
+      const sent = conversions(page);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].value, c.expectedValue);
+      assert.deepEqual(Object.keys(sent[0]).sort(), ['currency', 'send_to', 'transaction_id', 'value']);
+      assert.equal(beginCheckoutEvents(page)[0].gtag[2].value, 300, 'begin_checkout itself keeps its own value');
+    });
+  }
+
+  test('Checkout conversion value basis: no SCM_ECOM object at all keeps the begin_checkout value [' + bootstrap + ']', () => {
+    const page = loadAfterChoice({ bootstrap, tags: DIRECT_TAGS, consent: ALL_CONSENT });
+    delete page.window.SCM_ECOM;
+
+    startCheckout(page, 'scm_begin_42');
+
+    assert.equal(conversions(page)[0].value, 300);
+  });
+}

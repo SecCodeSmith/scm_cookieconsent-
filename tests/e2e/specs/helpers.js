@@ -252,6 +252,21 @@ function createVoucher(code, percent = 10) {
   sql(`INSERT INTO ps_cart_rule_lang (id_cart_rule,id_lang,name) SELECT id_cart_rule,1,'E2E voucher' FROM ps_cart_rule WHERE code='${c}'`);
 }
 
+/** Create (or reset) a voucher that only gives free shipping (no percentage, no amount). */
+function createFreeShippingVoucher(code) {
+  createVoucher(code, 0);
+  sql(`UPDATE ps_cart_rule SET free_shipping=1 WHERE code='${esc(code)}'`);
+}
+
+/** Type a voucher code into the cart page and wait until the cart shows it. */
+async function applyVoucherInCart(page, code) {
+  await go(page, '/cart?action=show');
+  await page.locator('a[href="#promo-code"]').click();
+  await page.locator('input[name="discount_name"]').fill(code);
+  await page.locator('form:has(input[name="discount_name"]) button[type="submit"]').click();
+  await expect(page.locator('.cart-voucher, .js-discount, .promo-name').first()).toContainText(/E2E voucher/);
+}
+
 /** Add a product to the cart from its product page (optionally picking a size). Returns after the cart modal shows. */
 async function addToCart(page, productId = 1, { size } = {}) {
   await go(page, `/index.php?id_product=${productId}&controller=product`);
@@ -422,24 +437,74 @@ function snapshotRows(table, idColumn, columns, where) {
 
 /**
  * Guest journey with the bank-wire payment module (the order awaits payment); returns the confirmation URL and the order.
- * `emailPrefix` only labels the throwaway guest address (…@example.test).
+ * `emailPrefix` only labels the throwaway guest address (…@example.test). Options: `voucherCode` is applied in the cart,
+ * `phone` is typed into the address form.
  */
-async function placeBankWireOrder(page, emailPrefix = 'e2e-order') {
+async function placeBankWireOrder(page, emailPrefix = 'e2e-order', { voucherCode = '', phone = '' } = {}) {
   await addToCart(page, 1);
+  if (voucherCode) { await applyVoucherInCart(page, voucherCode); }
+  return checkoutBankWireOrder(page, emailPrefix, { phone });
+}
+
+/**
+ * From a cart that already holds the product to the order confirmation page: guest, Poland, "My carrier", bank wire.
+ * `beforePlacing` runs right before "Place order" (a test uses it to change the stored consent choice at that moment).
+ */
+async function checkoutBankWireOrder(page, emailPrefix = 'e2e-order', { phone = '', beforePlacing = null } = {}) {
   await page.goto('/cart?action=show');
   await page.locator('.cart-detailed-actions a.btn-primary, .checkout a.btn-primary').first().click();
   await page.waitForURL(/order/);
   await fillGuest(page, `${emailPrefix}-${Date.now()}@example.test`);
   await page.locator('#delivery-address').waitFor({ state: 'visible' });
-  await fillAddress(page);
+  await fillAddress(page, { phone });
   await page.locator('#checkout-delivery-step.-current').waitFor();
   await chooseCarrier(page, 'My carrier');
   await page.locator('input[name="payment-option"][data-module-name="ps_wirepayment"]').check();
   await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
+  if (beforePlacing) { await beforePlacing(); }
   await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
   await page.waitForURL(/order-confirmation/);
   const [row] = sql('SELECT id_order, reference, current_state FROM ps_orders ORDER BY id_order DESC LIMIT 1');
   return { confirmationUrl: page.url(), idOrder: Number(row[0]), reference: row[1], state: Number(row[2]) };
+}
+
+/** A visitor makes the banner choice ('accept' or 'reject') on a product page, then adds the product to the cart. */
+async function addToCartAfterChoice(page, choice, productId = 1) {
+  await goRaw(page, `/index.php?id_product=${productId}&controller=product`);
+  await page.locator(choice === 'accept' ? '#scm-btn-accept-all' : '#scm-btn-reject-all').click();
+  await page.locator('#scm-cookie-banner').waitFor({ state: 'hidden' });
+  const button = page.locator('button[data-button-action="add-to-cart"]');
+  await expect(button).toBeEnabled();
+  await button.click();
+  await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
+}
+
+/** The order is paid the way a payment module records it: a history row with the shop's paid state, then current_state. */
+function markOrderPaid(idOrder) {
+  const paid = Number(configValue('PS_OS_PAYMENT'));
+  sql(`INSERT INTO ps_order_history (id_employee, id_order, id_order_state, date_add) VALUES (0, ${Number(idOrder)}, ${paid}, NOW())`);
+  sql(`UPDATE ps_orders SET current_state=${paid} WHERE id_order=${Number(idOrder)}`);
+}
+
+/**
+ * Write a configuration row, creating it when the installed module does not know the key (red phase of a new setting:
+ * the shop then behaves as if the setting were off, so a guard test can still run against the old code).
+ */
+function setConfigRow(name, value) {
+  if (configValue(name) === null) {
+    sql(`INSERT INTO ps_configuration (name, value, date_add, date_upd) VALUES ('${esc(name)}', '${esc(value)}', NOW(), NOW())`);
+    return;
+  }
+  sql(`UPDATE ps_configuration SET value='${esc(value)}', date_upd=NOW() WHERE name='${esc(name)}'`);
+}
+
+/** Put a configuration row back to the value `configValue` returned before the test: restored when it existed, deleted when it did not. */
+function restoreConfigRow(name, original) {
+  if (original === null) {
+    sql(`DELETE FROM ps_configuration WHERE name='${esc(name)}'`);
+    return;
+  }
+  sql(`UPDATE ps_configuration SET value='${esc(original)}', date_upd=NOW() WHERE name='${esc(name)}'`);
 }
 
 /** Forget every rate-limit row of the consent record endpoint (the limiter is per client and per minute). */
@@ -452,4 +517,4 @@ function clearConsentRecords() {
   sql('DELETE FROM ps_scm_cookie_consent_record');
 }
 
-module.exports = { clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };
+module.exports = { markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

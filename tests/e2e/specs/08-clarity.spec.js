@@ -4,7 +4,7 @@
 // Scenario names are the spec scenario names. Red until 1.9.0 (SCM_COOKIE_CLARITY_ID, bootstrap, admin field) exists.
 const {
   test, expect, setMode, setClarity, configValue, go, goRaw, chooseConsent, addToCart, registerCustomer, openAdminConfig,
-  sql, snapshotRows,
+  sql, snapshotRows, checkoutBankWireOrder, setConfigRow, restoreConfigRow,
 } = require('./helpers');
 
 test.setTimeout(120_000);
@@ -301,5 +301,105 @@ test.describe('Clarity on the storefront', () => {
     await page.waitForTimeout(1000);
     expect(clarity.tagRequests()).toHaveLength(1);
     expect(await page.locator('script[src*="clarity.ms/tag/"]').count()).toBe(1);
+  });
+});
+
+// Shopping steps are marked in Clarity (OpenSpec change fix-consent-gaps-and-cookieless-measurement, spec clarity-integration,
+// design D12). Scenario names are the spec scenario names. Red until 2.4.0 (the six names go to SCM_GCM.clarity from deliver()).
+const SHOPPING_STEPS = ['view_item', 'add_to_cart', 'begin_checkout', 'add_shipping_info', 'add_payment_info', 'purchase'];
+const NOT_MARKED_IN_CLARITY = ['view_item_list', 'select_item', 'view_cart', 'remove_from_cart'];
+const COOKIELESS_KEY = 'SCM_COOKIE_GCM_COOKIELESS';
+const PRODUCT_URL = '/index.php?id_product=1&controller=product';
+
+test.describe('Shopping steps are marked in Clarity', () => {
+  test.setTimeout(240_000);
+  test.beforeAll(() => {
+    setMode('gtag');
+    setClarity(CLARITY_ID);
+  });
+
+  const shoppingEvents = (clarity) => clarity.callsNamed('event').filter((call) => SHOPPING_STEPS.includes(call[1]));
+  const indexOfClarityEvent = (ga, name) => ga.entries().findIndex((e) => e && e.clarityCall && e.clarityCall[0] === 'event' && e.clarityCall[1] === name);
+  const indexOfAnalyticsGrant = (ga) => ga.entries().findIndex((e) => e && e.gtag && e.gtag[0] === 'consent' && e.gtag[1] === 'update' && e.gtag[2].analytics_storage === 'granted');
+
+  test('Add to cart with Clarity running', async ({ page, ga, clarity }) => {
+    await goRaw(page, PRODUCT_URL);
+    await chooseConsent(page, ['analytics']);
+    await expect.poll(() => clarity.tagRequests().length).toBe(1);
+    clarity.clear();
+    ga.clear();
+
+    await page.locator('button[data-button-action="add-to-cart"]').click();
+    await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
+
+    await expect.poll(() => clarity.callsNamed('event').filter((call) => call[1] === 'add_to_cart').length).toBe(1);
+    expect(clarity.callsNamed('event').filter((call) => call[1] === 'add_to_cart')[0], 'exactly (event, add_to_cart): no value, currency, items, id').toEqual(['event', 'add_to_cart']);
+    expect(clarity.callsNamed('upgrade')).toEqual([]);
+  });
+
+  test('Events queued before consent, and every step of an order with Clarity running', async ({ page, ga, clarity }) => {
+    await goRaw(page, PRODUCT_URL);
+    expect(clarity.calls(), 'nothing reaches Clarity before the grant').toEqual([]);
+    await chooseConsent(page, ['analytics']);
+    await expect.poll(() => clarity.tagRequests().length).toBe(1);
+    await page.locator('button[data-button-action="add-to-cart"]').click();
+    await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
+    const order = await checkoutBankWireOrder(page, 'clarity-steps');
+    await ga.waitFor('purchase');
+    await expect.poll(() => shoppingEvents(clarity).length, { message: 'the six steps reached Clarity' }).toBeGreaterThanOrEqual(SHOPPING_STEPS.length);
+    await page.waitForTimeout(1500);
+
+    const names = shoppingEvents(clarity).map((call) => call[1]);
+    SHOPPING_STEPS.forEach((name) => expect(names.filter((n) => n === name), `${name} reached Clarity once`).toHaveLength(1));
+    shoppingEvents(clarity).forEach((call) => expect(call, 'name only').toEqual(['event', call[1]]));
+    expect(clarity.callsNamed('upgrade'), 'no upgrade call').toEqual([]);
+    clarity.callsNamed('set').forEach((call) => expect(call[1], 'the only tag ever set is page_type').toBe('page_type'));
+    clarity.callsNamed('event').forEach((call) => expect(NOT_MARKED_IN_CLARITY, call[1]).not.toContain(call[1]));
+
+    const [[total]] = sql(`SELECT total_paid_tax_incl FROM ps_orders WHERE id_order=${Number(order.idOrder)}`);
+    const everythingSentToClarity = JSON.stringify(clarity.calls());
+    expect(everythingSentToClarity, 'no order reference').not.toContain(order.reference);
+    const orderValue = Number(total).toFixed(2).replace('.', '\\.');
+    expect(everythingSentToClarity, 'no order value').not.toMatch(new RegExp(`(?<![0-9.])${orderValue}(?![0-9])`));
+    expect(indexOfAnalyticsGrant(ga), 'the grant was pushed').toBeGreaterThanOrEqual(0);
+    expect(indexOfClarityEvent(ga, 'view_item'), 'view_item reached Clarity after the grant, not before').toBeGreaterThan(indexOfAnalyticsGrant(ga));
+  });
+
+  test('Purchase sent once', async ({ page, ga, clarity }) => {
+    await goRaw(page, PRODUCT_URL);
+    await chooseConsent(page, ['analytics']);
+    await expect.poll(() => clarity.tagRequests().length).toBe(1);
+    await page.locator('button[data-button-action="add-to-cart"]').click();
+    await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
+    await checkoutBankWireOrder(page, 'clarity-once');
+    await expect.poll(() => clarity.callsNamed('event').filter((call) => call[1] === 'purchase').length).toBe(1);
+
+    await page.reload();
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(2000);
+
+    expect(ga.events('purchase')).toHaveLength(1);
+    expect(clarity.callsNamed('event').filter((call) => call[1] === 'purchase')).toHaveLength(1);
+  });
+
+  test('Analytics denied, cookieless measurement on', async ({ page, ga, clarity }) => {
+    const original = configValue(COOKIELESS_KEY);
+    setConfigRow(COOKIELESS_KEY, '1');
+    try {
+      await addToCart(page, 1);
+      await page.context().clearCookies({ name: 'scm_consent' });
+      await page.evaluate(() => { try { localStorage.removeItem('scm_consent'); } catch (e) { /* storage unavailable */ } });
+      await page.goto('/cart?action=show');
+      await page.locator('#scm-btn-reject-all').click();
+      await page.locator('.cart-detailed-actions a.btn-primary, .checkout a.btn-primary').first().click();
+      await page.waitForURL(/order/);
+
+      await ga.waitFor('begin_checkout');
+      await page.waitForTimeout(1500);
+      expect(clarity.calls(), 'no Clarity call').toEqual([]);
+      expect(clarity.allRequests(), 'no Clarity script requested').toEqual([]);
+    } finally {
+      restoreConfigRow(COOKIELESS_KEY, original);
+    }
   });
 });

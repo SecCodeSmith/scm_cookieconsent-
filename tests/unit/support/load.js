@@ -9,7 +9,15 @@
  * can pre-install e.g. window.clarity.
  *
  * Time: the page gets a fake clock (setTimeout, clearTimeout, Date). Nothing
- * runs until clock.tick(ms).
+ * runs until clock.tick(ms). opts.now (ISO string) sets where the clock starts.
+ *
+ * Stored choice (change fix-consent-gaps-and-cookieless-measurement, D1): the bootstrap only trusts a
+ * complete store, one with an explicit value for every optional category. opts.consent keeps its meaning
+ * "these categories are on": every optional category it does not name is written as off, so a test that says
+ * { 3: true } still means "analytics only" under the validity rule. opts.rawConsent is written exactly as
+ * given (any JSON value) for the tests of the validity rule itself.
+ *
+ * opts.referrer sets document.referrer.
  */
 
 const fs = require('node:fs');
@@ -48,6 +56,8 @@ const DEFAULT_CONFIG = {
   adsRedaction: true,
   securityGranted: true,
   region: [],
+  expiryDays: 365,
+  cookieless: false,
 };
 
 // Mirrors getDefaultCategoryData() + buildJsCategories() in scm_cookieconsent.php.
@@ -91,8 +101,8 @@ function readBootstrap(kind) {
   throw new Error('opts.bootstrap must be "source" or "minified", got ' + kind);
 }
 
-function createClock() {
-  let now = CLOCK_START;
+function createClock(startMs) {
+  let now = startMs;
   let nextId = 1;
   const timers = new Map();
 
@@ -163,18 +173,32 @@ function normaliseEntry(entry) {
   return JSON.parse(JSON.stringify(isArguments ? { gtag: Array.from(entry) } : entry));
 }
 
+function completeStore(consent, categories) {
+  const store = Object.assign({}, consent);
+  categories.filter((cat) => !cat.required).forEach((cat) => {
+    if (!(cat.id in store)) { store[cat.id] = false; }
+  });
+  return store;
+}
+
+function consentCookieValue(opts, categories) {
+  if ('rawConsent' in opts) { return JSON.stringify(opts.rawConsent); }
+  if (opts.consent) { return JSON.stringify(completeStore(opts.consent, categories)); }
+  return null;
+}
+
 function loadStorefront(opts = {}) {
   const bootstrapKind = opts.bootstrap || 'source';
   const tags = Object.assign({}, DEFAULT_TAGS, opts.tags);
   const config = Object.assign({}, DEFAULT_CONFIG, opts.config);
   const categories = opts.categories || DEFAULT_CATEGORIES;
   const ec = Object.assign({}, DEFAULT_EC, opts.ec);
-  const clock = createClock();
+  const clock = createClock(opts.now ? Date.parse(opts.now) : CLOCK_START);
 
   const dom = new JSDOM(
     '<!doctype html><html><head><script data-scm-gcm="bootstrap"></script></head><body>' +
     (opts.html || '') + '</body></html>',
-    { url: opts.url || 'https://shop.test/', runScripts: 'outside-only' }
+    { url: opts.url || 'https://shop.test/', referrer: opts.referrer || undefined,runScripts: 'outside-only' }
   );
   const { window } = dom;
   const { document } = window;
@@ -192,8 +216,9 @@ function loadStorefront(opts = {}) {
   setWindowJson(window, 'SCM_GCM_DATA', { config, categories, tags });
   setWindowJson(window, 'SCM_EC', ec);
   if (opts.testHooks) { window.__SCM_TEST__ = {}; }
-  if (opts.consent) {
-    document.cookie = 'scm_consent=' + encodeURIComponent(JSON.stringify(opts.consent)) + '; path=/';
+  const consentCookie = consentCookieValue(opts, categories);
+  if (consentCookie !== null) {
+    document.cookie = 'scm_consent=' + encodeURIComponent(consentCookie) + '; path=/';
   }
   if (typeof opts.beforeLoad === 'function') { opts.beforeLoad(window); }
 
@@ -230,4 +255,4 @@ function loadStorefront(opts = {}) {
   };
 }
 
-module.exports = { loadStorefront, DEFAULT_CATEGORIES, DEFAULT_TAGS, MODULE_ROOT };
+module.exports = { loadStorefront, DEFAULT_CATEGORIES, DEFAULT_TAGS, MODULE_ROOT, CLOCK_START };

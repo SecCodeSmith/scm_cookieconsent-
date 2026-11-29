@@ -21,6 +21,7 @@ const path = require('path');
 const {
   test, expect, stack, sql, esc, configValue, goRaw, openAdminConfig, clearConsentRateLimits, clearConsentRecords,
 } = require('./helpers');
+const { formSnapshot, postForm, getForm } = require('./admin-form');
 
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 180_000));
 
@@ -1118,4 +1119,301 @@ test('uninstall drops the tables and deletes the four keys', async ({ page }) =>
     stack('sync');
     stack('install');
   }
+});
+
+/* =====================================================================================================
+   choice_page and the counts table (OpenSpec change fix-consent-gaps-and-cookieless-measurement, spec consent-records, design D8)
+   Red until 2.4.0 (the choice_page column, the banner field, the endpoint whitelist, the counts table).
+   Scenario names are the spec scenario names.
+
+   Assumptions recorded here because the contract does not spell them out (selectors of the counts table):
+    - the counts form is #scm-records-counts-form with the date fields scm_counts_from and scm_counts_to (YYYY-MM-DD), the token
+      field scm_records_token and the submit button #scm-records-counts-submit, posted like the other forms of the tab;
+    - the table is #scm-records-counts with one row per action, tr.scm-count-row[data-action="accept_all|reject_optional|save_selection"],
+      and the cells td.scm-count-landing, td.scm-count-later, td.scm-count-unknown (the count as text);
+    - an invalid range shows an alert (.alert-danger, .module_error) that names the 366-day limit and no #scm-records-counts;
+    - the default range is the last 30 days (the date fields are pre-filled, 29 to 30 days apart).
+   The existing tests of this file that pin the seven record columns and the version 2.3.0 are left as they are; they have to move
+   with the 2.4.0 schema (an approved test change), see the report of this task.
+   ===================================================================================================== */
+
+const FOREIGN_REFERRER = 'https://ads.example/click?gclid=e2e-test';
+const RECORD_ENDPOINT_PATTERN = /consentrecord/;
+const CHOICE_PAGE_COLUMN = 'choice_page';
+const COUNT_ACTIONS = ['accept_all', 'reject_optional', 'save_selection'];
+const RECORD_COLUMNS_BEFORE_2_4_0 = ['id_record', 'id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version'];
+const DAY_MS = 86_400_000;
+
+const choicePagesOf = (consentId) => sql(
+  `SELECT IFNULL(${CHOICE_PAGE_COLUMN}, 'NULL') FROM ${RECORD_TABLE} WHERE consent_id='${esc(consentId)}' ORDER BY recorded_at ASC, id_record ASC`
+).map((row) => row[0]);
+
+async function openFirstVisitFrom(page, referer) {
+  await page.goto('/', referer === undefined ? undefined : { referer });
+  await page.locator('#scm-cookie-banner').waitFor({ state: 'visible' });
+}
+
+/** The JSON body of the record request that `click` causes. */
+async function recordBodyOf(page, click) {
+  const [request] = await Promise.all([
+    page.waitForRequest((r) => RECORD_ENDPOINT_PATTERN.test(r.url()) && r.method() === 'POST'),
+    click(),
+  ]);
+  return request.postDataJSON();
+}
+
+test.describe('choice_page on the record', () => {
+  test('Choice on the landing page', async ({ page }) => {
+    await openFirstVisitFrom(page, FOREIGN_REFERRER);
+
+    const body = await recordBodyOf(page, () => page.locator('#scm-btn-reject-all').click());
+
+    expect(body.choice_page).toBe('landing');
+    const consentId = await waitForConsentId(page);
+    await expect.poll(() => choicePagesOf(consentId)).toEqual(['landing']);
+  });
+
+  test('Choice on a later page', async ({ page }) => {
+    await openFirstVisitFrom(page, `${BASE_URL}/3-clothes`);
+
+    const body = await recordBodyOf(page, () => page.locator('#scm-btn-accept-all').click());
+
+    expect(body.choice_page).toBe('later');
+    const consentId = await waitForConsentId(page);
+    await expect.poll(() => choicePagesOf(consentId)).toEqual(['later']);
+  });
+
+  test('Empty referrer', async ({ page }) => {
+    await openFirstVisitFrom(page);
+    expect(await page.evaluate(() => document.referrer), 'the page was opened without a referrer').toBe('');
+
+    const body = await recordBodyOf(page, () => page.locator('#scm-btn-reject-all').click());
+
+    expect(body.choice_page).toBe('landing');
+  });
+
+  test('the body of a record has the contracted keys and nothing that identifies the visit', async ({ page }) => {
+    await openFirstVisitFrom(page, FOREIGN_REFERRER);
+
+    const body = await recordBodyOf(page, () => page.locator('#scm-btn-reject-all').click());
+
+    expect(Object.keys(body).sort()).toEqual(['action', 'banner_version', 'choice_page', 'granted']);
+    expect(JSON.stringify(body)).not.toContain('ads.example');
+  });
+
+  test('No referrer is stored', async ({ page }) => {
+    await openFirstVisitFrom(page, FOREIGN_REFERRER);
+    await page.locator('#scm-btn-reject-all').click();
+    const consentId = await waitForConsentId(page);
+    await expect.poll(() => choicePagesOf(consentId)).toHaveLength(1);
+
+    const columns = sql(`SHOW COLUMNS FROM ${RECORD_TABLE}`).map((row) => row[0]);
+    expect(columns).toEqual([...RECORD_COLUMNS_BEFORE_2_4_0, CHOICE_PAGE_COLUMN]);
+    const [[rowText]] = sql(`SELECT CONCAT_WS('|', id_record, id_shop, consent_id, recorded_at, action, granted, banner_version, choice_page) FROM ${RECORD_TABLE}`);
+    ['ads.example', 'gclid', 'http', 'Mozilla', '127.', 'localhost'].forEach((fragment) => expect(rowText).not.toContain(fragment));
+    const [column] = sql(`SHOW COLUMNS FROM ${RECORD_TABLE} LIKE '${CHOICE_PAGE_COLUMN}'`);
+    expect(column.slice(0, 3).map((cell) => cell.toLowerCase())).toEqual([CHOICE_PAGE_COLUMN, "enum('landing','later')", 'yes']);
+    expect(column[4], 'the default is NULL').toBe('NULL');
+  });
+
+  test.describe('on the endpoint', () => {
+    let endpoint;
+
+    test.beforeEach(async ({ page }) => {
+      await goRaw(page, '/');
+      endpoint = await bannerData(page);
+      expect(endpoint.url, 'the banner names the record endpoint').toBeTruthy();
+    });
+
+    const unknownValues = [
+      ['other', 'other'], ['an empty string', ''], ['the number 1', 1], ['null', null], ['a list', ['landing']],
+      ['upper case', 'LANDING'], ['a quote for SQL', "landing' OR '1'='1"],
+    ];
+    for (const [name, value] of unknownValues) {
+      test(`Unknown value: ${name} gives 400 and stores nothing`, async ({ page }) => {
+        const control = await send(page, endpoint.url, { body: validBody(endpoint.version, { choice_page: 'landing' }) });
+        expect(control.status(), 'control: a whitelisted value is accepted').toBe(200);
+        clearConsentRecords();
+
+        const response = await send(page, endpoint.url, { body: validBody(endpoint.version, { choice_page: value }) });
+
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toEqual(GENERIC_ERROR);
+        expect(recordCount()).toBe(0);
+      });
+    }
+
+    for (const accepted of ['landing', 'later']) {
+      test(`a record with choice_page ${accepted} is stored with it`, async ({ page }) => {
+        const response = await send(page, endpoint.url, { body: validBody(endpoint.version, { choice_page: accepted }) });
+
+        expect(response.status()).toBe(200);
+        const { consent_id: consentId } = await response.json();
+        expect(choicePagesOf(consentId)).toEqual([accepted]);
+      });
+    }
+
+    test('Older script', async ({ page }) => {
+      const response = await send(page, endpoint.url, { body: validBody(endpoint.version) });
+
+      expect(response.status()).toBe(200);
+      const { consent_id: consentId } = await response.json();
+      expect(choicePagesOf(consentId), 'stored with an unknown page').toEqual(['NULL']);
+    });
+  });
+});
+
+test.describe('Admin consent counts', () => {
+  const FROM = '2026-11-01';
+  const TO = '2026-11-30';
+  const COUNTED_AT = '2026-11-10 10:00:00';
+  const SAVE_SELECTION_ROW = 7;
+  let admin;
+  let configureUrl;
+
+  test.beforeAll(async ({ browser }) => {
+    ({ page: admin, configureUrl } = await openAdminConfig(browser));
+  });
+  test.afterAll(async () => { await admin.close(); });
+
+  function insertCounted(consentNumber, action, choicePage) {
+    sql(
+      `INSERT INTO ${RECORD_TABLE} (id_shop, consent_id, recorded_at, action, granted, banner_version, ${CHOICE_PAGE_COLUMN}) ` +
+      `VALUES (1, '${idFor(consentNumber)}', '${COUNTED_AT}', '${action}', '', 'aaaaaaaaaaaaaaaa', ${choicePage === null ? 'NULL' : `'${choicePage}'`})`
+    );
+  }
+
+  /** The spec scenario "Counts": 3 reject on landing, 1 reject later, 2 accept rows without the field. */
+  function arrangeCounts() {
+    [1, 2, 3].forEach((n) => insertCounted(n, 'reject_optional', 'landing'));
+    insertCounted(4, 'reject_optional', 'later');
+    [5, 6].forEach((n) => insertCounted(n, 'accept_all', null));
+  }
+
+  async function openRecords() {
+    await admin.goto(configureUrl);
+    await admin.locator('a[data-scm-tab="records"]').first().click();
+    await admin.waitForLoadState('load');
+    await expect(admin.locator('#scm-records-tab')).toHaveCount(1);
+  }
+
+  async function showCounts(from, to) {
+    await openRecords();
+    await admin.locator('input[name="scm_counts_from"]').fill(from);
+    await admin.locator('input[name="scm_counts_to"]').fill(to);
+    await admin.locator('#scm-records-counts-form').evaluate((form) => { form.noValidate = true; });
+    await admin.locator('#scm-records-counts-submit').click();
+    await admin.waitForLoadState('load');
+  }
+
+  const cell = (action, pageKind) => admin.locator(`#scm-records-counts tr.scm-count-row[data-action="${action}"] td.scm-count-${pageKind}`);
+
+  /** The counts form as the page offers it, with the date range replaced. */
+  async function countsForm(from, to) {
+    await openRecords();
+    const snapshot = await formSnapshot(admin, 'scm_counts_from');
+    expect(snapshot.submitName, 'the counts form has a submit button').toBeTruthy();
+    const pairs = snapshot.pairs.filter(([name]) => name !== 'scm_counts_to' && name !== 'scm_counts_from');
+    return { ...snapshot, pairs: [...pairs, ['scm_counts_from', from], ['scm_counts_to', to]] };
+  }
+
+  test('Counts', async () => {
+    arrangeCounts();
+
+    await showCounts(FROM, TO);
+
+    await expect(admin.locator('#scm-records-counts')).toHaveCount(1);
+    await expect(admin.locator('#scm-records-counts tr.scm-count-row')).toHaveCount(COUNT_ACTIONS.length);
+    await expect(cell('reject_optional', 'landing')).toHaveText('3');
+    await expect(cell('reject_optional', 'later')).toHaveText('1');
+    await expect(cell('reject_optional', 'unknown')).toHaveText('0');
+    await expect(cell('accept_all', 'landing')).toHaveText('0');
+    await expect(cell('accept_all', 'later')).toHaveText('0');
+    await expect(cell('accept_all', 'unknown')).toHaveText('2');
+    await expect(cell('save_selection', 'unknown')).toHaveText('0');
+  });
+
+  test('the table shows counts only, never an individual record', async () => {
+    arrangeCounts();
+    insertCounted(SAVE_SELECTION_ROW, 'save_selection', 'later');
+
+    await showCounts(FROM, TO);
+
+    const text = await admin.locator('#scm-records-counts').innerText();
+    expect(text).not.toContain(idFor(SAVE_SELECTION_ROW));
+    expect(text).not.toMatch(/[0-9a-f]{32}/);
+    expect(text).not.toContain(COUNTED_AT);
+    await expect(cell('save_selection', 'later')).toHaveText('1');
+  });
+
+  test('a range that holds no record shows zeros', async () => {
+    arrangeCounts();
+
+    await showCounts('2026-10-01', '2026-10-31');
+
+    for (const action of COUNT_ACTIONS) {
+      for (const pageKind of ['landing', 'later', 'unknown']) { await expect(cell(action, pageKind)).toHaveText('0'); }
+    }
+  });
+
+  test('the default range is the last 30 days', async () => {
+    await openRecords();
+    const from = await admin.locator('input[name="scm_counts_from"]').inputValue();
+    const to = await admin.locator('input[name="scm_counts_to"]').inputValue();
+
+    expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const spanDays = (Date.parse(to) - Date.parse(from)) / DAY_MS;
+    expect(spanDays).toBeGreaterThanOrEqual(29);
+    expect(spanDays).toBeLessThanOrEqual(30);
+  });
+
+  const invalidRanges = [
+    ['the end before the start', '2026-11-30', '2026-11-01'],
+    ['a span of 400 days', '2025-10-01', '2026-11-05'],
+    ['a text instead of dates', 'abc', 'def'],
+  ];
+  for (const [name, from, to] of invalidRanges) {
+    test(`Invalid range: ${name}`, async () => {
+      arrangeCounts();
+
+      await showCounts(from, to);
+
+      await expect(admin.locator('#scm-records-counts'), 'the table is not shown').toHaveCount(0);
+      await expect(admin.locator('.alert-danger, .module_error').first(), 'an error explains the limits').toContainText(/366/);
+    });
+  }
+
+  test('Access: a GET, a wrong token and a missing token return no data', async () => {
+    arrangeCounts();
+    const form = await countsForm(FROM, TO);
+    const tableMarker = 'id="scm-records-counts"';
+
+    const control = await postForm(admin, form, 'scm_counts_from', FROM);
+    expect(await control.text(), 'control: a POST with the form token shows the table').toContain(tableMarker);
+
+    const byGet = await getForm(admin, form, 'scm_counts_from', FROM);
+    expect(await byGet.text(), 'a GET shows no data').not.toContain(tableMarker);
+
+    const wrongToken = { ...form, pairs: form.pairs.map(([name, value]) => (name === 'scm_records_token' ? [name, 'wrong-token'] : [name, value])) };
+    const byWrongToken = await postForm(admin, wrongToken, 'scm_counts_from', FROM);
+    expect(await byWrongToken.text(), 'a wrong form token shows no data').not.toContain(tableMarker);
+
+    const noToken = { ...form, pairs: form.pairs.filter(([name]) => name !== 'scm_records_token') };
+    const byNoToken = await postForm(admin, noToken, 'scm_counts_from', FROM);
+    expect(await byNoToken.text(), 'a missing form token shows no data').not.toContain(tableMarker);
+  });
+
+  test('Output escaped: dates come from validated input only', async () => {
+    arrangeCounts();
+    const form = await countsForm(FROM, TO);
+    const payload = '"><script>alert(1)</script>';
+
+    const response = await postForm(admin, form, 'scm_counts_from', payload);
+
+    const html = await response.text();
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).not.toContain('id="scm-records-counts"');
+    expect(html).toMatch(/alert-danger|module_error/);
+  });
 });

@@ -147,6 +147,7 @@ function setup(opts = {}) {
     files: ['scm_cookieconsent.js'],
     html: bannerHtml(attributes),
     consent: opts.consent,
+    referrer: opts.referrer,
     beforeLoad(window) {
       window.SCM_COOKIE_CONFIG = Object.assign(
         { categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)) },
@@ -633,4 +634,80 @@ test('the minified build contains data-record-url and __id', () => {
   assert.ok(minified.includes('data-record-url'), 'data-record-url is missing from scm_cookieconsent.min.js');
   assert.ok(minified.includes('__id'), '__id is missing from scm_cookieconsent.min.js');
   assert.ok(minified.includes('data-banner-version'), 'data-banner-version is missing from scm_cookieconsent.min.js');
+});
+
+// ---- change fix-consent-gaps-and-cookieless-measurement: choice_page (D8, spec consent-records) ----
+// Rule: "later" when document.referrer is non-empty and has the origin of the page (https://shop.test), else "landing".
+// Red now: the 2.3.0 body has no choice_page key.
+
+const SAME_ORIGIN_PAGE = 'https://shop.test/category/3-shoes';
+const AD_CLICK_PAGE = 'https://ads.example.test/landing?gclid=PLACEHOLDER';
+const CHOICE_PAGE_CASES = [
+  { name: 'same-origin referrer', referrer: SAME_ORIGIN_PAGE, expected: 'later' },
+  { name: 'same-origin referrer, the home page', referrer: 'https://shop.test/', expected: 'later' },
+  { name: 'foreign referrer (an advertisement)', referrer: AD_CLICK_PAGE, expected: 'landing' },
+  { name: 'empty referrer (typed address or stripped)', referrer: '', expected: 'landing' },
+  { name: 'same host over http is another origin', referrer: 'http://shop.test/', expected: 'landing' },
+  { name: 'a subdomain is another origin', referrer: 'https://www.shop.test/', expected: 'landing' },
+  { name: 'another port is another origin', referrer: 'https://shop.test:8443/', expected: 'landing' },
+];
+const CHOICE_ACTIONS = [
+  { name: 'accept all', act: (page) => page.click('scm-btn-accept-all'), action: 'accept_all' },
+  { name: 'reject optional', act: (page) => page.click('scm-btn-reject-all'), action: 'reject_optional' },
+  { name: 'close button', act: (page) => page.click('scm-btn-close'), action: 'reject_optional' },
+];
+
+for (const c of CHOICE_PAGE_CASES) {
+  test('choice_page: ' + c.name + ' gives ' + c.expected, () => {
+    const page = setup({ referrer: c.referrer });
+    page.click('scm-btn-accept-all');
+
+    assert.equal(page.fetchCalls.length, 1);
+    assert.equal(page.bodyOf(page.fetchCalls[0]).choice_page, c.expected);
+  });
+}
+
+for (const a of CHOICE_ACTIONS) {
+  test('choice_page is sent with every action: ' + a.name, () => {
+    const page = setup({ referrer: SAME_ORIGIN_PAGE });
+    a.act(page);
+
+    const body = page.bodyOf(page.fetchCalls[0]);
+    assert.equal(body.action, a.action);
+    assert.equal(body.choice_page, 'later');
+  });
+}
+
+test('choice_page: a choice from the settings screen carries it too', () => {
+  const page = setup({ referrer: AD_CLICK_PAGE });
+  page.openSettings();
+  page.toggle(3);
+  page.click('scm-btn-save');
+
+  assert.equal(page.bodyOf(page.fetchCalls[0]).choice_page, 'landing');
+});
+
+test('choice_page: it is one of the two whitelisted values and the body gets no other new key', () => {
+  const page = setup({ referrer: SAME_ORIGIN_PAGE });
+  page.click('scm-btn-reject-all');
+
+  const keys = Object.keys(page.bodyOf(page.fetchCalls[0])).sort();
+  assert.deepEqual(keys, ['action', 'banner_version', 'choice_page', 'granted']);
+});
+
+test('choice_page: no referrer, address or host leaves the page in the record', () => {
+  const page = setup({ referrer: AD_CLICK_PAGE });
+  page.click('scm-btn-reject-all');
+
+  const sent = page.fetchCalls[0].options.body;
+  assert.equal(sent.includes('example.test'), false, 'no referrer host');
+  assert.equal(sent.includes('gclid'), false, 'no click identifier');
+});
+
+test('choice_page: the XMLHttpRequest fallback sends it too', async () => {
+  const page = setup({ transport: 'none', referrer: SAME_ORIGIN_PAGE });
+  page.click('scm-btn-accept-all');
+  await settle();
+
+  assert.equal(JSON.parse(page.xhrRequests[0].body).choice_page, 'later');
 });

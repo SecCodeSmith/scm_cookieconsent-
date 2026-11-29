@@ -249,6 +249,183 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertCount(1, $sql->statements);
     }
 
+    // ---- choice_page (fix-consent-gaps-and-cookieless-measurement, design D8) ----
+    //
+    // Assumptions recorded here because the contract does not spell them out:
+    //  - insert(..., $choicePage = null) with null writes the unchanged six-column statement (the column default is NULL, so an
+    //    older script's record is stored with an unknown page and testInsertWritesOnlyTheSixContractedColumns stays valid);
+    //    with 'landing' or 'later' the statement gets a seventh column `choice_page` after `banner_version`, the value quoted;
+    //  - countByActionAndPage() runs ONE statement and reads rows with the keys `action`, `choice_page` (NULL = unknown page)
+    //    and `total` (the COUNT(*) alias), and returns every contracted action in ACTIONS order, each with landing, later and
+    //    unknown as integers;
+    //  - ROW_COLUMNS (lookup, export) does not include choice_page.
+
+    public function testInsertWithALandingChoicePageAddsTheSeventhColumn()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $this->store($sql)->insert(2, self::CONSENT_ID, 'reject_optional', [], self::VERSION, 'landing');
+
+        $expected = 'INSERT INTO `' . self::TABLE . '` (`id_shop`, `consent_id`, `recorded_at`, `action`, `granted`, `banner_version`, `choice_page`)'
+            . " VALUES (2, '" . self::CONSENT_ID . "', '" . date('Y-m-d H:i:s', self::NOW) . "', 'reject_optional', '', '" . self::VERSION . "', 'landing')";
+        $this->assertSame([$expected], self::allLines($sql));
+    }
+
+    public function testInsertWithALaterChoicePageQuotesItThroughTheExecutor()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $this->store($sql)->insert(1, self::CONSENT_ID, 'accept_all', [3], self::VERSION, 'later');
+
+        $this->assertContains('later', $sql->quoted);
+        $this->assertStringEndsWith("'later')", self::oneLine($sql->statements[0]));
+    }
+
+    public function testInsertWithoutAChoicePageLeavesTheColumnOutAndStoresAnUnknownPage()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $this->store($sql)->insert(1, self::CONSENT_ID, 'accept_all', [3], self::VERSION);
+
+        $this->assertStringNotContainsString('choice_page', $sql->statements[0]);
+    }
+
+    public function testInsertWithAnExplicitNullChoicePageEqualsOmittingIt()
+    {
+        $omitted = new FakeRowsSqlExecutor();
+        $this->store($omitted)->insert(1, self::CONSENT_ID, 'accept_all', [3], self::VERSION);
+        $explicit = new FakeRowsSqlExecutor();
+        $this->store($explicit)->insert(1, self::CONSENT_ID, 'accept_all', [3], self::VERSION, null);
+
+        $this->assertSame($omitted->statements, $explicit->statements);
+    }
+
+    /** @dataProvider badChoicePageInsertProvider */
+    public function testInsertRejectsAChoicePageOutsideTheWhitelistBeforeAnySql($choicePage)
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->store($sql)->insert(1, self::CONSENT_ID, 'accept_all', [3], self::VERSION, $choicePage);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+            $this->assertSame([], $sql->quoted);
+        }
+    }
+
+    public function badChoicePageInsertProvider()
+    {
+        return [
+            'other' => ['other'],
+            'an empty string' => [''],
+            'upper case' => ['LANDING'],
+            'a trailing line feed' => ["landing\n"],
+            'a quote for SQL' => ["landing' OR '1'='1"],
+            'a number' => [1],
+            'true' => [true],
+            'a list' => [['landing']],
+        ];
+    }
+
+    public function testTheChoicePageIsNotPartOfTheLookupOrExportColumns()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $store = $this->store($sql);
+        $store->findByConsentId(self::CONSENT_ID, 1);
+        $store->listBetween(1, '2026-11-01', '2026-11-30');
+
+        foreach (self::allLines($sql) as $statement) {
+            $this->assertStringNotContainsString('choice_page', $statement);
+        }
+    }
+
+    // ---- counts per action and page ----
+
+    public function testCountByActionAndPageRunsOneGroupedStatementForTheShopAndTheInclusiveDayBounds()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $this->store($sql)->countByActionAndPage(3, '2026-11-01', '2026-11-30');
+
+        $this->assertCount(1, $sql->statements);
+        $statement = self::oneLine($sql->statements[0]);
+        $this->assertStringStartsWith('SELECT ', $statement);
+        $this->assertStringContainsString('COUNT(*)', $statement);
+        $this->assertStringContainsString('FROM `' . self::TABLE . '`', $statement);
+        $this->assertStringContainsString('`id_shop` = 3', $statement);
+        $this->assertStringContainsString("`recorded_at` >= '2026-11-01 00:00:00' AND `recorded_at` <= '2026-11-30 23:59:59'", $statement);
+        $this->assertMatchesRegularExpression('/GROUP BY `action`, `choice_page`\s*$/', $statement);
+    }
+
+    public function testCountByActionAndPageReturnsEveryActionWithZerosWhenThereAreNoRows()
+    {
+        $counts = $this->store(new FakeRowsSqlExecutor())->countByActionAndPage(1, '2026-11-01', '2026-11-30');
+
+        $zeros = ['landing' => 0, 'later' => 0, 'unknown' => 0];
+        $this->assertSame(['accept_all' => $zeros, 'reject_optional' => $zeros, 'save_selection' => $zeros], $counts);
+    }
+
+    public function testCountByActionAndPageMapsTheRowsOfTheSpecScenario()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchAllScript = [[
+            ['action' => 'reject_optional', 'choice_page' => 'landing', 'total' => '3'],
+            ['action' => 'reject_optional', 'choice_page' => 'later', 'total' => '1'],
+            ['action' => 'accept_all', 'choice_page' => null, 'total' => '2'],
+        ]];
+
+        $counts = $this->store($sql)->countByActionAndPage(1, '2026-11-01', '2026-11-30');
+
+        $this->assertSame(['landing' => 3, 'later' => 1, 'unknown' => 0], $counts['reject_optional']);
+        $this->assertSame(['landing' => 0, 'later' => 0, 'unknown' => 2], $counts['accept_all']);
+        $this->assertSame(['landing' => 0, 'later' => 0, 'unknown' => 0], $counts['save_selection']);
+    }
+
+    public function testCountByActionAndPageKeepsTheContractedActionOrderAndIntegerCounts()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchAllScript = [[
+            ['action' => 'save_selection', 'choice_page' => 'later', 'total' => '12'],
+            ['action' => 'accept_all', 'choice_page' => 'landing', 'total' => '7'],
+        ]];
+
+        $counts = $this->store($sql)->countByActionAndPage(1, '2026-11-01', '2026-11-30');
+
+        $this->assertSame(['accept_all', 'reject_optional', 'save_selection'], array_keys($counts));
+        $this->assertSame(7, $counts['accept_all']['landing']);
+        $this->assertSame(12, $counts['save_selection']['later']);
+        $this->assertSame(['landing', 'later', 'unknown'], array_keys($counts['accept_all']));
+    }
+
+    public function testCountByActionAndPageAddsRowsOfOneCell()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchAllScript = [[
+            ['action' => 'accept_all', 'choice_page' => null, 'total' => '2'],
+            ['action' => 'accept_all', 'choice_page' => null, 'total' => '5'],
+        ]];
+
+        $this->assertSame(7, $this->store($sql)->countByActionAndPage(1, '2026-11-01', '2026-11-30')['accept_all']['unknown']);
+    }
+
+    /** @dataProvider badRangeProvider */
+    public function testCountByActionAndPageRejectsTheRangesTheExportRejects($from, $to)
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->store($sql)->countByActionAndPage(1, $from, $to);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function testCountByActionAndPageAllows366DaysInclusive()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $this->store($sql)->countByActionAndPage(1, '2025-11-21', '2026-11-21');
+
+        $this->assertCount(1, $sql->statements);
+    }
+
     // ---- delete ----
 
     public function testDeleteByConsentIdReturnsTheAffectedRowCount()

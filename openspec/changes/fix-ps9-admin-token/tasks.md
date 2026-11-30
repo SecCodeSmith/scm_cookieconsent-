@@ -6,10 +6,10 @@
 
 ## 2. Fix
 
-- [ ] 2.1 `classes/ScmAdminToken.php` per design D1, wired into `adminPageTokenIsValid()` and `recordsTokenIsValid()`; version 2.4.1. Verify: 1.2 and 1.3 green on 9.1.5 and 8.1.7; reviewer verdict.
+- [x] 2.1 `classes/ScmAdminToken.php` per design D1, wired into `adminPageTokenIsValid()` and `recordsTokenIsValid()`; version 2.4.1. Verify: 1.2 and 1.3 green on 9.1.5 and 8.1.7; reviewer verdict.
 
 - [x] 2.2 Tests (red) for D7 and D8: e2e GET and wrong-token negatives for every state-changing handler on 9.1.5 and 8.1.7, category buttons still work; PHPUnit for `ScmPrestaShop9TokenCheck` with fakes (accept, reject, `_token` restored on every path); M1 fix and 01-upgrade 2.4.1 pins in their own commit.
-- [ ] 2.3 `fix-vuln:` POST plus token gate in `handleRequestActions()`, category links as POST forms; `ScmPrestaShop9TokenCheck` extracted. Verify: 2.2 green on both versions; reviewer re-check.
+- [x] 2.3 `fix-vuln:` POST plus token gate in `handleRequestActions()`, category links as POST forms; `ScmPrestaShop9TokenCheck` extracted. Verify: 2.2 green on both versions; reviewer re-check.
 
 ## 3. Verification and release
 

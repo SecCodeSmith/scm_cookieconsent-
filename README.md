@@ -409,7 +409,8 @@ Optional setting `SCM_COOKIE_GCM_COOKIELESS` (*Pomiar bez plików cookie po doko
 - **Off:** basic mode as in 1.9.0 to 2.3.0. Nothing is requested before a grant, and a reject requests nothing.
 - **On:** after any valid choice, including a reject, the Google tag loads (the GTM container, or `gtag.js` with the GA4 and Ads configurations) with every signal the visitor did not grant set to denied. Before a choice nothing is loaded.
 - **What is sent:** Google receives cookieless pings with the visitor's IP address, the browser data and the visit and purchase data (search, checkout start, the order reference and value on a purchase).
-- **Page address:** while a configuration runs only because of the setting (its signal denied), the page address keeps the origin and path, and only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and `utm_*`. Other parameters, such as an order key or a reset token, are dropped. The referrer keeps only its domain.
+- **Page address:** while a configuration runs only because of the setting (its signal denied), the page address keeps the origin and path, and only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and `utm_*`. Other parameters, such as an order key or a reset token, are dropped. The referrer keeps only its domain. This cleaning applies only to the configurations the module starts with `gtag.js`. It does not apply to a GTM container's tags or to another module's `gtag.js`, which send the page address as they are configured.
+- **GA4 enhanced measurement:** while the setting is on, turn off outbound clicks, file downloads and site search in the GA4 data stream. Google's own code reads those from the live link or URL, so the cleaning above does not cover them.
 - **No cookies:** the module writes no Google cookie or storage item for a denied signal (`_ga`, `_gid`, `_gcl_au`, `_gcl_aw`, `_gcl_dc`).
 - **Search and engagement events:** after a reject the search and the GA4 engagement events also go out as denied pings. The Ads conversions (purchase, checkout start, payment complete) are sent as denied pings too, without `user_data`.
 - **Meta Pixel and Clarity** do not change: they load only with their own category granted.
@@ -417,6 +418,7 @@ Optional setting `SCM_COOKIE_GCM_COOKIELESS` (*Pomiar bez plików cookie po doko
 - **Redaction:** `ads_data_redaction` is not applied while the setting is on. The admin form shows a note.
 - **GTM container:** the module cannot gate tags inside a container. With the setting on the container loads after a reject, and the tags in the container decide what they send. Check each tag in the container, and require the matching consent for it (see *Google Consent Mode v2*).
 - **Earlier choices:** a choice saved before the setting was on is asked again once, unless it granted every Google signal. The visitor then sees the banner with the cookieless sentence before any denied ping is sent.
+- **Banner:** while the setting is on, the first banner screen also shows the cookieless sentence, not only the settings screen. A reject on the first screen is therefore made after the visitor has read it.
 - **Privacy policy and cookie policy:** paste the paragraph from `docs/cookie-policy-cookieless-pl.md` into both before you turn the setting on.
 
 ## Value basis (2.4.0)

@@ -1141,6 +1141,7 @@
                 {/foreach}
             </tbody>
         </table>
+        <p class="help-block scm-records-counts-note">{l s='Liczby są orientacyjne: zapisy pochodzą z przeglądarki odwiedzającego, więc można je podrobić. Odwiedzający, który zostanie zapytany ponownie, jest liczony ponownie, a pusty adres odsyłający jest liczony jako strona docelowa.' mod='scm_cookieconsent'}</p>
         {/if}
 
         <form method="post" id="scm-records-delete-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel" onsubmit="return confirm('{l s='Usunąć wszystkie zapisy tego identyfikatora zgody? Tej operacji nie można cofnąć.' mod='scm_cookieconsent' js=1}');">

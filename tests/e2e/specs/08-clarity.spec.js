@@ -390,14 +390,17 @@ test.describe('Shopping steps are marked in Clarity', () => {
       await page.context().clearCookies({ name: 'scm_consent' });
       await page.evaluate(() => { try { localStorage.removeItem('scm_consent'); } catch (e) { /* storage unavailable */ } });
       await page.goto('/cart?action=show');
+      // addToCart accepted the banner on the product page, so Clarity legitimately ran before this reject: judge only what follows it.
+      const callsBeforeReject = clarity.calls().length;
+      const requestsBeforeReject = clarity.allRequests().length;
       await page.locator('#scm-btn-reject-all').click();
       await page.locator('.cart-detailed-actions a.btn-primary, .checkout a.btn-primary').first().click();
       await page.waitForURL(/order/);
 
       await ga.waitFor('begin_checkout');
       await page.waitForTimeout(1500);
-      expect(clarity.calls(), 'no Clarity call').toEqual([]);
-      expect(clarity.allRequests(), 'no Clarity script requested').toEqual([]);
+      expect(clarity.calls().slice(callsBeforeReject), 'no Clarity call after the reject').toEqual([]);
+      expect(clarity.allRequests().slice(requestsBeforeReject), 'no Clarity script requested after the reject').toEqual([]);
     } finally {
       restoreConfigRow(COOKIELESS_KEY, original);
     }

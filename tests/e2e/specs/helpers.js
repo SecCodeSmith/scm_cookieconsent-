@@ -414,6 +414,19 @@ function configValue(name) {
   return rows.length ? rows[0][0].slice(1) : null;
 }
 
+/**
+ * The purchase value the shop reports for an order under the configured basis (SCM_COOKIE_VALUE_BASIS): gross_total is the paid
+ * total with tax; net_products is the products excluding tax after discounts, without shipping. Orders with a free-shipping rule
+ * need the L13 split of the discount and are not covered here.
+ */
+function expectedPurchaseValue(idOrder) {
+  const [[paid, products, discounts]] = sql(`SELECT total_paid_tax_incl, total_products, total_discounts_tax_excl FROM ps_orders WHERE id_order=${Number(idOrder)}`);
+  if (configValue('SCM_COOKIE_VALUE_BASIS') === 'gross_total') {
+    return Number(paid);
+  }
+  return Math.max(0, Number(products) - Number(discounts));
+}
+
 /** Event parameters without the GTM `event` key: the same payload shape in both tag modes. */
 function payloadOf(ev) {
   const { event, ...rest } = ev.params;
@@ -547,4 +560,4 @@ function clearConsentRecords() {
   sql('DELETE FROM ps_scm_cookie_consent_record');
 }
 
-module.exports = { markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };
+module.exports = { expectedPurchaseValue, markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

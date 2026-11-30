@@ -1299,8 +1299,9 @@ test.describe('Admin consent counts', () => {
 
   async function showCounts(from, to) {
     await openRecords();
-    await admin.locator('input[name="scm_counts_from"]').fill(from);
-    await admin.locator('input[name="scm_counts_to"]').fill(to);
+    // fill() refuses text in a date input; assigning the value reaches the server-side check, which is what is tested.
+    await admin.locator('input[name="scm_counts_from"]').evaluate((input, value) => { input.value = value; }, from);
+    await admin.locator('input[name="scm_counts_to"]').evaluate((input, value) => { input.value = value; }, to);
     await admin.locator('#scm-records-counts-form').evaluate((form) => { form.noValidate = true; });
     await admin.locator('#scm-records-counts-submit').click();
     await admin.waitForLoadState('load');

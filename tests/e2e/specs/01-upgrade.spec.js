@@ -295,8 +295,16 @@ test('Upgrade from 2.1.0 creates a missing paid label empty and a missing secret
 
 test('Upgrade from 1.9.0 through 2.0.0 to 2.1.0: consent categories, texts and Consent Mode settings are identical', () => {
   expect(dumpBefore2_0_0, 'the 2.0.0 upgrade test must run first').toBeDefined();
-  expect(consentSettingsDump()).toEqual(dumpBefore2_0_0);
+  expect(consentSettingsDump()).toEqual(withTheSettingsOf2_4_0(dumpBefore2_0_0));
 });
+
+/** 2.4.0 deletes the Consent Mode region key (D10) and seeds the cookieless measurement setting off; nothing else changes. */
+function withTheSettingsOf2_4_0(dump) {
+  const configuration = dump.configuration.filter(([name]) => name !== 'SCM_COOKIE_GCM_REGION');
+  configuration.push(['SCM_COOKIE_GCM_COOKIELESS', '0']);
+  configuration.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return { ...dump, configuration };
+}
 
 const CONSENT_TABLES = ['ps_scm_cookie_consent_record', 'ps_scm_cookie_banner_version', 'ps_scm_cookie_rate'];
 const RETENTION_KEY = 'SCM_COOKIE_CONSENT_RETENTION_MONTHS';

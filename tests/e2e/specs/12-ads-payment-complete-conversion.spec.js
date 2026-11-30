@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
-  test, expect, stack, sql, esc, configValue, go, goRaw, openAdminConfig, placeBankWireOrder,
+  test, expect, stack, sql, esc, configValue, go, goRaw, openAdminConfig, placeBankWireOrder, expectedPurchaseValue,
 } = require('./helpers');
 
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 180_000));
@@ -78,10 +78,10 @@ let guestCookies;
 let historyBaseline;
 
 const orderTotals = () => {
-  const [[total, currency]] = sql(
-    `SELECT o.total_paid_tax_incl, c.iso_code FROM ps_orders o JOIN ps_currency c ON c.id_currency=o.id_currency WHERE o.id_order=${order.idOrder}`
+  const [[currency]] = sql(
+    `SELECT c.iso_code FROM ps_orders o JOIN ps_currency c ON c.id_currency=o.id_currency WHERE o.id_order=${order.idOrder}`
   );
-  return { value: Number(total), currency };
+  return { value: expectedPurchaseValue(order.idOrder), currency };
 };
 
 /** The order is paid the way a payment module records it: a history row with a paid state, then current_state. */

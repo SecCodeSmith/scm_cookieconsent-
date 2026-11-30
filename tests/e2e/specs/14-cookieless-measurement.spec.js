@@ -63,6 +63,7 @@ const OPTIONAL_CATEGORY_IDS = [2, 3, 4, 5];
 const VIEWPORTS = { phone: { width: 390, height: 844 }, desktop: { width: 1366, height: 768 } };
 const DESKTOP = VIEWPORTS.desktop;
 
+const COOKIE_FREE_SENTENCE = 'Odmowa nadal wysyła do Google pomiar bez plików cookie.';
 const MSG_COOKIELESS_HINT = 'Po wyborze odwiedzającego (także po odmowie) strona wysyła do Google anonimowe pomiary bez plików cookie. Przed wyborem nic nie jest wysyłane. Włącz tylko po konsultacji z prawnikiem: stosowanie art. 399 Prawa komunikacji elektronicznej do takich pomiarów nie jest rozstrzygnięte. Ochrona danych reklamowych (ads_data_redaction) nie jest wtedy stosowana.';
 
 const RESTORED_KEYS = [
@@ -157,6 +158,45 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
         expect(consentCommands(ga).filter((c) => c.command === 'update')).toEqual([]);
       });
     }
+
+    /** Opens the first screen, reads the visible intro, rejects, and returns the intro and the banner version the record carried. */
+    async function rejectOnFirstScreen(page, context) {
+      const bodies = [];
+      const collect = (request) => { if (/consentrecord/.test(request.url())) { bodies.push(request.postData() || ''); } };
+      page.on('request', collect);
+      await context.clearCookies();
+      await openFirstVisit(page);
+      await page.evaluate(() => { try { localStorage.clear(); } catch (e) { /* storage unavailable */ } });
+      await page.reload();
+      await page.locator('#scm-cookie-banner').waitFor({ state: 'visible' });
+      const intro = await page.locator('#scm-banner-desc').innerText();
+      await rejectOptional(page);
+      await expect.poll(() => bodies.length, { message: 'the reject record was sent' }).toBeGreaterThan(0);
+      page.off('request', collect);
+      const version = /banner_version"?[=:]\s*"?([0-9a-f]+)/.exec(decodeURIComponent(bodies[0]));
+      expect(version, `the record body carries a banner version: ${bodies[0]}`).not.toBeNull();
+      return { intro, version: version[1] };
+    }
+
+    test('Reject on the first screen with the setting on states the cookie-free measurement (L35)', async ({ page, context }) => {
+      configure({ cookieless: false });
+      await installGoogleStub(page);
+      const withoutSentence = await rejectOnFirstScreen(page, context);
+
+      configure({ cookieless: true });
+      const withSentence = await rejectOnFirstScreen(page, context);
+
+      expect(withSentence.intro, 'the sentence is visible before any click').toContain(COOKIE_FREE_SENTENCE);
+      expect(withSentence.version, 'the banner version is computed with the sentence').not.toBe(withoutSentence.version);
+    });
+
+    test('Setting off: the first screen shows the stored intro only (L35)', async ({ page, context }) => {
+      configure({ cookieless: false });
+      await installGoogleStub(page);
+      const { intro } = await rejectOnFirstScreen(page, context);
+
+      expect(intro).not.toContain(COOKIE_FREE_SENTENCE);
+    });
 
     test('Banner closed without a choice, setting off (guard)', async ({ page, requests, context }) => {
       configure({ cookieless: false });

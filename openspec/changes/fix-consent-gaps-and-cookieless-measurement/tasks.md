@@ -27,9 +27,9 @@
 
 ## 3. Verification
 
-- [x] 3.1 Full suites green from my own run on a fresh `scmcc-guard` stack: PHPUnit, JS unit, bootstrap drift check, e2e 01-15 on both Playwright projects. Verify: raw summary lines in the report; any red is fixed, not reported as open.
+- [ ] 3.1 Full suites green from my own run on a fresh `scmcc-guard` stack: PHPUnit, JS unit, bootstrap drift check, e2e 01-15 on both Playwright projects. Verify: raw summary lines in the report; any red is fixed, not reported as open.
 - [x] 3.2 Red team on the 2.4.0 diff, one agent per dimension (injection, authz, secrets, privacy, abuse, security-researcher-deps), focused on: the consent-record field and counts query (injection, range abuse), the setting and basis POST forms (token, rights, GET), any `user_data` path, the stale-store and overlay logic, request volume to Google after reject. Report to `build/red-team/<date>-2.4.0.md` (local, git-ignored). Verify: no open high or critical finding.
-- [x] 3.3 Fix accepted findings one per `fix-vuln:` commit with a reproducing test first. Verify: the touched dimensions re-run clean.
+- [ ] 3.3 Fix accepted findings one per `fix-vuln:` commit with a reproducing test first. Verify: the touched dimensions re-run clean.
 - [x] 3.4 The implementer's single reviewer escalation for the security-sensitive parts (the personal-data guard D7, the POST forms, the new SQL). Verify: the verdict is recorded in the report and applied.
 - [ ] 3.5 Independent verifier on a fresh worktree of the final commit runs all suites. Verify: raw results match 3.1.
 - [ ] 3.6 Build with `build.ps1` and check the allow-list guard (`build.ps1:119-138`): the zip has no `tests`, `openspec`, `docs`, `graphify-out` or secrets, and `$this->version` is `2.4.0`. Copy the zip to `C:\Users\Kuba\Desktop\RORO\scm_cookieconsent\dist` and move the 2.3.0 zip to `dist-superseded`. Verify: `ls` of both folders and a listing of the zip.

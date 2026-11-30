@@ -21,7 +21,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  ANALYTICS, MODES, fixture, product, productDetailsHtml, loadFriction, eventsOf,
+  ANALYTICS, MODES, fixture, product, productWithoutQuantity, outOfStockWithoutQuantity, productDetailsHtml, loadFriction, eventsOf,
   frictionEventsOf, flushMutations, click, typeInto, pointerDown, markInvalid, submit, handleError,
 } = require('./fixtures/friction/helpers');
 
@@ -97,6 +97,11 @@ const CLASSIFY_CASES = [
   ['back-orders allowed as 1', 5, { quantity: 2, minimal_quantity: 1, allow_oosp: 1 }, 'other'],
   ['exactly the stock', 3, { quantity: 3, minimal_quantity: 1, allow_oosp: 0 }, 'other'],
   ['exactly the minimum', 3, { quantity: 10, minimal_quantity: 3, allow_oosp: 0 }, 'other'],
+  ['PrestaShop 9, no quantity, unavailable', 1, outOfStockWithoutQuantity(), 'out_of_stock'],
+  ['PrestaShop 9, no quantity, unavailable, large request', 5, outOfStockWithoutQuantity(), 'out_of_stock'],
+  ['PrestaShop 9, no quantity, available', 1, productWithoutQuantity(), 'other'],
+  ['PrestaShop 9, no quantity, unavailable but back-orders allowed', 1, outOfStockWithoutQuantity({ allow_oosp: 1 }), 'other'],
+  ['PrestaShop 9, no quantity, below minimum wins over unavailable', 1, outOfStockWithoutQuantity({ minimal_quantity: 3 }), 'minimum_quantity'],
   ['product unknown (list page)', 1, null, 'other'],
   ['product unknown, large quantity', 99, null, 'other'],
 ];
@@ -330,6 +335,18 @@ for (const mode of MODES) {
 
   scenario('Quantity above stock', () => {
     const page = productPage(product({ quantity: 3 }), 5);
+    handleError(page, 'addProductToCart', { errors: [STOCK_MESSAGE_PL] });
+
+    assert.deepEqual(eventsOf(page, 'cart_error'), [{
+      page_type: 'product',
+      error_type: 'out_of_stock',
+      item_id: '42',
+      error_message: STOCK_MESSAGE_PL,
+    }]);
+  });
+
+  scenario('Add to cart refused on a product without a quantity in its data (PrestaShop 9)', () => {
+    const page = productPage(outOfStockWithoutQuantity(), 1);
     handleError(page, 'addProductToCart', { errors: [STOCK_MESSAGE_PL] });
 
     assert.deepEqual(eventsOf(page, 'cart_error'), [{

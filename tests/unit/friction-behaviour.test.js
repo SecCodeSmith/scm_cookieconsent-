@@ -27,7 +27,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  ANALYTICS, MARKETING, fixture, product, productDetailsHtml, loadFriction, eventsOf,
+  ANALYTICS, MARKETING, fixture, product, productWithoutQuantity, outOfStockWithoutQuantity, productDetailsHtml, loadFriction, eventsOf,
   flushMutations, click, typeInto, pointerDown, focusAndType, submit, handleError,
 } = require('./fixtures/friction/helpers');
 
@@ -620,6 +620,53 @@ test('Combination in stock emits nothing', () => {
   const page = loadFriction({ pageName: 'product', html: productDetailsHtml(combination(1, 5, 0), 1) });
   page.ready();
   switchTo(page, combination(8, 3, 0));
+
+  assert.equal(eventsOf(page, 'view_out_of_stock').length, 0);
+});
+
+/* PrestaShop 9 prints no quantity in the product data when stock display is off (design D9). */
+
+function combinationWithoutQuantity(idAttribute, outOfStock, overrides) {
+  const make = outOfStock ? outOfStockWithoutQuantity : productWithoutQuantity;
+  return make(Object.assign({
+    id_product_attribute: idAttribute,
+    attributes: { 1: { group: 'Size', name: idAttribute === 8 ? 'XL' : 'S' } },
+  }, overrides));
+}
+
+test('Unavailable combination without a quantity in the product data', () => {
+  const page = loadFriction({ pageName: 'product', html: productDetailsHtml(combinationWithoutQuantity(1, false), 1) });
+  page.ready();
+  switchTo(page, combinationWithoutQuantity(8, true));
+
+  assert.deepEqual(eventsOf(page, 'view_out_of_stock'), [{
+    page_type: 'product', item_id: '42', item_name: 'Mug', item_variant: 'Size: XL',
+  }]);
+});
+
+test('Unavailable combination without a quantity: once per combination per page view', () => {
+  const page = loadFriction({ pageName: 'product', html: productDetailsHtml(combinationWithoutQuantity(1, false), 1) });
+  page.ready();
+  switchTo(page, combinationWithoutQuantity(8, true));
+  switchTo(page, combinationWithoutQuantity(1, false));
+  switchTo(page, combinationWithoutQuantity(8, true));
+
+  assert.equal(eventsOf(page, 'view_out_of_stock').length, 1);
+});
+
+test('Available combination without a quantity emits nothing', () => {
+  const page = loadFriction({ pageName: 'product', html: productDetailsHtml(combinationWithoutQuantity(1, false), 1) });
+  page.ready();
+  switchTo(page, combinationWithoutQuantity(8, false));
+
+  assert.equal(eventsOf(page, 'view_out_of_stock').length, 0);
+});
+
+test('Back-orders allowed without a quantity in the product data', () => {
+  const page = loadFriction({ pageName: 'product', ec: { unavailable: null }, html: productDetailsHtml(combinationWithoutQuantity(1, false), 1) });
+  page.ready();
+  switchTo(page, combinationWithoutQuantity(8, true, { allow_oosp: 1 }));
+  switchTo(page, combinationWithoutQuantity(9, true, { allow_oosp: true }));
 
   assert.equal(eventsOf(page, 'view_out_of_stock').length, 0);
 });

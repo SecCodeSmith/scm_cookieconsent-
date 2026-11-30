@@ -55,6 +55,22 @@ function product(overrides) {
 }
 
 /**
+ * The product data PrestaShop 9 prints in #product-details[data-product] when stock display is off: no `quantity` and no
+ * `quantity_all_versions`; only the availability fields say whether the product can be ordered.
+ */
+function productWithoutQuantity(overrides) {
+  const data = product({ availability: 'available', availability_message: '' });
+  delete data.quantity;
+  delete data.quantity_all_versions;
+  return Object.assign(data, overrides);
+}
+
+/** The same product when it cannot be ordered, as PrestaShop 9 prints it. */
+function outOfStockWithoutQuantity(overrides) {
+  return productWithoutQuantity(Object.assign({ availability: 'unavailable', availability_message: 'Out-of-Stock', allow_oosp: 0 }, overrides));
+}
+
+/**
  * Loads bootstrap (source) + scm_ecommerce.js + scm_friction.js with the test
  * hooks enabled. A missing scm_friction.js fails here with one explicit
  * message, so every test reports red for exactly that reason.
@@ -146,6 +162,8 @@ module.exports = {
   FRICTION_EVENT_NAMES,
   fixture,
   product,
+  productWithoutQuantity,
+  outOfStockWithoutQuantity,
   productDetailsHtml,
   loadFriction,
   eventsOf,

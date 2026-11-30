@@ -1842,6 +1842,7 @@ class Scm_Cookieconsent extends Module
         $categories = $this->getCategoriesLocalized((int) $this->context->language->id, true);
         if ((int) $cfg['GCM_COOKIELESS'] === 1) {
             $categories = $this->withCookielessSentence($categories);
+            $cfg['TXT_INTRO'] = trim(trim((string) $cfg['TXT_INTRO']) . ' ' . $this->cookielessSentence());
         }
 
         $jsCategories = $this->buildJsCategories($categories);
@@ -1890,6 +1891,12 @@ class Scm_Cookieconsent extends Module
         return $banner . $this->display(__FILE__, 'views/templates/hook/ecommerce_data.tpl');
     }
 
+    /** The one translated sentence the first screen and the advertising card both show while cookieless measurement is on. */
+    private function cookielessSentence()
+    {
+        return $this->l('Odmowa nadal wysyła do Google pomiar bez plików cookie.');
+    }
+
     /**
      * Appended when the banner is rendered, not stored, so the banner version of new consent records changes
      * with the setting and switching it off restores the stored text.
@@ -1905,7 +1912,7 @@ class Scm_Cookieconsent extends Module
             $rows[$index] = $category + ['required' => $category['is_required']];
         }
 
-        $noticed = ScmCookielessNotice::applyTo($rows, $this->l('Odmowa nadal wysyła do Google pomiar bez plików cookie.'));
+        $noticed = ScmCookielessNotice::applyTo($rows, $this->cookielessSentence());
         foreach ($noticed as $index => $category) {
             $categories[$index]['description'] = $category['description'];
         }

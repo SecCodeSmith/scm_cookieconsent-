@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
-  test, expect, stack, sql, esc, configValue, go, goRaw, openAdminConfig, placeBankWireOrder, expectedPurchaseValue,
+  test, expect, stack, sql, esc, configValue, go, goRaw, openAdminConfig, placeBankWireOrder, expectedPurchaseValue, headVersion,
 } = require('./helpers');
 
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 180_000));
@@ -179,8 +179,8 @@ test.afterAll(() => {
   }
 });
 
-test('the module is at 2.4.0 with the paid label and the token secret', () => {
-  expect(sql("SELECT version FROM ps_module WHERE name='scm_cookieconsent'")).toEqual([['2.4.0']]);
+test('the module is at the head version with the paid label and the token secret', () => {
+  expect(sql("SELECT version FROM ps_module WHERE name='scm_cookieconsent'")).toEqual([[headVersion()]]);
   expect(savedConfig[LABEL_KEY], `configuration row ${LABEL_KEY} exists (module 2.2.0)`).not.toBeNull();
   expect(configValue(SECRET_KEY), `configuration row ${SECRET_KEY} exists`).toMatch(/^[0-9a-f]{64}$/);
 });

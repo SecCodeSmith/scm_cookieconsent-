@@ -8,7 +8,7 @@
 //      the 2.3.0 step creates the three consent-record tables and the retention setting (24 months).
 // The friction / engagement / Clarity work was first numbered 1.9.0 on its own branch; a shop that already
 // runs the live 1.9.0 never re-runs a 1.9.0 script, so its upgrade steps live in upgrade-2.0.0.php.
-const { test, expect, stack, sql, configValue, setConfigRow } = require('./helpers');
+const { test, expect, stack, sql, configValue, setConfigRow, headVersion } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
@@ -20,7 +20,7 @@ const RELEASE_2_0_0 = '6263eaa';
 const OLD_ALLOW_KEYS = ['SCM_COOKIE_PURCHASE_STATES', 'SCM_COOKIE_PURCHASE_STATES_SAVED'];
 const BLOCKED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
 const BLOCKED_SAVED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
-const HEAD_VERSION = '2.4.1';
+const HEAD_VERSION = headVersion();
 const CHECKOUT_LABEL_KEY = 'SCM_COOKIE_ADS_CHECKOUT_LABEL';
 const PURCHASE_LABEL_KEY = 'SCM_COOKIE_ADS_CONVERSION_LABEL';
 const PURCHASE_LABEL = 'AbCdEfGh_123';

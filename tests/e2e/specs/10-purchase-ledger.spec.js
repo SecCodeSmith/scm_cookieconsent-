@@ -6,7 +6,7 @@
 // every test, which is exactly "an order the ledger has not seen yet". The browser's sessionStorage is
 // cleared (or a new context is used) wherever the test must prove that the server, not the browser,
 // holds the once-per-order guard.
-const { test, expect, stack, sql, esc, setMode, go, addToCart, fillGuest, chooseCarrier, adminPath } = require('./helpers');
+const { test, expect, stack, sql, esc, setMode, go, addToCart, fillGuest, chooseCarrier, adminPath, headVersion } = require('./helpers');
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 240_000));
@@ -592,7 +592,7 @@ test.describe('install, upgrade and uninstall', () => {
 
     stack('sync');
     stack('upgrade');
-    expect(moduleVersion()).toBe('2.4.0');
+    expect(moduleVersion()).toBe(headVersion());
     expectLedgerTableAsContracted();
     expectEmitFromSetToNow();
 

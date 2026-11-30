@@ -19,7 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
-  test, expect, stack, sql, esc, configValue, goRaw, openAdminConfig, clearConsentRateLimits, clearConsentRecords,
+  test, expect, stack, sql, esc, configValue, goRaw, openAdminConfig, clearConsentRateLimits, clearConsentRecords, headVersion,
 } = require('./helpers');
 const { formSnapshot, postForm, getForm } = require('./admin-form');
 
@@ -228,8 +228,8 @@ const rejections = (page, { url, version }) => [
    Install, version and default texts
    ===================================================================================================== */
 
-test('the module is at 2.4.0 with the three tables and the default retention', () => {
-  expect(moduleVersion()).toBe('2.4.0');
+test('the module is at the head version with the three tables and the default retention', () => {
+  expect(moduleVersion()).toBe(headVersion());
   expect(configValue(RETENTION_KEY)).toBe('24');
 });
 

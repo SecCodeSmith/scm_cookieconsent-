@@ -2,6 +2,7 @@
 const { test: base, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 
 const E2E_DIR = path.resolve(__dirname, '..');
 
@@ -30,6 +31,14 @@ function stackInstanceEnv() {
 /** The back-office URL path, with the admin folder of this stack (PrestaShop 9 images only know admin-dev). */
 function adminPath() {
   return `/${process.env.SCM_E2E_ADMIN_DIR || 'admin-e2e'}/`;
+}
+
+/** The version the working tree declares in scm_cookieconsent.php: what an install or the end of an upgrade chain must report. */
+function headVersion() {
+  const source = fs.readFileSync(path.resolve(E2E_DIR, '../../scm_cookieconsent.php'), 'utf8');
+  const match = source.match(/\$this->version\s*=\s*'(\d+\.\d+\.\d+)'/);
+  if (!match) { throw new Error('scm_cookieconsent.php declares no $this->version'); }
+  return match[1];
 }
 
 /** Run ./stack.sh <args...> inside WSL and return stdout. */
@@ -582,4 +591,4 @@ function clearConsentRecords() {
   sql('DELETE FROM ps_scm_cookie_consent_record');
 }
 
-module.exports = { adminPath, expectedPurchaseValue, markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };
+module.exports = { adminPath, headVersion, expectedPurchaseValue, markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

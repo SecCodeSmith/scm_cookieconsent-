@@ -5,7 +5,7 @@
 //
 // One bank-wire order is placed once (state PS_OS_BANKWIRE, unpaid) and its confirmation page is
 // reopened with different current states, written straight into ps_orders.
-const { test, expect, stack, sql, setMode, go, addToCart, fillGuest, chooseCarrier, adminPath } = require('./helpers');
+const { test, expect, stack, sql, setMode, go, addToCart, fillGuest, chooseCarrier, adminPath, headVersion } = require('./helpers');
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 240_000));
@@ -422,7 +422,7 @@ test.describe('install and upgrade seed the configuration', () => {
     stack('uninstall');
     stack('sync');
     stack('install');
-    expect(moduleVersion()).toBe('2.4.0');
+    expect(moduleVersion()).toBe(headVersion());
     expect(configValue(BLOCKED)).toBe(expectedDefaults());
     expect(configValue(BLOCKED)).not.toBe('');
     expect(configValue(SAVED)).toBe('0');
@@ -440,7 +440,7 @@ test.describe('install and upgrade seed the configuration', () => {
 
     stack('sync');
     stack('upgrade');
-    expect(moduleVersion()).toBe('2.4.0');
+    expect(moduleVersion()).toBe(headVersion());
     expect(configValue(BLOCKED)).toBe(expectedDefaults());
     expect(configValue(SAVED)).toBe('0');
     expectOldAllowKeysGone();

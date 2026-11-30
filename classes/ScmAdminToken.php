@@ -69,7 +69,7 @@ final class ScmAdminToken
 
             return $container;
         } catch (\Throwable $containerFailure) {
-            // An unusable container leaves PrestaShop printing its fixed hash token too, so the legacy comparison stays consistent.
+            // Fails closed: with no container PrestaShop prints its fixed hash, which the legacy comparison checks; with a broken one its own token call throws.
             return null;
         }
     }

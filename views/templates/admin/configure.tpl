@@ -34,31 +34,31 @@
     {* ============ TABS ============ *}
     <ul class="nav nav-tabs scm-tabs" role="tablist">
         <li class="{if $scm_active_tab == 'settings'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=settings"><i class="icon-cogs"></i> {l s='Ustawienia' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=settings"><i class="icon-cogs"></i> {l s='Ustawienia' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'texts'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=texts"><i class="icon-font"></i> {l s='Teksty' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=texts"><i class="icon-font"></i> {l s='Teksty' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'categories'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=categories"><i class="icon-list"></i> {l s='Kategorie cookies' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories"><i class="icon-list"></i> {l s='Kategorie cookies' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'integrations'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=integrations"><i class="icon-plug"></i> {l s='Integracje' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=integrations"><i class="icon-plug"></i> {l s='Integracje' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'conversions'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=conversions" data-scm-tab="conversions"><i class="icon-shopping-cart"></i> {l s='Konwersje' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=conversions" data-scm-tab="conversions"><i class="icon-shopping-cart"></i> {l s='Konwersje' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'records'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=records" data-scm-tab="records"><i class="icon-archive"></i> {l s='Rejestr zgód' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" data-scm-tab="records"><i class="icon-archive"></i> {l s='Rejestr zgód' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'gcm'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=gcm"><i class="icon-google"></i> {l s='Consent Mode v2' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=gcm"><i class="icon-google"></i> {l s='Consent Mode v2' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'appearance'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=appearance"><i class="icon-paint-brush"></i> {l s='Wygląd' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=appearance"><i class="icon-paint-brush"></i> {l s='Wygląd' mod='scm_cookieconsent'}</a>
         </li>
         <li class="{if $scm_active_tab == 'rodo'}active{/if}">
-            <a href="{$scm_form_action}&scm_tab=rodo"><i class="icon-balance-scale"></i> {l s='Pomoc RODO' mod='scm_cookieconsent'}</a>
+            <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=rodo"><i class="icon-balance-scale"></i> {l s='Pomoc RODO' mod='scm_cookieconsent'}</a>
         </li>
     </ul>
 
@@ -68,7 +68,7 @@
     {*  TAB 1 — SETTINGS                                            *}
     {* ========================================================== *}
     {if $scm_active_tab == 'settings'}
-    <form method="post" action="{$scm_form_action}&scm_tab=settings" class="scm-form panel">
+    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=settings" class="scm-form panel">
         <div class="panel-heading"><i class="icon-cogs"></i> {l s='Ustawienia ogólne' mod='scm_cookieconsent'}</div>
 
         <fieldset class="scm-fieldset">
@@ -183,7 +183,7 @@
         {/foreach}
     {/function}
 
-    <form method="post" action="{$scm_form_action}&scm_tab=texts" class="scm-form panel">
+    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=texts" class="scm-form panel">
         <div class="panel-heading"><i class="icon-font"></i> {l s='Teksty wyświetlane w banerze' mod='scm_cookieconsent'}</div>
 
         <div class="alert alert-info">
@@ -309,19 +309,19 @@
 
             <div class="scm-table-toolbar">
                 <div class="scm-toolbar-group">
-                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form"
+                    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="scm-inline-form"
                           onsubmit="return confirm('{l s='Włączyć wszystkie kategorie?' mod='scm_cookieconsent' js=1}');">
                         <input type="hidden" name="scm_bulk_enable" value="1">
                         <button type="submit" class="btn btn-success btn-sm"><i class="icon-check"></i> {l s='Włącz wszystkie' mod='scm_cookieconsent'}</button>
                     </form>
-                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form"
+                    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="scm-inline-form"
                           onsubmit="return confirm('{l s='Wyłączyć wszystkie kategorie opcjonalne? Kategorie wymagane pozostaną aktywne.' mod='scm_cookieconsent' js=1}');">
                         <input type="hidden" name="scm_bulk_disable" value="1">
                         <button type="submit" class="btn btn-warning btn-sm"><i class="icon-ban"></i> {l s='Wyłącz wszystkie (oprócz wymaganych)' mod='scm_cookieconsent'}</button>
                     </form>
                 </div>
                 <div class="scm-toolbar-group">
-                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form"
+                    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="scm-inline-form"
                           onsubmit="return confirm('{l s='Załadować brakujące kategorie domyślne (Niezbędne, Funkcjonalne, Analityczne, Marketingowe, Personalizacja)? Twoje istniejące kategorie nie zostaną zmienione.' mod='scm_cookieconsent' js=1}');">
                         <input type="hidden" name="scm_reseed_defaults" value="1">
                         <button type="submit" class="btn btn-default btn-sm"><i class="icon-magic"></i> {l s='Załaduj typowe cookies' mod='scm_cookieconsent'}</button>
@@ -365,7 +365,7 @@
                                     {/if}
                                 </td>
                                 <td>
-                                    <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form">
+                                    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="scm-inline-form">
                                         <input type="hidden" name="scm_toggle_active" value="{$cat.id_category|intval}">
                                         <button type="submit" class="scm-active-toggle">
                                         {if $cat.active}
@@ -377,11 +377,11 @@
                                     </form>
                                 </td>
                                 <td>
-                                    <a href="{$scm_form_action}&scm_tab=categories&scm_edit_category={$cat.id_category|intval}" class="btn btn-default btn-xs" title="{l s='Edytuj' mod='scm_cookieconsent'}">
+                                    <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories&scm_edit_category={$cat.id_category|intval}" class="btn btn-default btn-xs" title="{l s='Edytuj' mod='scm_cookieconsent'}">
                                         <i class="icon-pencil"></i>
                                     </a>
                                     {if !$cat.is_required}
-                                        <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-inline-form"
+                                        <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="scm-inline-form"
                                               onsubmit="return confirm('{l s='Czy na pewno usunąć tę kategorię?' mod='scm_cookieconsent' js=1}');">
                                             <input type="hidden" name="scm_delete_category" value="{$cat.id_category|intval}">
                                             <button type="submit" class="btn btn-danger btn-xs" title="{l s='Usuń' mod='scm_cookieconsent'}">
@@ -410,7 +410,7 @@
             {assign var=cv value=['name'=>'','description'=>'','cookie_names'=>'','gtm_event'=>'','position'=>10,'is_required'=>0,'active'=>1]}
         {/if}
 
-        <form method="post" action="{$scm_form_action}&scm_tab=categories" class="scm-form panel" id="scm-add-category-form">
+        <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="scm-form panel" id="scm-add-category-form">
             <div class="panel-heading">
                 {if $editing}
                     <i class="icon-pencil"></i> {l s='Edytuj kategorię' mod='scm_cookieconsent'} #{$scm_edit_id|intval}
@@ -513,7 +513,7 @@
 
             <div class="panel-footer">
                 {if $editing}
-                    <a href="{$scm_form_action}&scm_tab=categories" class="btn btn-default">
+                    <a href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=categories" class="btn btn-default">
                         <i class="icon-arrow-left"></i> {l s='Anuluj' mod='scm_cookieconsent'}
                     </a>
                     <button type="submit" name="submitScmEditCategory" class="btn btn-primary pull-right">
@@ -653,7 +653,7 @@
         {/if}
     </div>
 
-    <form method="post" action="{$scm_form_action}&scm_tab=integrations" class="scm-form panel">
+    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=integrations" class="scm-form panel">
         <div class="panel-heading"><i class="icon-plug"></i> {l s='Konfiguracja tagów' mod='scm_cookieconsent'}</div>
 
         <div class="alert alert-info">
@@ -785,7 +785,7 @@
     {*  TAB — GOOGLE CONSENT MODE v2                                *}
     {* ========================================================== *}
     {if $scm_active_tab == 'gcm'}
-    <form method="post" action="{$scm_form_action}&scm_tab=gcm" class="scm-form panel">
+    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=gcm" class="scm-form panel">
         <div class="panel-heading"><i class="icon-google"></i> {l s='Google Consent Mode v2' mod='scm_cookieconsent'}</div>
 
         <div class="alert alert-info">
@@ -945,7 +945,7 @@
     {*  TAB — CONVERSIONS (purchase order states)                    *}
     {* ========================================================== *}
     {if $scm_active_tab == 'conversions'}
-    <form method="post" id="scm-conversions-form" action="{$scm_form_action}&scm_tab=conversions" class="scm-form panel">
+    <form method="post" id="scm-conversions-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=conversions" class="scm-form panel">
         <div class="panel-heading"><i class="icon-shopping-cart"></i> {l s='Konwersje — statusy zamówień' mod='scm_cookieconsent'}</div>
 
         {if $scm_config.PURCHASE_BLOCKED_SAVED != '1'}
@@ -1007,7 +1007,7 @@
     {if $scm_active_tab == 'records'}
     <div id="scm-records-tab">
 
-        <form method="post" id="scm-retention-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+        <form method="post" id="scm-retention-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel">
             <div class="panel-heading"><i class="icon-time"></i> {l s='Okres przechowywania zgód' mod='scm_cookieconsent'}</div>
             <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
             <div class="form-group">
@@ -1020,7 +1020,7 @@
             </div>
         </form>
 
-        <form method="get" id="scm-records-lookup-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+        <form method="get" id="scm-records-lookup-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel">
             <div class="panel-heading"><i class="icon-search"></i> {l s='Wyszukaj zapisy po identyfikatorze zgody' mod='scm_cookieconsent'}</div>
             <input type="hidden" name="controller" value="AdminModules">
             <input type="hidden" name="configure" value="scm_cookieconsent">
@@ -1053,7 +1053,7 @@
                         <td class="scm-record-time">{$row.time|escape:'html':'UTF-8'}</td>
                         <td class="scm-record-action">{$row.action|escape:'html':'UTF-8'}</td>
                         <td class="scm-record-categories">{$row.categories|escape:'html':'UTF-8'}</td>
-                        <td class="scm-record-version"><a class="scm-banner-version-link" href="{$scm_form_action}&scm_tab=records&scm_banner_version={$row.version|escape:'url':'UTF-8'}&scm_records_token={$scm_records_token|escape:'url':'UTF-8'}">{$row.version|escape:'html':'UTF-8'}</a></td>
+                        <td class="scm-record-version"><a class="scm-banner-version-link" href="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records&scm_banner_version={$row.version|escape:'url':'UTF-8'}&scm_records_token={$scm_records_token|escape:'url':'UTF-8'}">{$row.version|escape:'html':'UTF-8'}</a></td>
                     </tr>
                     {/foreach}
                 </tbody>
@@ -1085,7 +1085,7 @@
         </section>
         {/if}
 
-        <form method="get" id="scm-records-export-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+        <form method="get" id="scm-records-export-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel">
             <div class="panel-heading"><i class="icon-download"></i> {l s='Eksport CSV' mod='scm_cookieconsent'}</div>
             <input type="hidden" name="controller" value="AdminModules">
             <input type="hidden" name="configure" value="scm_cookieconsent">
@@ -1107,7 +1107,7 @@
             </div>
         </form>
 
-        <form method="post" id="scm-records-counts-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel">
+        <form method="post" id="scm-records-counts-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel">
             <div class="panel-heading"><i class="icon-bar-chart"></i> {l s='Wybory zgody: strona docelowa i późniejsza' mod='scm_cookieconsent'}</div>
             <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
             <div class="form-group">
@@ -1148,7 +1148,7 @@
         <p class="help-block scm-records-counts-note">{l s='Liczby są orientacyjne: zapisy pochodzą z przeglądarki odwiedzającego, więc można je podrobić. Odwiedzający, który zostanie zapytany ponownie, jest liczony ponownie, a pusty adres odsyłający jest liczony jako strona docelowa.' mod='scm_cookieconsent'}</p>
         {/if}
 
-        <form method="post" id="scm-records-delete-form" action="{$scm_form_action}&scm_tab=records" class="scm-form panel" onsubmit="return confirm('{l s='Usunąć wszystkie zapisy tego identyfikatora zgody? Tej operacji nie można cofnąć.' mod='scm_cookieconsent' js=1}');">
+        <form method="post" id="scm-records-delete-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel" onsubmit="return confirm('{l s='Usunąć wszystkie zapisy tego identyfikatora zgody? Tej operacji nie można cofnąć.' mod='scm_cookieconsent' js=1}');">
             <div class="panel-heading"><i class="icon-trash"></i> {l s='Usuń zapisy na żądanie' mod='scm_cookieconsent'}</div>
             <input type="hidden" name="scm_records_token" value="{$scm_records_token|escape:'html':'UTF-8'}">
             <div class="form-group">
@@ -1166,7 +1166,7 @@
     {*  TAB — APPEARANCE                                            *}
     {* ========================================================== *}
     {if $scm_active_tab == 'appearance'}
-    <form method="post" action="{$scm_form_action}&scm_tab=appearance" class="scm-form panel">
+    <form method="post" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=appearance" class="scm-form panel">
         <div class="panel-heading"><i class="icon-paint-brush"></i> {l s='Kolory marki' mod='scm_cookieconsent'}</div>
 
         <div class="form-group">

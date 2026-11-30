@@ -70,8 +70,11 @@ use_classic_theme() {
     fi
 }
 
+# The 9.x image combines and caches theme JS/CSS (PS_JS_THEME_CACHE=1); without removing those bundles a synced
+# module keeps being served in its old version.
 cache_clear() {
     shop_exec sh -c 'rm -rf /var/www/html/var/cache/prod/* /var/www/html/var/cache/dev/*' || true
+    shop_exec sh -c "find /var/www/html/themes -path '*/assets/cache/*' -type f \( -name '*.js' -o -name '*.css' \) -delete" || true
 }
 
 # The shop image leaves ps_checkpayment and ps_cashondelivery unhooked from paymentOptions; checkout specs expect all three

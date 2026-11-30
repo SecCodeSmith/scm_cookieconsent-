@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 final class ScmDocumentationTest extends TestCase
 {
     const ROOT = __DIR__ . '/../..';
-    const COOKIE_POLICY_PARAGRAPH_START = 'Jeśli odmówisz zgody na pliki cookie reklamowe lub analityczne, nasza strona nadal wysyła do Google anonimowy pomiar bez zapisywania plików cookie na Twoim urządzeniu';
+    const COOKIE_POLICY_PARAGRAPH_START = 'Jeśli odmówisz zgody na pliki cookie reklamowe lub analityczne, nasza strona nadal wysyła do Google pomiar bez zapisywania plików cookie na Twoim urządzeniu';
     const COOKIE_POLICY_PARAGRAPH_END = 'Możesz sprzeciwić się takiemu przetwarzaniu, pisząc na adres podany w polityce prywatności.';
 
     private static function readme()

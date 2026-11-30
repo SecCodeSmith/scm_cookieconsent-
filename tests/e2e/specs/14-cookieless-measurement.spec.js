@@ -30,7 +30,7 @@ const {
   checkoutBankWireOrder, markOrderPaid, openAdminConfig,
 } = require('./helpers');
 const {
-  installGoogleStub, googleCookies, consentCommands, configCommands, allSignalsDenied,
+  GOOGLE_URL, installGoogleStub, googleCookies, consentCommands, configCommands, allSignalsDenied,
 } = require('./google-stub');
 const { openTabWithField, formSnapshot, postForm, getForm, actionWithToken } = require('./admin-form');
 
@@ -654,6 +654,44 @@ test.describe('Orders with the setting on', () => {
     expect(conversionsFor(ga, LABELS.paid)).toHaveLength(1);
     expect(ga.events('purchase')).toHaveLength(1);
     expect(await googleCookies(context)).toEqual([]);
+  });
+
+  test('Order confirmation after a reject leaks no order key to Google (L26, L34)', async ({ page, ga }) => {
+    configure({ cookieless: true, labels: true });
+    const google = await installGoogleStub(page);
+    const referers = [];
+    page.on('request', (request) => {
+      if (GOOGLE_URL.test(request.url())) { referers.push(request.headers().referer || ''); }
+    });
+    await addToCartAfterChoice(page, 'reject');
+    const order = await checkoutBankWireOrder(page, 'cookieless-leak');
+    const [[orderKey]] = sql(`SELECT c.secure_key FROM ps_orders o JOIN ps_customer c ON c.id_customer=o.id_customer WHERE o.id_order=${order.idOrder}`);
+    expect(order.confirmationUrl, 'control: the confirmation URL carries the order key').toContain(`key=${orderKey}`);
+
+    ga.clear();
+    google.clear();
+    referers.length = 0;
+    await goRaw(page, `${order.confirmationUrl}&gclid=TESTCLICK&utm_email=leak%40example.test`);
+    await expect.poll(() => google.pings().length, { timeout: 30_000, message: 'a Google measurement request after the reject' }).toBeGreaterThan(0);
+    await page.waitForTimeout(SETTLE_MS);
+
+    const forbidden = [`key=${orderKey}`, orderKey, `id_order=${order.idOrder}`, 'id_order', 'leak'];
+    const sentToGoogle = [
+      ...google.pings().map((ping) => decodeURIComponent(ping.url)),
+      ...google.libraries().map((library) => decodeURIComponent(library.url)),
+    ];
+    const configs = ga.entries().filter((e) => e && e.gtag && e.gtag[0] === 'config');
+    expect(configs.length, 'the page configured Google tags').toBeGreaterThan(0);
+    const configured = JSON.stringify(configs);
+    forbidden.forEach((needle) => {
+      sentToGoogle.forEach((url) => expect(url, `a Google request holds ${needle}`).not.toContain(needle));
+      expect(configured, `a config command holds ${needle}`).not.toContain(needle);
+    });
+    referers.forEach((referer) => expect(decodeURIComponent(referer), 'a Referer to Google holds no key=').not.toContain('key='));
+
+    const locations = configs.map((e) => e.gtag[2] && e.gtag[2].page_location).filter(Boolean);
+    expect(locations.length, 'a config command carries page_location').toBeGreaterThan(0);
+    locations.forEach((location) => expect(location, 'the click id survives').toContain('gclid=TESTCLICK'));
   });
 });
 

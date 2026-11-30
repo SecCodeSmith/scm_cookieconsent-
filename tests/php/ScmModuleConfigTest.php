@@ -44,9 +44,9 @@ final class ScmModuleConfigTest extends TestCase
         ];
     }
 
-    public function testTheModuleVersionIs240()
+    public function testTheModuleVersionIs241()
     {
-        $this->assertMatchesRegularExpression('/\$this->version\s*=\s*\'2\.4\.0\'/', self::source('scm_cookieconsent.php'));
+        $this->assertMatchesRegularExpression('/\$this->version\s*=\s*\'2\.4\.1\'/', self::source('scm_cookieconsent.php'));
     }
 
     /** @dataProvider regionFreeFilesProvider */

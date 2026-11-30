@@ -32,6 +32,8 @@ const GOOGLE_HOSTS = ['googletagmanager.com', 'google-analytics.com'];
 const GTM_SRC = 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST1';
 const CLARITY_ID = 'abc12345xy';
 const REJECT_ALL = { 2: false, 3: false, 4: false, 5: false };
+// L17: with the setting on, a stored reject counts only when the banner stamped it while the setting was on.
+const STAMPED_REJECT = Object.assign({}, REJECT_ALL, { __cl: 1 });
 const ANALYTICS_ONLY = { 2: false, 3: true, 4: false, 5: false };
 const ACCEPT_ALL = { 2: true, 3: true, 4: true, 5: true };
 const GOOGLE_COOKIE = /(?:^|;\s*)(_ga|_ga_[^=]*|_gid|_gcl_au|_gcl_aw|_gcl_dc)=/;
@@ -217,7 +219,7 @@ for (const bootstrap of ['source', 'minified']) {
   });
 
   test('Later page from a stored reject: the tag loads without a click, every signal denied, no cookie' + label, () => {
-    const page = cookielessPage(bootstrap, { consent: REJECT_ALL });
+    const page = cookielessPage(bootstrap, { consent: STAMPED_REJECT });
     page.window.SCM_GCM.track('view_item', { items: [{ item_id: '1' }] });
     page.ready();
 
@@ -336,7 +338,7 @@ for (const bootstrap of ['source', 'minified']) {
   });
 
   test('GTM mode, stored reject on a later page with the setting on: the container loads' + label, () => {
-    const page = cookielessPage(bootstrap, { tags: GTM_TAGS, consent: REJECT_ALL });
+    const page = cookielessPage(bootstrap, { tags: GTM_TAGS, consent: STAMPED_REJECT });
     page.ready();
 
     assert.deepEqual(requestedScripts(page), [GTM_SRC]);

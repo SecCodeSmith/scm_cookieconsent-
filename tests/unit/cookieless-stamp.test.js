@@ -24,11 +24,11 @@ const TAGS = { gtmId: '', ga4Id: 'G-TEST123', metaPixelId: '1234567890', clarity
 const REJECT_ALL = { 2: false, 3: false, 4: false, 5: false };
 const ACCEPT_ALL = { 2: true, 3: true, 4: true, 5: true };
 const SIGNAL_CATEGORIES = [
-  ['analytics_storage', 3], ['ad_storage', 4], ['ad_user_data', 4], ['ad_personalization', 5],
+  ['analytics_storage', 3], ['ad_storage', 4], ['ad_user_data', 4], ['ad_personalization', 4],
 ];
 const PARTIAL_STORES = [
   ['analytics only', { 2: false, 3: true, 4: false, 5: false }],
-  ['everything but personalisation', { 2: true, 3: true, 4: true, 5: false }],
+  ['everything but advertising', { 2: true, 3: true, 4: false, 5: true }],
   ['everything but analytics', { 2: true, 3: false, 4: true, 5: true }],
   ['only functional', { 2: true, 3: false, 4: false, 5: false }],
 ];
@@ -87,6 +87,16 @@ for (const bootstrap of ['source', 'minified']) {
     assert.notEqual(boot.window.SCM_GCM.stored, null);
     assert.deepEqual(googleScripts(boot), [GTAG_SRC]);
     assert.equal(consentUpdates(boot)[0].gtag[2].analytics_storage, 'granted');
+    assert.equal(banner.banner.hidden, true);
+  });
+
+  test('Stamp: unstamped store denying only personalization_storage, setting on: every Google signal granted, so it stays valid' + label, () => {
+    const allGoogleSignalsGranted = { 2: true, 3: true, 4: true, 5: false };
+    const boot = bootstrapWith(bootstrap, true, allGoogleSignalsGranted);
+    const banner = bannerWith(bootstrap, true, allGoogleSignalsGranted);
+
+    assert.notEqual(boot.window.SCM_GCM.stored, null);
+    assert.deepEqual(googleScripts(boot), [GTAG_SRC]);
     assert.equal(banner.banner.hidden, true);
   });
 

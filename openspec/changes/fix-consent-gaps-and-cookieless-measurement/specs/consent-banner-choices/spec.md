@@ -62,3 +62,15 @@ While the setting `SCM_COOKIE_GCM_COOKIELESS` is on, the description of every ca
 #### Scenario: Setting off
 - **WHEN** the setting is off
 - **THEN** the advertising card text is exactly the stored text and the banner version is the one the stored texts produce
+
+### Requirement: The first banner screen states the cookie-free measurement
+While the setting `SCM_COOKIE_GCM_COOKIELESS` is on, the intro paragraph of the first banner screen SHALL end with the sentence "Odmowa nadal wysyła do Google pomiar bez plików cookie.", added at render time and included in the banner fingerprint, so a visitor who rejects on the first screen has seen it. With the setting off the intro is exactly the stored text.
+
+#### Scenario: Reject on the first screen with the setting on
+- **WHEN** the setting is on and a first-time visitor sees the banner
+- **THEN** the visible `#scm-banner-desc` paragraph contains the sentence before any button is pressed, and the record of a reject carries the banner version computed with that intro
+
+#### Scenario: Setting off
+- **WHEN** the setting is off
+- **THEN** `#scm-banner-desc` shows the stored intro only and the banner version equals the one without the sentence
+

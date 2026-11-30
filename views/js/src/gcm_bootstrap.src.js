@@ -499,14 +499,17 @@
     }
 
     // A config that runs only because of cookieless measurement must not carry the page address
-    // as is: order keys and reset tokens live in the query. Only the ad click parameters stay,
+    // as is: order keys and reset tokens live in the query. Only the ad click parameters and the
+    // named campaign tags stay (an exact list, so an invented utm_* cannot carry an e-mail address),
     // the referrer is cut to its origin.
-    var CLICK_PARAMETERS = ['gclid', 'gbraid', 'wbraid', 'dclid'];
-    var CLICK_PARAMETER_PREFIX = 'utm_';
+    var CLICK_PARAMETERS = [
+        'gclid', 'gbraid', 'wbraid', 'dclid',
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
+        'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic'
+    ];
 
     function isClickParameter(pair) {
-        var name = pair.split('=')[0];
-        return CLICK_PARAMETERS.indexOf(name) !== -1 || name.indexOf(CLICK_PARAMETER_PREFIX) === 0;
+        return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1;
     }
 
     function clickParametersOfQuery(query) {

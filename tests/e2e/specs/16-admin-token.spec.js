@@ -53,10 +53,20 @@ function pageTokenOf(snapshot) {
   return url.searchParams.get('token') || url.searchParams.get('_token');
 }
 
-/** The same token with its last character replaced by a different one. */
+/**
+ * The same token with one character changed so that the decoded value always differs. A 9.x token is three base64url segments
+ * joined by '.'; the last character of a segment may carry padding bits that decode to the same bytes, so a middle character of
+ * the third segment is replaced. An 8.x token is hex; its first character is replaced.
+ */
 function withOneCharacterChanged(token) {
-  const last = token.slice(-1);
-  return token.slice(0, -1) + (last === 'x' ? 'y' : 'x');
+  const differentCharacter = (original) => (original === 'A' ? 'B' : 'A');
+  const segments = token.split('.');
+  if (segments.length === 3) {
+    const middle = Math.floor(segments[2].length / 2);
+    segments[2] = segments[2].slice(0, middle) + differentCharacter(segments[2][middle]) + segments[2].slice(middle + 1);
+    return segments.join('.');
+  }
+  return differentCharacter(token[0]) + token.slice(1);
 }
 
 async function openConversionsTab() {

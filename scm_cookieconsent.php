@@ -1898,7 +1898,7 @@ class Scm_Cookieconsent extends Module
      */
     private function withCookielessSentence(array $categories)
     {
-        $sentence = $this->l('Odmowa nadal wysyła do Google anonimowy pomiar bez plików cookie.');
+        $sentence = $this->l('Odmowa nadal wysyła do Google pomiar bez plików cookie.');
 
         foreach ($categories as $index => $category) {
             if (!self::controlsAdStorage($category)) {

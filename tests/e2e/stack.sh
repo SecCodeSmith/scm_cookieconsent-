@@ -82,6 +82,11 @@ hook_payment_modules() {
          WHERE m.name IN ('ps_checkpayment','ps_cashondelivery')"
 }
 
+# The 9.x image ships blockwishlist inactive; the engagement specs need it. Enabling an active or absent module is harmless.
+enable_wishlist_module() {
+    console prestashop:module enable blockwishlist >/dev/null 2>&1 || true
+}
+
 cmd="${1:-}"; shift || true
 case "$cmd" in
     up)      "${DC[@]}" up -d; wait_shop ;;
@@ -96,6 +101,7 @@ case "$cmd" in
         console prestashop:module install "$MODULE"
         hook_payment_modules
         use_classic_theme
+        enable_wishlist_module
         cache_clear ;;
     config)
         key="SCM_COOKIE_$1"; val="${2:-}"

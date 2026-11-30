@@ -312,6 +312,21 @@ for (const mode of ['gtag', 'gtm']) {
           document.body.appendChild(img);
         }
       }, { count, src: IMAGE });
+      await waitForQuietPage(page);
+    }
+
+    // The module counts any DOM change within its dead-click window as a reaction. Under load the product page can still be
+    // changing itself (late scripts, lazy content) when the test clicks, so a click is made only after the page has been quiet.
+    const QUIET_MS = 1500;
+    async function waitForQuietPage(page) {
+      const quiet = await page.evaluate((quietMs) => new Promise((resolve) => {
+        let timer = setTimeout(done, quietMs);
+        const giveUp = setTimeout(() => { observer.disconnect(); clearTimeout(timer); resolve(false); }, 15000);
+        const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, quietMs); });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+        function done() { observer.disconnect(); clearTimeout(giveUp); resolve(true); }
+      }), QUIET_MS);
+      if (!quiet) { throw new Error(`the product page kept changing for 15 s; no quiet ${QUIET_MS} ms window to test a dead click in`); }
     }
 
     test('Click on a product image without zoom', async ({ page, ga }) => {

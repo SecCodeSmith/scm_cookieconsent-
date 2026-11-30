@@ -350,10 +350,22 @@ async function fillGuest(page, email, { firstname = 'Jan', lastname = 'Testowy' 
   await f.locator('button[name="continue"]').click();
 }
 
-/** Fill the address step (Poland) and continue. */
-async function fillAddress(page, { postcode = '00-001', phone = '' } = {}) {
+/**
+ * Fill the address step (Poland) and continue. The address form is re-rendered by AJAX while the checkout JS attaches its
+ * handlers, so a click on "continue" can be lost (the lost-click family of chooseCarrier): the click is repeated until the
+ * delivery step is current. `expectDeliveryStep: false` clicks once, for an address the form must refuse.
+ */
+async function fillAddress(page, { postcode = '00-001', phone = '', expectDeliveryStep = true } = {}) {
   await fillAddressFields(page, { postcode, phone });
-  await page.locator('button[name="confirm-addresses"]').click();
+  const confirm = page.locator('button[name="confirm-addresses"]');
+  if (!expectDeliveryStep) {
+    await confirm.click();
+    return;
+  }
+  await expect(async () => {
+    await confirm.click({ timeout: 3000 });
+    await expect(page.locator('#checkout-delivery-step.-current')).toBeVisible({ timeout: 5000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /** Fill the address step (Poland) without submitting it. */

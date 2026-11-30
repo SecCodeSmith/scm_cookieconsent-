@@ -408,7 +408,8 @@ Optional setting `SCM_COOKIE_GCM_COOKIELESS` (*Pomiar bez plików cookie po doko
 
 - **Off:** basic mode as in 1.9.0 to 2.3.0. Nothing is requested before a grant, and a reject requests nothing.
 - **On:** after any valid choice, including a reject, the Google tag loads (the GTM container, or `gtag.js` with the GA4 and Ads configurations) with every signal the visitor did not grant set to denied. Before a choice nothing is loaded.
-- **What is sent:** Google receives cookieless pings with the page address (with the ad click identifier `gclid`, when the visitor came from an ad), the IP address and the browser data.
+- **What is sent:** Google receives cookieless pings with the visitor's IP address, the browser data and the visit and purchase data (search, checkout start, the order reference and value on a purchase).
+- **Page address:** while a configuration runs only because of the setting (its signal denied), the page address keeps the origin and path, and only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and `utm_*`. Other parameters, such as an order key or a reset token, are dropped. The referrer keeps only its domain.
 - **No cookies:** the module writes no Google cookie or storage item for a denied signal (`_ga`, `_gid`, `_gcl_au`, `_gcl_aw`, `_gcl_dc`).
 - **Search and engagement events:** after a reject the search and the GA4 engagement events also go out as denied pings. The Ads conversions (purchase, checkout start, payment complete) are sent as denied pings too, without `user_data`.
 - **Meta Pixel and Clarity** do not change: they load only with their own category granted.
@@ -430,6 +431,7 @@ The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4
 
 - **`choice_page`:** each record says whether the choice was made on the `landing` page of the visit or `later`. `later` means the visitor came from another page of the same shop. Records saved before 2.4.0 have no value.
 - **Counts:** the *Rejestr zgód* tab shows the record counts per action (`accept_all`, `reject_optional`, `save_selection`) and per page (`landing`, `later`, unknown) for a date range of at most 366 days. The table shows no single record.
+- **The counts are indicative.** Records come from the browser, so a visitor who is asked again is counted again, and an empty referrer counts as `landing`. The tab shows this note under the table.
 
 ## Upgrade to 2.4.0 (BREAKING)
 
@@ -440,6 +442,7 @@ The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4
 - **Run the module upgrade right after deploying the files.** Between copying the 2.4.0 files and running the upgrade, the consent records endpoint answers `503`, because the new column is missing.
 - **Banner:** a tap or click on the overlay outside the banner no longer stores a choice, on phones too. The X button and Escape still reject on a first visit.
 - Other admin tabs still accept GET saves. A follow-up release closes that.
+- Run PrestaShop 8.2.9 or 9.2.1 or later. Core advisories affect older releases; this module does not use the affected core paths.
 - Changing the value basis after the upgrade: see *Value basis (2.4.0)* above.
 
 ## Conversions and order states (2.0.1)
@@ -479,7 +482,7 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 
 ## Security notes
 
-- Run the latest PrestaShop 8.2.x or 9.x. PrestaShop 8.1.x and 1.7.x no longer receive core security fixes.
+- Run PrestaShop 8.2.9 or 9.2.1 or later. PrestaShop 8.1.x and 1.7.x no longer receive core security fixes.
 - The Clarity tag (`https://www.clarity.ms/tag/…`) is unversioned, so it cannot be checked with Subresource Integrity (SRI). Your Content Security Policy is the control: allow only the Clarity hosts listed in the Microsoft Clarity section.
 
 ## Configuration keys (`Configuration`)

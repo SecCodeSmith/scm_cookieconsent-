@@ -49,11 +49,15 @@ A tap or click on the banner overlay SHALL neither store a choice nor close the 
 - **THEN** every optional category is stored as off and the banner closes
 
 ### Requirement: The advertising category states the cookie-free measurement
-While the setting `SCM_COOKIE_GCM_COOKIELESS` is on, the description of every category that controls `ad_storage` SHALL end with the sentence "Odmowa nadal wysyła do Google anonimowy pomiar bez plików cookie." The sentence SHALL be added when the banner is rendered (stored texts are not edited), SHALL be part of the banner fingerprint of consent records, and SHALL NOT appear while the setting is off.
+While the setting `SCM_COOKIE_GCM_COOKIELESS` is on, the description of every category that controls `ad_storage` SHALL end with the sentence "Odmowa nadal wysyła do Google pomiar bez plików cookie." The sentence SHALL be added when the banner is rendered (stored texts are not edited), SHALL be part of the banner fingerprint of consent records, and SHALL NOT appear while the setting is off.
 
 #### Scenario: Setting on
 - **WHEN** the setting is on and the banner is rendered
 - **THEN** the advertising card shows its own text followed by the sentence, and the banner version of new consent records differs from the version with the setting off
+
+#### Scenario: No category controls ad_storage
+- **WHEN** the setting is on and the merchant's categories map `ad_storage` to none of them
+- **THEN** the first optional category shows the sentence, and the banner fingerprint includes it
 
 #### Scenario: Setting off
 - **WHEN** the setting is off

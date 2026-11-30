@@ -38,6 +38,10 @@ The *Rejestr zgód* tab SHALL show, for a date range chosen with the existing ra
 - **WHEN** the range holds 3 `reject_optional` on landing, 1 `reject_optional` later and 2 `accept_all` older rows without the field
 - **THEN** the table shows reject: landing 3, later 1, unknown 0; accept: landing 0, later 0, unknown 2
 
+#### Scenario: Counts are marked as indicative
+- **WHEN** the counts table is shown
+- **THEN** a note under it says the counts are indicative: records come from the browser, a visitor asked again is counted again, and an empty referrer counts as landing
+
 #### Scenario: Invalid range
 - **WHEN** the range ends before it starts or spans 400 days
 - **THEN** the table is not shown and an error explains the limits
@@ -49,3 +53,14 @@ The *Rejestr zgód* tab SHALL show, for a date range chosen with the existing ra
 #### Scenario: Output escaped
 - **WHEN** the table is rendered
 - **THEN** every value is escaped and the dates come from validated input only
+
+### Requirement: The 2.4.0 schema step tolerates a concurrent run
+When adding the `choice_page` column or the counts index fails, the 2.4.0 upgrade SHALL check again whether the column and the index exist and SHALL succeed when they do.
+
+#### Scenario: Second process added the column first
+- **WHEN** the `ALTER TABLE` fails because another upgrade run added `choice_page` a moment earlier
+- **THEN** the upgrade re-checks, finds the column and the index, and returns success
+
+#### Scenario: Covering index after install and upgrade
+- **WHEN** the module is installed fresh, or upgraded from 2.3.0
+- **THEN** the consent record table has the index `idx_counts (id_shop, recorded_at, action, choice_page)`

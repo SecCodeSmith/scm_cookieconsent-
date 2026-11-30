@@ -193,7 +193,7 @@ The admin form, the README and `docs/cookie-policy-cookieless-pl.md` SHALL descr
 #### Scenario: Shipped Polish texts
 - **WHEN** the texts are reviewed
 - **THEN** the admin hint reads "Po wyborze odwiedzającego (także po odmowie) strona wysyła do Google anonimowe pomiary bez plików cookie. Przed wyborem nic nie jest wysyłane. Włącz tylko po konsultacji z prawnikiem: stosowanie art. 399 Prawa komunikacji elektronicznej do takich pomiarów nie jest rozstrzygnięte. Ochrona danych reklamowych (ads_data_redaction) nie jest wtedy stosowana."
-- **AND** the cookie-policy paragraph reads "Jeśli odmówisz zgody na pliki cookie reklamowe lub analityczne, nasza strona nadal wysyła do Google anonimowy pomiar bez zapisywania plików cookie na Twoim urządzeniu: adres odwiedzanej strony (z identyfikatorem kliknięcia reklamy, jeśli przyszedłeś z reklamy), adres IP i dane przeglądarki. Dzięki temu możemy rozliczyć skuteczność reklam. Podstawą przetwarzania jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Możesz sprzeciwić się takiemu przetwarzaniu, pisząc na adres podany w polityce prywatności."
+- **AND** the cookie-policy paragraph reads "Jeśli odmówisz zgody na pliki cookie reklamowe lub analityczne, nasza strona nadal wysyła do Google pomiar bez zapisywania plików cookie na Twoim urządzeniu: adres odwiedzanej strony (bez parametrów innych niż identyfikator kliknięcia reklamy i oznaczenia kampanii), adres IP, dane przeglądarki oraz informacje o wizycie i zakupie (na przykład wyszukiwanie, rozpoczęcie zamówienia, numer i wartość zamówienia). Dzięki temu możemy rozliczyć skuteczność reklam. Podstawą przetwarzania jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Możesz sprzeciwić się takiemu przetwarzaniu, pisząc na adres podany w polityce prywatności."
 - **AND** the README states what is sent (page address with the click identifier, IP address, browser data), that no Google cookie is written, and the unsettled status of art. 399
 
 #### Scenario: Zip content
@@ -237,3 +237,18 @@ While the cookieless setting is on, the banner SHALL stamp every choice it saves
 #### Scenario: Setting off
 - **WHEN** the cookieless setting is off and a valid store has no `__cl`
 - **THEN** the store is valid, as in 2.3.0
+
+### Requirement: Cookieless pings carry only the click parameters of the page address
+When the Google tag runs because of the cookieless setting and the signal its configuration depends on is denied (`analytics_storage` for GA4, `ad_storage` for Ads), the module SHALL pass `page_location` as the page origin and path plus only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and `utm_*`, and `page_referrer` as the referrer origin only. With the signal granted the configuration stays as in 2.3.0.
+
+#### Scenario: Order confirmation after a reject
+- **WHEN** the setting is on, the visitor rejected and opens `/index.php?controller=order-confirmation&id_order=9&key=SECRET&gclid=ABC`
+- **THEN** every `config` command carries `page_location` `https://<shop>/index.php?gclid=ABC` and no request or dataLayer entry contains `SECRET`
+
+#### Scenario: Referrer reduced to its origin
+- **WHEN** the setting is on, the visitor rejected and came from `https://other.example/path?token=X`
+- **THEN** `page_referrer` is `https://other.example/`
+
+#### Scenario: Granted analytics unchanged
+- **WHEN** the visitor granted analytics
+- **THEN** the GA4 `config` command has no `page_location` override, as in 2.3.0

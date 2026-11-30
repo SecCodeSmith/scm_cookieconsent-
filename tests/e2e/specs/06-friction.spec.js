@@ -164,7 +164,7 @@ for (const mode of ['gtag', 'gtm']) {
 
     test('Wrong postcode at checkout', async ({ page, ga }) => {
       await toAddressStep(page, `friction-${Date.now()}@example.com`);
-      await fillAddress(page, { postcode: 'ZZZZZ' });
+      await fillAddress(page, { postcode: 'ZZ-ZZZ', expectDeliveryStep: false });
       await expect(page.locator('.js-address-form .has-error, .js-address-form .is-invalid').first()).toBeVisible();
       await ga.waitFor('form_error');
       await page.waitForTimeout(SETTLE_MS);
@@ -230,7 +230,7 @@ for (const mode of ['gtag', 'gtm']) {
       const phone = '600123456';
       const name = 'Zażółćtest';
       await toAddressStep(page, email, { firstname: name, lastname: name });
-      await fillAddressFields(page, { postcode: 'ZZZZZ', phone });
+      await fillAddressFields(page, { postcode: 'ZZ-ZZZ', phone });
       await page.locator('button[name="confirm-addresses"]').click();
       await ga.waitFor('form_error');
       await page.waitForTimeout(SETTLE_MS);

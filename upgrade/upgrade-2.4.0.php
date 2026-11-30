@@ -30,44 +30,43 @@ function upgrade_module_2_4_0($module)
         Configuration::updateValue(Scm_Cookieconsent::GCM_COOKIELESS_KEY, 0);
     }
 
-    return scm_upgrade_2_4_0_add_choice_page_column() && scm_upgrade_2_4_0_add_counts_index();
+    $table = _DB_PREFIX_ . Scm_Cookieconsent::TABLE_CONSENT_RECORD;
+    scm_upgrade_2_4_0_add_choice_page_column($table);
+    scm_upgrade_2_4_0_add_counts_index($table);
+
+    return scm_upgrade_2_4_0_schema_is_complete($table);
 }
 
-function scm_upgrade_2_4_0_add_choice_page_column()
+/**
+ * A failed ALTER is not the end: a concurrent run may have added the column or the index first, so the
+ * outcome is decided only by looking at the table again (scm_upgrade_2_4_0_schema_is_complete).
+ */
+function scm_upgrade_2_4_0_add_choice_page_column($table)
 {
-    $table = _DB_PREFIX_ . Scm_Cookieconsent::TABLE_CONSENT_RECORD;
-
     if (!scm_upgrade_2_4_0_has_choice_page_column($table)) {
-        $added = Db::getInstance()->execute(
+        Db::getInstance()->execute(
             'ALTER TABLE `' . $table . "` ADD COLUMN `choice_page` ENUM('landing','later') NULL DEFAULT NULL AFTER `banner_version`"
         );
-        if (!$added) {
-            return false;
-        }
     }
+}
 
-    return scm_upgrade_2_4_0_has_choice_page_column($table);
+function scm_upgrade_2_4_0_add_counts_index($table)
+{
+    if (!scm_upgrade_2_4_0_has_counts_index($table)) {
+        Db::getInstance()->execute(
+            'ALTER TABLE `' . $table . '` ADD INDEX `idx_counts` (`id_shop`, `recorded_at`, `action`, `choice_page`)'
+        );
+    }
+}
+
+function scm_upgrade_2_4_0_schema_is_complete($table)
+{
+    return scm_upgrade_2_4_0_has_choice_page_column($table) && scm_upgrade_2_4_0_has_counts_index($table);
 }
 
 function scm_upgrade_2_4_0_has_choice_page_column($table)
 {
     return (bool) Db::getInstance()->executeS('SHOW COLUMNS FROM `' . $table . "` LIKE 'choice_page'");
-}
-
-function scm_upgrade_2_4_0_add_counts_index()
-{
-    $table = _DB_PREFIX_ . Scm_Cookieconsent::TABLE_CONSENT_RECORD;
-
-    if (!scm_upgrade_2_4_0_has_counts_index($table)) {
-        $added = Db::getInstance()->execute(
-            'ALTER TABLE `' . $table . '` ADD INDEX `idx_counts` (`id_shop`, `recorded_at`, `action`, `choice_page`)'
-        );
-        if (!$added) {
-            return false;
-        }
-    }
-
-    return scm_upgrade_2_4_0_has_counts_index($table);
 }
 
 function scm_upgrade_2_4_0_has_counts_index($table)

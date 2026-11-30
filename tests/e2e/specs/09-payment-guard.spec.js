@@ -5,12 +5,12 @@
 //
 // One bank-wire order is placed once (state PS_OS_BANKWIRE, unpaid) and its confirmation page is
 // reopened with different current states, written straight into ps_orders.
-const { test, expect, stack, sql, setMode, go, addToCart, fillGuest, chooseCarrier } = require('./helpers');
+const { test, expect, stack, sql, setMode, go, addToCart, fillGuest, chooseCarrier, adminPath } = require('./helpers');
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 240_000));
 
-const ADMIN = '/admin-e2e/';
+const ADMIN = adminPath();
 const BASE_URL = 'http://localhost:' + (process.env.SCM_E2E_PORT || '8088');
 const PRE_GUARD_VERSION_REF = '94d97a6'; // 1.9.0, the last version without the payment guard
 

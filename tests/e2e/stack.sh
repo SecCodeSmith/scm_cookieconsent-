@@ -62,6 +62,14 @@ sql() {
     "${DC[@]}" exec -T db mariadb -N -B -uprestashop -pprestashop prestashop -e "$1"
 }
 
+# PrestaShop 9 installs the hummingbird theme; the storefront specs are written against classic, which the 9.x image still ships.
+use_classic_theme() {
+    if shop_exec test -d /var/www/html/themes/classic && [ "$(sql "SELECT theme_name FROM ps_shop WHERE id_shop=1")" != "classic" ]; then
+        sql "UPDATE ps_shop SET theme_name='classic' WHERE id_shop=1"
+        echo "Switched shop 1 to the classic theme"
+    fi
+}
+
 cache_clear() {
     shop_exec sh -c 'rm -rf /var/www/html/var/cache/prod/* /var/www/html/var/cache/dev/*' || true
 }
@@ -87,6 +95,7 @@ case "$cmd" in
         sync_module "${1:-}"
         console prestashop:module install "$MODULE"
         hook_payment_modules
+        use_classic_theme
         cache_clear ;;
     config)
         key="SCM_COOKIE_$1"; val="${2:-}"

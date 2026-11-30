@@ -19,7 +19,17 @@ function stackInstanceEnv() {
   const project = process.env.SCM_E2E_PROJECT || '';
   if (port && !/^\d{2,5}$/.test(port)) { throw new Error(`SCM_E2E_PORT must be a port number, got "${port}"`); }
   if (project && !/^[a-z0-9][a-z0-9_-]*$/.test(project)) { throw new Error(`SCM_E2E_PROJECT must be a Docker project name, got "${project}"`); }
-  return (port ? `SCM_E2E_PORT=${port} ` : '') + (project ? `SCM_E2E_PROJECT=${project} ` : '');
+  const psTag = process.env.SCM_E2E_PS_TAG || '';
+  const adminDir = process.env.SCM_E2E_ADMIN_DIR || '';
+  if (psTag && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(psTag)) { throw new Error(`SCM_E2E_PS_TAG must be a Docker image tag, got "${psTag}"`); }
+  if (adminDir && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(adminDir)) { throw new Error(`SCM_E2E_ADMIN_DIR must be a folder name, got "${adminDir}"`); }
+  return (port ? `SCM_E2E_PORT=${port} ` : '') + (project ? `SCM_E2E_PROJECT=${project} ` : '')
+    + (psTag ? `SCM_E2E_PS_TAG=${psTag} ` : '') + (adminDir ? `SCM_E2E_ADMIN_DIR=${adminDir} ` : '');
+}
+
+/** The back-office URL path, with the admin folder of this stack (PrestaShop 9 images only know admin-dev). */
+function adminPath() {
+  return `/${process.env.SCM_E2E_ADMIN_DIR || 'admin-e2e'}/`;
 }
 
 /** Run ./stack.sh <args...> inside WSL and return stdout. */
@@ -448,7 +458,7 @@ function payloadOf(ev) {
 /** Log in to the back office; returns { page, configureUrl } for the module configuration page. */
 async function openAdminConfig(browser) {
   const page = await browser.newPage({ baseURL: 'http://localhost:' + (process.env.SCM_E2E_PORT || '8088'), viewport: { width: 1500, height: 1000 } });
-  await page.goto('/admin-e2e/');
+  await page.goto(adminPath());
   await page.locator('#email').fill('e2e@example.com');
   await page.locator('#passwd').fill('e2e-Passw0rd');
   await page.locator('#submit_login').click();
@@ -572,4 +582,4 @@ function clearConsentRecords() {
   sql('DELETE FROM ps_scm_cookie_consent_record');
 }
 
-module.exports = { expectedPurchaseValue, markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };
+module.exports = { adminPath, expectedPurchaseValue, markOrderPaid, checkoutBankWireOrder, addToCartAfterChoice, createFreeShippingVoucher, applyVoucherInCart, setConfigRow, restoreConfigRow, clearConsentRateLimits, clearConsentRecords, placeBankWireOrder, test, expect, stack, sql, setMode, go, dismissBanner, esc, createVoucher, addToCart, fillGuest, fillAddress, fillAddressFields, chooseCarrier, CATEGORY, chooseConsent, goRaw, setClarity, configValue, payloadOf, openAdminConfig, registerCustomer, snapshotRows };

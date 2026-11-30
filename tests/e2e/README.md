@@ -33,6 +33,11 @@ wsl -d Debian -e bash -lc 'cd /mnt/<drive>/<path to the clone>/tests/e2e && ./st
 
 Admin: http://localhost:8088/admin-e2e/ - `e2e@example.com` / `e2e-Passw0rd`.
 
+A second PrestaShop version runs the same specs: set `SCM_E2E_PS_TAG` (image tag, default `8.1.7-apache`) and `SCM_E2E_ADMIN_DIR`
+(admin folder, default `admin-e2e`; the 9.x image only finds `admin-dev`) for every `stack.sh` call and for Playwright, for example
+`SCM_E2E_PS_TAG=9.1.5-apache SCM_E2E_ADMIN_DIR=admin-dev SCM_E2E_PORT=8091 SCM_E2E_PROJECT=scmcc-ps9`. `stack.sh reset` then
+switches the shop from hummingbird to the classic theme the specs expect.
+
 ## Running
 
 ```

@@ -17,7 +17,8 @@ services:
       retries: 30
 
   shop:
-    image: prestashop/prestashop:8.1.7-apache
+    # SCM_E2E_PS_TAG picks another PrestaShop image (e.g. 9.1.5-apache) for a compatibility run.
+    image: prestashop/prestashop:${SCM_E2E_PS_TAG:-8.1.7-apache}
     depends_on:
       db:
         condition: service_healthy
@@ -32,7 +33,7 @@ services:
       PS_INSTALL_AUTO: "1"
       PS_ERASE_DB: "0"   # the DB container is fresh per stack (down -v); the 8.1 installer does not re-create a dropped DB
       PS_DOMAIN: "localhost:${SCM_E2E_PORT:-8088}"
-      PS_FOLDER_ADMIN: admin-e2e
+      PS_FOLDER_ADMIN: ${SCM_E2E_ADMIN_DIR:-admin-e2e}   # the 9.x installer only finds admin-dev
       PS_FOLDER_INSTALL: install-e2e
       PS_LANGUAGE: en
       PS_COUNTRY: PL

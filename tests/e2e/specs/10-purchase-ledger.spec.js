@@ -6,12 +6,12 @@
 // every test, which is exactly "an order the ledger has not seen yet". The browser's sessionStorage is
 // cleared (or a new context is used) wherever the test must prove that the server, not the browser,
 // holds the once-per-order guard.
-const { test, expect, stack, sql, esc, setMode, go, addToCart, fillGuest, chooseCarrier } = require('./helpers');
+const { test, expect, stack, sql, esc, setMode, go, addToCart, fillGuest, chooseCarrier, adminPath } = require('./helpers');
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 240_000));
 
-const ADMIN = '/admin-e2e/';
+const ADMIN = adminPath();
 const BASE_URL = 'http://localhost:' + (process.env.SCM_E2E_PORT || '8088');
 const PRE_LEDGER_VERSION_REF = '94d97a6'; // 1.9.0, the last version without the payment guard and the ledger
 

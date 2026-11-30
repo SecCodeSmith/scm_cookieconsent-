@@ -33,6 +33,7 @@ require_once dirname(__FILE__) . '/classes/ScmPurchaseValue.php';
 require_once dirname(__FILE__) . '/classes/ScmBinaryFlag.php';
 require_once dirname(__FILE__) . '/classes/ScmCookielessNotice.php';
 require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
+require_once dirname(__FILE__) . '/classes/ScmPrestaShop9TokenCheck.php';
 require_once dirname(__FILE__) . '/classes/ScmAdminToken.php';
 
 class Scm_Cookieconsent extends Module

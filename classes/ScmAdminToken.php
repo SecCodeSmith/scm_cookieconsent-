@@ -41,9 +41,7 @@ final class ScmAdminToken
         $manager = $container->get(self::USER_TOKEN_MANAGER);
         $requestStack = $container->get('request_stack');
 
-        return new self($legacyToken, function ($posted) use ($manager, $requestStack) {
-            return self::postedTokenIsTheValidatedRequestToken($manager, $requestStack->getMainRequest(), $posted);
-        });
+        return new self($legacyToken, new ScmPrestaShop9TokenCheck($manager, $requestStack));
     }
 
     public function accepts($posted)
@@ -56,30 +54,6 @@ final class ScmAdminToken
         }
 
         return hash_equals((string) call_user_func($this->legacyToken), $posted);
-    }
-
-    /**
-     * PrestaShop 9 redirects legacy URLs and adds a fresh, valid "_token" even when "token" was wrong, and
-     * UserTokenManager::isTokenValid() accepts either, so "_token" is set aside to make it judge "token" alone.
-     */
-    private static function postedTokenIsTheValidatedRequestToken($manager, $request, $posted)
-    {
-        if ($request === null) {
-            return false;
-        }
-        $requestToken = $request->get('token');
-        if (!is_string($requestToken) || !hash_equals($requestToken, $posted)) {
-            return false;
-        }
-        $coreAddedToken = $request->query->get('_token');
-        $request->query->remove('_token');
-        try {
-            return (bool) $manager->isTokenValid();
-        } finally {
-            if ($coreAddedToken !== null) {
-                $request->query->set('_token', $coreAddedToken);
-            }
-        }
     }
 
     private static function symfonyContainer()

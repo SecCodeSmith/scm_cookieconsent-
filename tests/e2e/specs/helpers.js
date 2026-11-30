@@ -10,11 +10,23 @@ function wslPath(p) {
   return p.replace(/^([A-Za-z]):\\/, (_, d) => `/mnt/${d.toLowerCase()}/`).replace(/\\/g, '/');
 }
 
+/**
+ * Instance settings handed to stack.sh: environment variables do not cross from Windows into WSL,
+ * so they go on the command line. Validated, because they are spliced into a shell command.
+ */
+function stackInstanceEnv() {
+  const port = process.env.SCM_E2E_PORT || '';
+  const project = process.env.SCM_E2E_PROJECT || '';
+  if (port && !/^\d{2,5}$/.test(port)) { throw new Error(`SCM_E2E_PORT must be a port number, got "${port}"`); }
+  if (project && !/^[a-z0-9][a-z0-9_-]*$/.test(project)) { throw new Error(`SCM_E2E_PROJECT must be a Docker project name, got "${project}"`); }
+  return (port ? `SCM_E2E_PORT=${port} ` : '') + (project ? `SCM_E2E_PROJECT=${project} ` : '');
+}
+
 /** Run ./stack.sh <args...> inside WSL and return stdout. */
 function stack(...args) {
   const quoted = args.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
   const distro = process.env.SCM_E2E_WSL_DISTRO || 'Debian';
-  const cmd = `cd '${wslPath(E2E_DIR)}' && ./stack.sh ${quoted}`;
+  const cmd = `cd '${wslPath(E2E_DIR)}' && ${stackInstanceEnv()}./stack.sh ${quoted}`;
   try {
     return execFileSync('wsl', ['-d', distro, '-e', 'bash', '-lc', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
       .replace(/\0/g, '');

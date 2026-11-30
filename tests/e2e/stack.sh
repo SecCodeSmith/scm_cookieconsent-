@@ -19,8 +19,11 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 PORT="${SCM_E2E_PORT:-8088}"
+# A separate project name and port per instance let several stacks run side by side (sharded runs).
+PROJECT="${SCM_E2E_PROJECT:-scmcc-e2e}"
+export SCM_E2E_PORT="$PORT"
 MODULE=scm_cookieconsent
-DC=(docker compose -f "$HERE/docker-compose.yml")
+DC=(docker compose -p "$PROJECT" -f "$HERE/docker-compose.yml")
 
 shop_exec() { "${DC[@]}" exec -T shop "$@"; }
 

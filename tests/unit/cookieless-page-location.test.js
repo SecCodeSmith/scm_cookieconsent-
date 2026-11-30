@@ -113,3 +113,103 @@ for (const bootstrap of ['source', 'minified']) {
     assert.deepEqual(configs(page), []);
   });
 }
+
+/**
+ * L34 (reviewer of the L26 fix): the campaign tags are an exact list, not the utm_ prefix, and the bypass shapes of a
+ * URL or referrer never reach a command. Green now (guards): the bypass cases. Red now: the exact-list cases, because
+ * the prefix rule still keeps utm_email and utm_foo.
+ */
+const NINE_UTM = [
+  'utm_source=a', 'utm_medium=b', 'utm_campaign=c', 'utm_term=d', 'utm_content=e', 'utm_id=f',
+  'utm_source_platform=g', 'utm_creative_format=h', 'utm_marketing_tactic=i',
+];
+
+function rejectedAt(bootstrap, url, options = {}) {
+  const page = loadStorefront({
+    bootstrap,
+    url,
+    referrer: 'referrer' in options ? options.referrer : REFERRER,
+    tags: Object.assign({}, TAGS, options.tags),
+    config: { cookieless: true },
+    beforeLoad: recordScriptRequestsInDataLayer,
+  });
+  page.ready();
+  page.grant(REJECT_ALL);
+  return { page, found: configs(page), text: JSON.stringify(page.dataLayer()) };
+}
+
+const locationsOf = (found) => found.map((e) => e.gtag[2] && e.gtag[2].page_location);
+
+for (const bootstrap of ['source', 'minified']) {
+  const label = ' [' + bootstrap + ']';
+
+  test('L34 rejected: utm_email and an invented utm_foo are dropped, utm_source kept' + label, () => {
+    const { found, text } = rejectedAt(bootstrap, 'https://shop.test/p?utm_email=jan%40example.test&utm_foo=x&utm_source=g');
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const location of locationsOf(found)) { assert.equal(location, 'https://shop.test/p?utm_source=g'); }
+    assert.equal(text.includes('jan'), false);
+  });
+
+  test('L34 rejected: the nine named campaign tags are all kept in their original order' + label, () => {
+    const reversed = NINE_UTM.slice().reverse();
+    const { found } = rejectedAt(bootstrap, 'https://shop.test/p?key=S&' + reversed.join('&'));
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const location of locationsOf(found)) { assert.equal(location, 'https://shop.test/p?' + reversed.join('&')); }
+  });
+
+  test('L34 bypass: gclid[]=K, a percent-encoded name, an upper-case name and a fragment are dropped' + label, () => {
+    const url = 'https://shop.test/p?gclid[]=K&key=S&%67clid=Z&GCLID=U&utm_source=g#reset_token';
+    const { found, text } = rejectedAt(bootstrap, url);
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const location of locationsOf(found)) { assert.equal(location, 'https://shop.test/p?utm_source=g'); }
+    for (const secret of ['=K', '=Z', '=S', '=U', 'reset_token']) {
+      assert.equal(text.includes(secret), false, secret);
+    }
+  });
+
+  test('L34 bypass: credentials in the page address are dropped' + label, () => {
+    const { found, text } = rejectedAt(bootstrap, 'https://u:p@shop.test/p?gclid=A');
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const location of locationsOf(found)) { assert.equal(location, 'https://shop.test/p?gclid=A'); }
+    assert.equal(text.includes('u:p'), false);
+  });
+
+  test('L34 bypass: a javascript: referrer gives no page_referrer' + label, () => {
+    const { found, text } = rejectedAt(bootstrap, 'https://shop.test/p?gclid=A', { referrer: 'javascript:alert(1)' });
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const entry of found) { assert.equal(entry.gtag[2] && entry.gtag[2].page_referrer, undefined); }
+    assert.equal(text.includes('javascript'), false);
+  });
+
+  test('L34 bypass: a referrer with credentials and a port keeps only scheme, host and port' + label, () => {
+    const { found, text } = rejectedAt(bootstrap, 'https://shop.test/p?gclid=A', { referrer: 'https://u:p@other.example:8443/x?t=1' });
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const entry of found) { assert.equal(entry.gtag[2] && entry.gtag[2].page_referrer, 'https://other.example:8443/'); }
+    assert.equal(text.includes('u:p'), false);
+  });
+
+  test('L34 bypass: an empty referrer gives no page_referrer' + label, () => {
+    const { found } = rejectedAt(bootstrap, 'https://shop.test/p?gclid=A', { referrer: '' });
+
+    assert.ok(found.length > 0, 'precondition: a config runs');
+    for (const entry of found) { assert.equal(entry.gtag[2] && entry.gtag[2].page_referrer, undefined); }
+  });
+
+  test('L34 bypass: adsForceDirect beside a GTM id still cleans the Ads config' + label, () => {
+    const { found, text } = rejectedAt(bootstrap, 'https://shop.test/p?key=S&gclid=A', {
+      tags: { gtmId: 'GTM-TEST1', ga4Id: '', adsForceDirect: true },
+    });
+    const ads = found.filter((e) => e.gtag[1] === ADS_ID);
+
+    assert.equal(ads.length, 1, 'precondition: the Ads config runs');
+    assert.equal(ads[0].gtag[2] && ads[0].gtag[2].page_location, 'https://shop.test/p?gclid=A');
+    assert.equal(text.includes('jan'), false);
+    assert.equal(text.includes('key=S'), false);
+  });
+}

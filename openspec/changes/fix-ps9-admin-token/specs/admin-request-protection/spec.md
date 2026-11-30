@@ -40,3 +40,21 @@ A save or records action with a missing, empty, non-string, altered or another e
 - **GIVEN** a PrestaShop 9.1.5 shop
 - **WHEN** the counts form posts a valid page token in the URL but a different value in `scm_records_token`
 - **THEN** the token error is shown
+
+### Requirement: Module state changes require POST and a valid token
+Every module admin action that changes stored data (settings, texts, appearance, integrations, Consent Mode, conversions, categories add, edit, delete and active toggle, reseed of defaults, bulk enable and disable, consent-records retention and delete) SHALL run only for a POST request whose `token` is accepted by the module's token check. A GET request or a POST with a wrong or missing token SHALL change nothing and SHALL show the token error.
+
+#### Scenario: Link with a wrong token on PrestaShop 9
+- **GIVEN** an employee logged in to a PrestaShop 9.1.5 back office
+- **WHEN** the employee opens `…&configure=scm_cookieconsent&token=<wrong>&submitScmIntegrations=1&SCM_COOKIE_GTM_ID=GTM-XXXX`
+- **THEN** the token error is shown and the stored GTM id is unchanged
+
+#### Scenario: Category delete link replaced by a form
+- **GIVEN** the categories tab on PrestaShop 9.1.5 and on 8.1.7
+- **WHEN** the employee deletes, toggles, reseeds or bulk-switches categories with the buttons on the page
+- **THEN** each action works as before through a POST with the page token
+
+#### Scenario: GET with a valid token does not change data
+- **GIVEN** a valid page token
+- **WHEN** a GET request carries `scm_delete_category=<id>` or `submitScmSettings=1`
+- **THEN** nothing is changed

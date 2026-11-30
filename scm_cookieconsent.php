@@ -33,6 +33,7 @@ require_once dirname(__FILE__) . '/classes/ScmPurchaseValue.php';
 require_once dirname(__FILE__) . '/classes/ScmBinaryFlag.php';
 require_once dirname(__FILE__) . '/classes/ScmCookielessNotice.php';
 require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
+require_once dirname(__FILE__) . '/classes/ScmAdminToken.php';
 
 class Scm_Cookieconsent extends Module
 {
@@ -845,14 +846,18 @@ class Scm_Cookieconsent extends Module
     const CONSENT_ID_ADMIN_PATTERN = '/^[0-9a-f]{32}\z/';
     const BANNER_VERSION_ADMIN_PATTERN = '/^[0-9a-f]{16}\z/';
     const EXPORT_DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}\z/';
+
     const EMPTY_LIST_MARK = "\xE2\x80\x94";
     const COUNTS_DEFAULT_DAYS = 30;
+
+    /** @var ScmAdminToken|null */
+    private $adminToken;
 
     /** @var array what the records tab shows besides the messages: 'lookup' and 'banner' parts */
     private $recordsView = ['lookup' => null, 'banner' => null, 'counts' => null];
 
     /**
-     * Every records action needs the configure right and the module's own token (checked with hash_equals:
+     * Every records action needs the configure right and the module's own token (validated by ScmAdminToken:
      * the page token is enforced by the core on some PrestaShop versions only). Deletion and the retention
      * save also need POST, because Tools::isSubmit() reads GET parameters as well.
      */
@@ -884,17 +889,23 @@ class Scm_Cookieconsent extends Module
 
     private function recordsTokenIsValid()
     {
-        $posted = Tools::getValue(self::RECORDS_TOKEN_FIELD);
-
-        return is_string($posted) && hash_equals($this->recordsToken(), $posted);
+        return $this->adminToken()->accepts(Tools::getValue(self::RECORDS_TOKEN_FIELD));
     }
 
     /** The core checks the page token on some PrestaShop versions only, so the settings saves check it themselves. */
     private function adminPageTokenIsValid()
     {
-        $posted = Tools::getValue('token');
+        return $this->adminToken()->accepts(Tools::getValue('token'));
+    }
 
-        return is_string($posted) && hash_equals($this->recordsToken(), $posted);
+    /** PrestaShop 9 randomises its back-office token per request, so it is validated, not compared with a printed copy. */
+    private function adminToken()
+    {
+        if ($this->adminToken === null) {
+            $this->adminToken = ScmAdminToken::forBackOffice();
+        }
+
+        return $this->adminToken;
     }
 
     private function postedString($name)

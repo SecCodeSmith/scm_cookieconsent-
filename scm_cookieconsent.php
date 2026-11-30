@@ -31,6 +31,7 @@ require_once dirname(__FILE__) . '/classes/ScmSameOriginPolicy.php';
 require_once dirname(__FILE__) . '/classes/ScmPurchaseLedger.php';
 require_once dirname(__FILE__) . '/classes/ScmPurchaseValue.php';
 require_once dirname(__FILE__) . '/classes/ScmBinaryFlag.php';
+require_once dirname(__FILE__) . '/classes/ScmCookielessNotice.php';
 require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
 
 class Scm_Cookieconsent extends Module
@@ -1898,24 +1899,17 @@ class Scm_Cookieconsent extends Module
      */
     private function withCookielessSentence(array $categories)
     {
-        $sentence = $this->l('Odmowa nadal wysyła do Google pomiar bez plików cookie.');
-
+        $rows = [];
         foreach ($categories as $index => $category) {
-            if (!self::controlsAdStorage($category)) {
-                continue;
-            }
-            $description = trim((string) $category['description']);
-            $categories[$index]['description'] = $description === '' ? $sentence : $description . ' ' . $sentence;
+            $rows[$index] = $category + ['required' => $category['is_required']];
+        }
+
+        $noticed = ScmCookielessNotice::applyTo($rows, $this->l('Odmowa nadal wysyła do Google pomiar bez plików cookie.'));
+        foreach ($noticed as $index => $category) {
+            $categories[$index]['description'] = $category['description'];
         }
 
         return $categories;
-    }
-
-    private static function controlsAdStorage(array $category)
-    {
-        $signals = array_map('trim', explode(',', (string) $category['gtm_event']));
-
-        return in_array('ad_storage', $signals, true);
     }
 
     /**

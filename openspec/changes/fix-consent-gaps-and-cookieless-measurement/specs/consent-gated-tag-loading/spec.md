@@ -239,7 +239,7 @@ While the cookieless setting is on, the banner SHALL stamp every choice it saves
 - **THEN** the store is valid, as in 2.3.0
 
 ### Requirement: Cookieless pings carry only the click parameters of the page address
-When the Google tag runs because of the cookieless setting and the signal its configuration depends on is denied (`analytics_storage` for GA4, `ad_storage` for Ads), the module SHALL pass `page_location` as the page origin and path plus only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and `utm_*`, and `page_referrer` as the referrer origin only. With the signal granted the configuration stays as in 2.3.0.
+When the Google tag runs because of the cookieless setting and the signal its configuration depends on is denied (`analytics_storage` for GA4, `ad_storage` for Ads), the module SHALL pass `page_location` as the page origin and path plus only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and the named campaign tags (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`), and `page_referrer` as the referrer origin only. With the signal granted the configuration stays as in 2.3.0.
 
 #### Scenario: Order confirmation after a reject
 - **WHEN** the setting is on, the visitor rejected and opens `/index.php?controller=order-confirmation&id_order=9&key=SECRET&gclid=ABC`
@@ -252,3 +252,7 @@ When the Google tag runs because of the cookieless setting and the signal its co
 #### Scenario: Granted analytics unchanged
 - **WHEN** the visitor granted analytics
 - **THEN** the GA4 `config` command has no `page_location` override, as in 2.3.0
+
+#### Scenario: Unknown campaign-like parameters dropped
+- **WHEN** the setting is on, the visitor rejected and the URL carries `utm_email=jan%40example.test&gclid[]=K&%67clid=Z&utm_source=g#reset_token`
+- **THEN** `page_location` keeps only `utm_source=g`, and no command contains `jan`, `K`, `Z` or `reset_token`

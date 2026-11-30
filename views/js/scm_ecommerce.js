@@ -438,7 +438,9 @@
         mapItem: mapItem,
         listItem: function (idProduct) { return listMap[keyOf(idProduct, 0)] || null; },
         listId: function () { return list ? list.id : ''; },
-        currency: currency
+        currency: currency,
+        // Net checkout value (net_products basis only); read live because SCM_EC is printed at the end of <body>.
+        get checkoutValue() { return window.SCM_EC ? window.SCM_EC.checkoutValue : undefined; }
     };
 
     document.addEventListener('click', onClick, true);

@@ -36,15 +36,28 @@
     function isWithinLifetime(timestamp) {
         var age = Date.now() - Date.parse(timestamp);
         var lifetimeDays = Math.min(GCM.expiryDays > 0 ? GCM.expiryDays : MAX_LIFETIME_DAYS, MAX_LIFETIME_DAYS);
-        return isFinite(age) && age <= lifetimeDays * DAY_MS;
+        return isFinite(age) && age >= -DAY_MS && age <= lifetimeDays * DAY_MS;
+    }
+
+    // Signals whose denial makes an unstamped store a choice made before the cookieless notice.
+    var GOOGLE_SIGNALS = ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization'];
+    var COOKIELESS_STAMP_KEY = '__cl';
+
+    // With cookieless measurement on, only a store the banner stamped (or one that grants all
+    // four Google signals) was made knowing about the pings; the visitor is asked once more.
+    function madeBeforeCookielessNotice(store) {
+        if (!GCM.cookieless || store[COOKIELESS_STAMP_KEY] === 1) { return false; }
+        var payload = buildPayload(store);
+        return GOOGLE_SIGNALS.some(function (sig) { return payload[sig] !== 'granted'; });
     }
 
     function storeIsValid(store) {
         if (!store || typeof store !== 'object' || Array.isArray(store)) { return false; }
         if (store.__ts !== undefined && !isWithinLifetime(store.__ts)) { return false; }
-        return CATS.every(function (cat) {
+        var complete = CATS.every(function (cat) {
             return cat.required || Object.prototype.hasOwnProperty.call(store, cat.id);
         });
+        return complete && !madeBeforeCookielessNotice(store);
     }
 
     if (!storeIsValid(stored)) { stored = null; }

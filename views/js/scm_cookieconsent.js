@@ -21,6 +21,8 @@
     var JSON_TYPE = 'application/json';
     var DAY_MS = 86400000;
     var MAX_LIFETIME_DAYS = 365;
+    var COOKIELESS_STAMP_KEY = '__cl';
+    var GOOGLE_SIGNALS = ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization'];
     var CHOICE_PAGE_LANDING = 'landing';
     var CHOICE_PAGE_LATER = 'later';
 
@@ -106,14 +108,30 @@
             lsRemove();
             return null;
         }
-        return store;
+        return madeBeforeCookielessNotice(store) ? null : store;
     }
 
     /** Same rule as the head bootstrap: the lifetime is capped at one year whatever the setting says. */
     function isWithinLifetime(timestamp) {
         var age = Date.now() - Date.parse(timestamp);
         var lifetimeDays = Math.min(config.expiryDays > 0 ? config.expiryDays : MAX_LIFETIME_DAYS, MAX_LIFETIME_DAYS);
-        return isFinite(age) && age <= lifetimeDays * DAY_MS;
+        return isFinite(age) && age >= -DAY_MS && age <= lifetimeDays * DAY_MS;
+    }
+
+    function cookielessMeasurementOn() {
+        return !!(window.SCM_GCM && window.SCM_GCM.config && window.SCM_GCM.config.cookieless);
+    }
+
+    /** Same rule as the head bootstrap: an unstamped store that denies a Google signal predates the cookieless notice. */
+    function madeBeforeCookielessNotice(store) {
+        if (!cookielessMeasurementOn() || store[COOKIELESS_STAMP_KEY] === 1) { return false; }
+        return GOOGLE_SIGNALS.some(function (signal) { return !signalGranted(store, signal); });
+    }
+
+    function signalGranted(store, signal) {
+        return config.categories.some(function (cat) {
+            return (cat.signals || []).indexOf(signal) !== -1 && (cat.required || !!store[cat.id]);
+        });
     }
 
     /**
@@ -141,6 +159,7 @@
     function writeConsentStore(store) {
         // Stamp the consent so we know WHEN it was given (audit trail / TTL)
         store.__ts = new Date().toISOString();
+        if (cookielessMeasurementOn()) { store[COOKIELESS_STAMP_KEY] = 1; }
         persistConsentStore(store);
     }
 

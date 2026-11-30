@@ -211,6 +211,8 @@
 
     function isAttachmentUrl(url) {
         if (/[?&]controller=attachment(&|$)/.test(url.search)) { return true; }
+        // PrestaShop 9.2 friendly route attachment/{id}-{rewrite}, optionally under a language prefix.
+        if (/\/attachment\/[0-9]+-[^\/]*$/.test(url.path)) { return true; }
         return /\/attachment$/.test(url.path) && /[?&]id_attachment=/.test(url.search);
     }
 

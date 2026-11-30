@@ -845,7 +845,7 @@ test.describe('Admin consent register', () => {
   test('an unknown banner version shows the not-found message', async () => {
     await openRecords();
     const token = await recordsToken();
-    await admin.goto(`${configureUrl}&scm_tab=records&scm_banner_version=${MISSING_VERSION}&scm_records_token=${token}`);
+    await admin.goto(`${configureUrl}&scm_tab=records&scm_banner_version=${MISSING_VERSION}&token=${token}&scm_records_token=${token}`);
     await expect(admin.locator('#scm-records-tab')).toContainText(MSG_VERSION_UNKNOWN);
   });
 
@@ -972,7 +972,7 @@ test.describe('Admin consent register', () => {
     expect(count(RECORD_TABLE, `consent_id='${LOOKUP_ID}'`), 'the POST with a valid token removes the records').toBe(0);
 
     insertRecord({ consentId: LOOKUP_ID, at: '2026-11-01 10:00:00' });
-    await admin.goto(`${configureUrl}&scm_tab=records&scm_record_delete_id=${LOOKUP_ID}&submitScmDeleteConsentRecords=1&scm_records_token=${token}`);
+    await admin.goto(`${configureUrl}&scm_tab=records&scm_record_delete_id=${LOOKUP_ID}&submitScmDeleteConsentRecords=1&token=${token}&scm_records_token=${token}`);
     expect(count(RECORD_TABLE, `consent_id='${LOOKUP_ID}'`), 'a GET with the same token removes nothing').toBe(1);
   });
 
@@ -981,7 +981,7 @@ test.describe('Admin consent register', () => {
     await openRecords();
     const token = await recordsToken();
     expect(token, 'the tab offers a token').toBeTruthy();
-    await admin.goto(`${configureUrl}&scm_tab=records&scm_record_delete_id=${LOOKUP_ID}&submitScmDeleteConsentRecords=1&scm_records_token=${token}`);
+    await admin.goto(`${configureUrl}&scm_tab=records&scm_record_delete_id=${LOOKUP_ID}&submitScmDeleteConsentRecords=1&token=${token}&scm_records_token=${token}`);
     expect(count(RECORD_TABLE, `consent_id='${LOOKUP_ID}'`)).toBe(1);
   });
 
@@ -1029,7 +1029,7 @@ test.describe('Admin consent register', () => {
   test('a GET with the retention parameters changes nothing', async () => {
     await openRecords();
     const token = await recordsToken();
-    await admin.goto(`${configureUrl}&scm_tab=records&${RETENTION_KEY}=48&submitScmConsentRetention=1&scm_records_token=${token}`);
+    await admin.goto(`${configureUrl}&scm_tab=records&${RETENTION_KEY}=48&submitScmConsentRetention=1&token=${token}&scm_records_token=${token}`);
     expect(configValue(RETENTION_KEY)).toBe('24');
   });
 });

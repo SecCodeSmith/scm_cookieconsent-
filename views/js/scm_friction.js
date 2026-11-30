@@ -769,7 +769,11 @@
 
     function cannotBeOrdered(productData) {
         if (flagIsSet(productData.allow_oosp)) { return false; }
-        return hasQuantity(productData) ? Number(productData.quantity) <= 0 : isUnavailable(productData);
+        if (hasQuantity(productData)) { return Number(productData.quantity) <= 0; }
+        // Without a quantity, PrestaShop 9 also says "unavailable" when more than the stock is wanted; only the minimal quantity proves it is sold out.
+        var wanted = Number(productData.quantity_wanted) || 1;
+        var minimal = Number(productData.minimal_quantity) || 1;
+        return isUnavailable(productData) && wanted <= minimal;
     }
 
     function onUpdatedProduct() {

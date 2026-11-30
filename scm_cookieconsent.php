@@ -30,6 +30,7 @@ require_once dirname(__FILE__) . '/classes/ScmConsentRecordRequest.php';
 require_once dirname(__FILE__) . '/classes/ScmSameOriginPolicy.php';
 require_once dirname(__FILE__) . '/classes/ScmPurchaseLedger.php';
 require_once dirname(__FILE__) . '/classes/ScmPurchaseValue.php';
+require_once dirname(__FILE__) . '/classes/ScmBinaryFlag.php';
 require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
 
 class Scm_Cookieconsent extends Module
@@ -1238,20 +1239,26 @@ class Scm_Cookieconsent extends Module
             return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
         }
 
-        $wait       = (int) Tools::getValue(self::CONFIG_PREFIX . 'GCM_WAIT_MS');
-        $cookieless = $this->postedString(self::GCM_COOKIELESS_KEY);
-
+        $wait = (int) Tools::getValue(self::CONFIG_PREFIX . 'GCM_WAIT_MS');
         if ($wait < 0 || $wait > 10000) {
             return $this->displayError($this->l('Czas oczekiwania (wait_for_update) musi być w zakresie 0–10000 ms.'));
         }
 
-        if ($cookieless !== '0' && $cookieless !== '1') {
-            return $this->displayError($this->l('Pomiar bez plików cookie przyjmuje tylko wartości TAK lub NIE. Nic nie zostało zapisane.'));
+        try {
+            $values = [
+                'GCM_ENABLED'          => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_ENABLED')),
+                'GCM_URL_PASSTHROUGH'  => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_URL_PASSTHROUGH')),
+                'GCM_ADS_REDACTION'    => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_ADS_REDACTION')),
+                'GCM_SECURITY_GRANTED' => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_SECURITY_GRANTED')),
+                'GCM_COOKIELESS'       => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_COOKIELESS')),
+            ];
+        } catch (InvalidArgumentException $e) {
+            return $this->displayError($this->l('Przełączniki Consent Mode przyjmują tylko wartości TAK lub NIE. Nic nie zostało zapisane.'));
         }
 
-        $fields = ['GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_COOKIELESS', 'GCM_SECURITY_GRANTED'];
-        foreach ($fields as $f) {
-            Configuration::updateValue(self::CONFIG_PREFIX . $f, Tools::getValue(self::CONFIG_PREFIX . $f), true);
+        $values['GCM_WAIT_MS'] = $wait;
+        foreach ($values as $key => $value) {
+            Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
 
         return $this->displayConfirmation($this->l('Ustawienia Google Consent Mode v2 zostały zapisane.'));

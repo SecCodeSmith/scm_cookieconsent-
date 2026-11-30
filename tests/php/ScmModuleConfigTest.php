@@ -25,6 +25,25 @@ final class ScmModuleConfigTest extends TestCase
         return (string) file_get_contents($path);
     }
 
+    /** @dataProvider consentModeFlagKeyProvider */
+    public function testTheConsentModeSavePassesEachFlagThroughTheBinaryFlagWhitelist($key)
+    {
+        $source = self::source('scm_cookieconsent.php');
+
+        $this->assertMatchesRegularExpression('/function saveGcm\(\).*?ScmBinaryFlag::fromPosted\([^;]*' . $key . '/s', $source);
+    }
+
+    public function consentModeFlagKeyProvider()
+    {
+        return [
+            'enabled' => ['GCM_ENABLED'],
+            'url passthrough' => ['GCM_URL_PASSTHROUGH'],
+            'ads redaction' => ['GCM_ADS_REDACTION'],
+            'security storage granted' => ['GCM_SECURITY_GRANTED'],
+            'cookieless' => ['GCM_COOKIELESS'],
+        ];
+    }
+
     public function testTheModuleVersionIs240()
     {
         $this->assertMatchesRegularExpression('/\$this->version\s*=\s*\'2\.4\.0\'/', self::source('scm_cookieconsent.php'));

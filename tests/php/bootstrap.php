@@ -24,6 +24,7 @@ foreach ([
     'ScmSameOriginPolicy',
     'ScmConsentRecordRequest',
     'ScmPurchaseValue',
+    'ScmBinaryFlag',
 ] as $scmConsentClass) {
     $scmConsentFile = __DIR__ . '/../../classes/' . $scmConsentClass . '.php';
     if (is_file($scmConsentFile)) {

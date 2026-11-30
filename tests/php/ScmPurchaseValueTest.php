@@ -102,6 +102,10 @@ final class ScmPurchaseValueTest extends TestCase
                 self::totals(['total_discounts_tax_excl' => 130.0]),
                 0.0, 28.03, 21.87,
             ],
+            'a free-shipping order whose discounts stay below the shipping price never lifts the value above the products total' => [
+                self::totals(['total_discounts_tax_excl' => 10.0, 'free_shipping_applied' => true]),
+                100.0, 28.03, 0.0,
+            ],
             'a free-shipping order whose other discounts exceed the products is clamped at zero' => [
                 self::totals(['total_discounts_tax_excl' => 21.87 + 150.0, 'free_shipping_applied' => true]),
                 0.0, 28.03, 0.0,

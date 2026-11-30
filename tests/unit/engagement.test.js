@@ -186,6 +186,22 @@ const LINK_INFO = [
     },
   },
   {
+    name: 'attachment through the PrestaShop 9.2 friendly route',
+    href: 'https://shop.test/pl/attachment/3-data-sheet',
+    expected: {
+      internal: true, link_domain: 'shop.test', link_url: 'https://shop.test/pl/attachment/3-data-sheet',
+      file_extension: null, isAttachment: true,
+    },
+  },
+  {
+    name: '/attachment/ path without a numeric id is not an attachment',
+    href: 'https://shop.test/pl/attachment/data-sheet',
+    expected: {
+      internal: true, link_domain: 'shop.test', link_url: 'https://shop.test/pl/attachment/data-sheet',
+      file_extension: null, isAttachment: false,
+    },
+  },
+  {
     name: '/attachment path without id_attachment is not an attachment',
     href: 'https://shop.test/pl/attachment',
     expected: {

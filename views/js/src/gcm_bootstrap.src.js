@@ -498,6 +498,40 @@
         first.parentNode.insertBefore(s, first);
     }
 
+    // A config that runs only because of cookieless measurement must not carry the page address
+    // as is: order keys and reset tokens live in the query. Only the ad click parameters stay,
+    // the referrer is cut to its origin.
+    var CLICK_PARAMETERS = ['gclid', 'gbraid', 'wbraid', 'dclid'];
+    var CLICK_PARAMETER_PREFIX = 'utm_';
+
+    function isClickParameter(pair) {
+        var name = pair.split('=')[0];
+        return CLICK_PARAMETERS.indexOf(name) !== -1 || name.indexOf(CLICK_PARAMETER_PREFIX) === 0;
+    }
+
+    function clickParametersOfQuery(query) {
+        return query.replace(/^\?/, '').split('&').filter(isClickParameter).join('&');
+    }
+
+    function referrerOrigin(referrer) {
+        var link = document.createElement('a');
+        link.href = referrer;
+        return /^https?:$/.test(link.protocol) ? link.protocol + '//' + link.host + '/' : '';
+    }
+
+    function cookielessPageParams() {
+        var where = window.location;
+        var clicks = clickParametersOfQuery(where.search);
+        var params = { page_location: where.origin + where.pathname + (clicks ? '?' + clicks : '') };
+        var origin = document.referrer ? referrerOrigin(document.referrer) : '';
+        if (origin) { params.page_referrer = origin; }
+        return params;
+    }
+
+    function bareConfig(id) { return function () { gtag('config', id); }; }
+
+    function cookielessConfig(id) { return function () { gtag('config', id, cookielessPageParams()); }; }
+
     // Idempotent (D1): remembers what this page already loaded, requests gtag.js / gtm.js at
     // most once and only adds a `config` for a newly granted id. With nothing granted it does
     // nothing — no request, no cookie, no cookieless ping.
@@ -535,7 +569,7 @@
                 });
             }
 
-            var directTag = function (id) {
+            var directTag = function (id, ownSignal) {
                 if (!loaded.gtagjs) {
                     loaded.gtagjs = true;
                     if (!externalGtag) {
@@ -543,7 +577,7 @@
                         cmds.push(function () { gtag('js', new Date()); });
                     }
                 }
-                cmds.push(function () { gtag('config', id); });
+                cmds.push(isGranted(payload, ownSignal) ? bareConfig(id) : cookielessConfig(id));
             };
 
             if (hasGtm) {
@@ -552,8 +586,8 @@
             } else if ((TAGS.ga4Id || TAGS.adsId) && !TAGS.gtmId) {
                 // gtag.js direct — FALLBACK ONLY when no GTM container exists at all.
                 // Each category adds only its own config: analytics -> GA4, advertising -> Ads.
-                if (analytics && TAGS.ga4Id && !loaded.ga4) { loaded.ga4 = true; directTag(TAGS.ga4Id); }
-                if (ads && TAGS.adsId && !loaded.ads)       { loaded.ads = true;  directTag(TAGS.adsId); }
+                if (analytics && TAGS.ga4Id && !loaded.ga4) { loaded.ga4 = true; directTag(TAGS.ga4Id, 'analytics_storage'); }
+                if (ads && TAGS.adsId && !loaded.ads)       { loaded.ads = true;  directTag(TAGS.adsId, 'ad_storage'); }
                 if (loaded.ga4 || loaded.ads) { mode.ecommerce = 'gtag'; }
                 if (loaded.ads) { mode.ads = 'gtag'; }
             }
@@ -562,7 +596,7 @@
             // gtag.js. Configures the AW id only (never GA4: no double-counting).
             if (ads && !loaded.ads && TAGS.adsForceDirect && TAGS.adsId) {
                 loaded.ads = true;
-                directTag(TAGS.adsId);
+                directTag(TAGS.adsId, 'ad_storage');
                 mode.ads = 'gtag';
             }
         }

@@ -58,7 +58,7 @@ Default texts and default cookie categories ship in **Polish, English, German an
 | | |
 | --- | --- |
 | PrestaShop | 1.7.0+, 8.x, 9.x |
-| PHP | 7.1+ (8.1 – 8.4 on PrestaShop 9) |
+| PHP | 7.1+ (8.1 – 8.5 on PrestaShop 9) |
 | Theme | **any** theme — see "Theme independence" below |
 
 Front-office assets are loaded through the modern `registerStylesheet` / `registerJavascript` API with an automatic fallback to legacy `addCSS` / `addJS` on older installations.
@@ -435,6 +435,16 @@ The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4
 - **Counts:** the *Rejestr zgód* tab shows the record counts per action (`accept_all`, `reject_optional`, `save_selection`) and per page (`landing`, `later`, unknown) for a date range of at most 366 days. The table shows no single record.
 - **The counts are indicative.** Records come from the browser, so a visitor who is asked again is counted again, and an empty referrer counts as `landing`. The tab shows this note under the table.
 
+## Upgrade to 2.4.1
+
+2.4.1 makes the admin work on PrestaShop 9 and closes GET saves. No database change; no upgrade script.
+
+- **PrestaShop 9: saves work again.** On 9.x the back-office token changes on every page load, so the Conversions tab, the Consent Mode tab and the consent register actions answered *Nieprawidłowy token* even after a reload. The module now checks the token through PrestaShop's own token manager on 9.x and keeps the fixed-token check on 1.7 and 8.x. A wrong, missing or another employee's token is still rejected.
+- **Every change needs a POST from the module page with a valid token.** This covers the settings, texts, appearance, integrations, Consent Mode, conversions, categories, the consent register retention and deletion. A link (GET) changes nothing and shows *Nieprawidłowy token*, also with a valid token. The category buttons (enable all, disable all, restore defaults, active toggle, delete) are small forms now; they look and work as before.
+- **Out-of-stock on PrestaShop 9.** With stock quantities hidden, PrestaShop 9 leaves the quantity out of the product data. `view_out_of_stock` and the `out_of_stock` cart error now read its availability instead. Wanting more than the stock is not reported as sold out.
+- **Clear the cache after installing.** With *Smart cache for JavaScript* on (Advanced Parameters → Performance), PrestaShop keeps serving the old combined JavaScript until the cache is cleared.
+- Tested on PrestaShop 8.1.7, 9.1.5 and 9.2.1.
+
 ## Upgrade to 2.4.0 (BREAKING)
 
 **Breaking change:** the region setting of Consent Mode (`SCM_COOKIE_GCM_REGION`) is removed. The module sends one `default` for every visitor. The upgrade deletes the key, and a region value posted later is ignored.
@@ -443,7 +453,7 @@ The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4
 - The upgrade adds the column `choice_page` to the consent register. Older rows keep no value.
 - **Run the module upgrade right after deploying the files.** Between copying the 2.4.0 files and running the upgrade, the consent records endpoint answers `503`, because the new column is missing.
 - **Banner:** a tap or click on the overlay outside the banner no longer stores a choice, on phones too. The X button and Escape still reject on a first visit.
-- Other admin tabs still accept GET saves. A follow-up release closes that.
+- Other admin tabs still accepted GET saves in 2.4.0; 2.4.1 closes that.
 - Run PrestaShop 8.2.9 or 9.2.1 or later. Core advisories affect older releases; this module does not use the affected core paths.
 - Changing the value basis after the upgrade: see *Value basis (2.4.0)* above.
 

@@ -192,11 +192,19 @@
 
     function flagIsSet(value) { return value === true || !!Number(value); }
 
+    /** PrestaShop 9 leaves `quantity` out of the product data when stock display is off; `availability` then says it. */
+    function hasQuantity(productData) {
+        return productData.quantity !== undefined && productData.quantity !== null && productData.quantity !== '';
+    }
+
+    function isUnavailable(productData) { return productData.availability === 'unavailable'; }
+
     function classifyCartError(requestedQty, productData) {
         if (!productData) { return 'other'; }
         var minimal = Number(productData.minimal_quantity) || 1;
         if (requestedQty < minimal) { return 'minimum_quantity'; }
         if (flagIsSet(productData.allow_oosp)) { return 'other'; }
+        if (!hasQuantity(productData)) { return isUnavailable(productData) ? 'out_of_stock' : 'other'; }
         var stock = Number(productData.quantity);
         if (stock <= 0 || requestedQty > stock) { return 'out_of_stock'; }
         return 'other';
@@ -760,7 +768,8 @@
     }
 
     function cannotBeOrdered(productData) {
-        return Number(productData.quantity) <= 0 && !flagIsSet(productData.allow_oosp);
+        if (flagIsSet(productData.allow_oosp)) { return false; }
+        return hasQuantity(productData) ? Number(productData.quantity) <= 0 : isUnavailable(productData);
     }
 
     function onUpdatedProduct() {

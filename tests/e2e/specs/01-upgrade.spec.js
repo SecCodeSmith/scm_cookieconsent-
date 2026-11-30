@@ -314,7 +314,7 @@ const KEPT_CONSENT_ID = '0123456789abcdef0123456789abcdef';
 const KEPT_BANNER_VERSION = 'fedcba9876543210';
 const KEPT_RATE_KEY = 'fedcba9876543210fedcba9876543210';
 const KEPT_RATE_WINDOW = 1700000040;
-const RECORD_COLUMNS = ['id_record', 'id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version'];
+const RECORD_COLUMNS = ['id_record', 'id_shop', 'consent_id', 'recorded_at', 'action', 'granted', 'banner_version', 'choice_page'];
 
 const tableExists = (table) => sql(`SHOW TABLES LIKE '${table}'`).length === 1;
 const dropConsentTables = () => CONSENT_TABLES.forEach((table) => sql(`DROP TABLE IF EXISTS ${table}`));

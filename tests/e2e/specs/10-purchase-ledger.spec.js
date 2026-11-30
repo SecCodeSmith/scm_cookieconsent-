@@ -248,7 +248,7 @@ test.describe('order confirmation page', () => {
     const row = ledgerRow(order.idOrder);
     expect(row.emitted).toBe(true);
     expect(row.emittedState).toBe(paidState);
-    expect(row.valueBasis).toBe('gross_total');
+    expect(row.valueBasis).toBe(configValue('SCM_COOKIE_VALUE_BASIS'));
     expect(row.reference).toBe(order.reference);
   });
 

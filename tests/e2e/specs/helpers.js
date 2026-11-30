@@ -362,10 +362,12 @@ async function fillAddress(page, { postcode = '00-001', phone = '', expectDelive
     await confirm.click();
     return;
   }
+  // A slow address POST can take longer than one attempt; once the delivery step is current the button is gone, so no re-click.
+  const deliveryStep = page.locator('#checkout-delivery-step.-current');
   await expect(async () => {
-    await confirm.click({ timeout: 3000 });
-    await expect(page.locator('#checkout-delivery-step.-current')).toBeVisible({ timeout: 5000 });
-  }).toPass({ timeout: 30_000 });
+    if (!(await deliveryStep.isVisible())) { await confirm.click({ timeout: 15_000 }); }
+    await expect(deliveryStep).toBeVisible({ timeout: 5000 });
+  }).toPass({ timeout: 40_000 });
 }
 
 /** Fill the address step (Poland) without submitting it. */
@@ -547,7 +549,9 @@ async function checkoutBankWireOrder(page, emailPrefix = 'e2e-order', { phone = 
   await chooseCarrier(page, 'My carrier');
   await page.locator('input[name="payment-option"][data-module-name="ps_wirepayment"]').check();
   await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
-  if (beforePlacing) { await beforePlacing(); }
+  // The page data island and the page's own tag requests come at the end of the document; let them finish before the callback
+  // reads SCM_EC or marks the request log.
+  if (beforePlacing) { await page.waitForLoadState('networkidle'); await beforePlacing(); }
   await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
   await page.waitForURL(/order-confirmation/);
   const [row] = sql('SELECT id_order, reference, current_state FROM ps_orders ORDER BY id_order DESC LIMIT 1');

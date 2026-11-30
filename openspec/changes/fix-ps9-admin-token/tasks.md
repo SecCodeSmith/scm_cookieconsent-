@@ -13,6 +13,6 @@
 
 ## 3. Verification and release
 
-- [ ] 3.1 Full suites: unit, PHPUnit, drift, `php -l` on 7.4, 8.1, 8.4, 8.5; e2e on 8.1.7 and on 9.1.5, every failure on 9.1.5 fixed here.
-- [ ] 3.2 Red team authz on the diff; verifier on a fresh clone (both PrestaShop versions).
-- [ ] 3.3 README (supported versions, 2.4.1 note), `graphify update .`, zip 2.4.1 in dist, 2.4.0 zip to dist-superseded.
+- [x] 3.1 Full suites: unit, PHPUnit, drift, `php -l` on 7.4, 8.1, 8.4, 8.5; e2e on 8.1.7 and on 9.1.5, every failure on 9.1.5 fixed here.
+- [x] 3.2 Red team authz on the diff; verifier on a fresh clone (both PrestaShop versions).
+- [x] 3.3 README (supported versions, 2.4.1 note), `graphify update .`, zip 2.4.1 in dist, 2.4.0 zip to dist-superseded.

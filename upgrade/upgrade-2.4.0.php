@@ -66,10 +66,10 @@ function scm_upgrade_2_4_0_schema_is_complete($table)
 
 function scm_upgrade_2_4_0_has_choice_page_column($table)
 {
-    return (bool) Db::getInstance()->executeS('SHOW COLUMNS FROM `' . $table . "` LIKE 'choice_page'");
+    return (bool) Db::getInstance()->executeS('SHOW COLUMNS FROM `' . $table . "` LIKE 'choice_page'", true, false);
 }
 
 function scm_upgrade_2_4_0_has_counts_index($table)
 {
-    return (bool) Db::getInstance()->executeS('SHOW INDEX FROM `' . $table . "` WHERE Key_name = 'idx_counts'");
+    return (bool) Db::getInstance()->executeS('SHOW INDEX FROM `' . $table . "` WHERE Key_name = 'idx_counts'", true, false);
 }

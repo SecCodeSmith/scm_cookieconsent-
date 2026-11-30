@@ -809,22 +809,59 @@ class Scm_Cookieconsent extends Module
         return $output;
     }
 
+    const STATE_CHANGING_SUBMITS = array(
+        'submitScmSettings', 'submitScmTexts', 'submitScmAppearance', 'submitScmGcm', 'submitScmIntegrations',
+        'submitScmConversions', 'submitScmAddCategory', 'submitScmEditCategory',
+        'submitScmConsentRetention', 'submitScmDeleteConsentRecords',
+    );
+    const STATE_CHANGING_PARAMETERS = array(
+        'scm_delete_category', 'scm_toggle_active', 'scm_reseed_defaults', 'scm_bulk_enable', 'scm_bulk_disable',
+    );
+
     /** Runs the save, delete, toggle and bulk actions of the current request; returns their messages. */
     private function handleRequestActions()
     {
+        if ($this->requestAsksForStateChange()) {
+            if (!$this->requestIsPost() || !$this->adminPageTokenIsValid()) {
+                return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            }
+
+            return $this->runStateChangingActions() . $this->handleRecordsActions();
+        }
+
+        return $this->handleRecordsActions();
+    }
+
+    private function requestAsksForStateChange()
+    {
+        foreach (self::STATE_CHANGING_SUBMITS as $submit) {
+            if (Tools::isSubmit($submit)) {
+                return true;
+            }
+        }
+        foreach (self::STATE_CHANGING_PARAMETERS as $parameter) {
+            $value = Tools::getValue($parameter);
+            if ($value !== false && $value !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function runStateChangingActions()
+    {
         $output = '';
 
-        // POST handlers
         if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
         if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
         if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
-        if (Tools::isSubmit('submitScmGcm') && $this->requestIsPost()) { $output .= $this->saveGcm(); }
+        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
         if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
-        if (Tools::isSubmit('submitScmConversions') && $this->requestIsPost()) { $output .= $this->saveConversions(); }
+        if (Tools::isSubmit('submitScmConversions')) { $output .= $this->saveConversions(); }
         if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
         if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
 
-        // GET handlers
         if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
         if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
             $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
@@ -838,7 +875,7 @@ class Scm_Cookieconsent extends Module
         if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
         if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
 
-        return $output . $this->handleRecordsActions();
+        return $output;
     }
 
     /* -------- consent register (tab "Rejestr zgód") -------- */

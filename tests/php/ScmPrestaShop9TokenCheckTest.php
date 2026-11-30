@@ -271,4 +271,13 @@ final class ScmPrestaShop9TokenCheckTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $stack->mainRequestCalls);
         $this->assertFalse($check('sub-request-token'), 'the token of another request is not the request token');
     }
+
+    public function testRejectsWithoutAskingTheManagerWhenThereIsNoMainRequest()
+    {
+        $manager = new ScmPrestaShop9TokenCheckFakeUserTokenManager(new ScmPrestaShop9TokenCheckFakeRequest([]), true);
+        $check = new ScmPrestaShop9TokenCheck($manager, new ScmPrestaShop9TokenCheckFakeRequestStack(null));
+
+        $this->assertFalse($check(self::POSTED));
+        $this->assertSame(0, $manager->calls);
+    }
 }

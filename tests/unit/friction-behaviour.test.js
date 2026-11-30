@@ -654,6 +654,15 @@ test('Unavailable combination without a quantity: once per combination per page 
   assert.equal(eventsOf(page, 'view_out_of_stock').length, 1);
 });
 
+test('Wanting more than the stock without a quantity in the product data emits nothing', () => {
+  // PrestaShop 9 also says "unavailable" when the wanted quantity exceeds the stock (OOSP off); the product itself can be ordered.
+  const page = loadFriction({ pageName: 'product', html: productDetailsHtml(combinationWithoutQuantity(1, false), 1) });
+  page.ready();
+  switchTo(page, combinationWithoutQuantity(1, true, { quantity_wanted: 3, minimal_quantity: 1 }));
+
+  assert.equal(eventsOf(page, 'view_out_of_stock').length, 0);
+});
+
 test('Available combination without a quantity emits nothing', () => {
   const page = loadFriction({ pageName: 'product', html: productDetailsHtml(combinationWithoutQuantity(1, false), 1) });
   page.ready();

@@ -4,7 +4,7 @@
  *
  * Removes the regional scoping setting (the bootstrap now sends one default for every visitor), keeps the
  * gross purchase value an upgraded shop reported before (a new install starts on the net products value),
- * switches cookieless measurement off and adds the choice_page column to the consent register. The step is
+ * switches cookieless measurement off and adds the choice_page column and the counts index to the consent register. The step is
  * idempotent: a second run changes nothing.
  *
  * @author    SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl>
@@ -30,7 +30,7 @@ function upgrade_module_2_4_0($module)
         Configuration::updateValue(Scm_Cookieconsent::GCM_COOKIELESS_KEY, 0);
     }
 
-    return scm_upgrade_2_4_0_add_choice_page_column();
+    return scm_upgrade_2_4_0_add_choice_page_column() && scm_upgrade_2_4_0_add_counts_index();
 }
 
 function scm_upgrade_2_4_0_add_choice_page_column()
@@ -52,4 +52,25 @@ function scm_upgrade_2_4_0_add_choice_page_column()
 function scm_upgrade_2_4_0_has_choice_page_column($table)
 {
     return (bool) Db::getInstance()->executeS('SHOW COLUMNS FROM `' . $table . "` LIKE 'choice_page'");
+}
+
+function scm_upgrade_2_4_0_add_counts_index()
+{
+    $table = _DB_PREFIX_ . Scm_Cookieconsent::TABLE_CONSENT_RECORD;
+
+    if (!scm_upgrade_2_4_0_has_counts_index($table)) {
+        $added = Db::getInstance()->execute(
+            'ALTER TABLE `' . $table . '` ADD INDEX `idx_counts` (`id_shop`, `recorded_at`, `action`, `choice_page`)'
+        );
+        if (!$added) {
+            return false;
+        }
+    }
+
+    return scm_upgrade_2_4_0_has_counts_index($table);
+}
+
+function scm_upgrade_2_4_0_has_counts_index($table)
+{
+    return (bool) Db::getInstance()->executeS('SHOW INDEX FROM `' . $table . "` WHERE Key_name = 'idx_counts'");
 }

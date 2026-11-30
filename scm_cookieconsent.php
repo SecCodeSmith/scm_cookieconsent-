@@ -380,7 +380,8 @@ class Scm_Cookieconsent extends Module
             ' . "`choice_page`    ENUM('landing','later') NULL DEFAULT NULL," . '
             PRIMARY KEY (`id_record`),
             KEY `idx_consent` (`id_shop`, `consent_id`),
-            KEY `idx_recorded` (`id_shop`, `recorded_at`)
+            KEY `idx_recorded` (`id_shop`, `recorded_at`),
+            KEY `idx_counts` (`id_shop`, `recorded_at`, `action`, `choice_page`)
             ' . $tail,
             'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_BANNER_VERSION . '` (
             `banner_version` CHAR(16) NOT NULL,

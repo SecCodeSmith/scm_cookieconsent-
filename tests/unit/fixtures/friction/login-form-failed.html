@@ -1,0 +1,25 @@
+<section id="main">
+  <header class="page-header"><h1>Log in to your account</h1></header>
+  <section id="content" class="page-content">
+    <section class="login-form">
+      <form id="login-form" action="https://shop.test/login?back=my-account" method="post">
+        <section>
+          <input type="hidden" name="back" value="my-account">
+          <div class="form-group row">
+            <label class="col-md-3 form-control-label required">Email</label>
+            <div class="col-md-6"><input class="form-control" name="email" type="email" value="" required></div>
+          </div>
+          <div class="form-group row">
+            <label class="col-md-3 form-control-label required">Password</label>
+            <div class="col-md-6"><input class="form-control" name="password" type="password" value="" required></div>
+          </div>
+          <div class="help-block"><ul><li class="alert alert-danger">Authentication failed.</li></ul></div>
+        </section>
+        <footer class="form-footer text-sm-center clearfix">
+          <input type="hidden" name="submitLogin" value="1">
+          <button id="submit-login" class="btn btn-primary" data-link-action="sign-in" type="submit">Sign in</button>
+        </footer>
+      </form>
+    </section>
+  </section>
+</section>

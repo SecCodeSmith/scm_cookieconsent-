@@ -24,3 +24,13 @@ config_*.inc.php
 # E2E test output
 test-results/
 playwright-report/
+
+# Unit test dependencies
+tests/unit/node_modules/
+
+# Local red-team reports (never committed)
+build/red-team/
+
+# PHP test tooling lives under tests/php so the module copy and the zip never carry it
+tests/php/vendor/
+tests/php/.phpunit.result.cache

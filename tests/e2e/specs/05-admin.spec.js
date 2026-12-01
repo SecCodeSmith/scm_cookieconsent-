@@ -1,11 +1,11 @@
 // Task 3.5 - the back-office module configuration renders without Smarty/PHP errors
 // and shows the updated GA4 documentation (Integrations list, GTM how-to, GDPR help tab).
-const { test, expect, sql } = require('./helpers');
+const { test, expect, sql, adminPath } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
 
-const ADMIN = '/admin-e2e/';
+const ADMIN = adminPath();
 const ERROR_RE = /(Smarty|Fatal error|Parse error|Uncaught|Warning:|Notice:|Deprecated:|Undefined (variable|index|array key)|SmartyException|Syntax error|Whoops|500 Internal)/i;
 
 let page;

@@ -1,0 +1,15 @@
+{
+    "name": "scm/cookieconsent",
+    "description": "Development tooling for the scm_cookieconsent PrestaShop module",
+    "type": "prestashop-module",
+    "license": "proprietary",
+    "require-dev": {
+        "phpunit/phpunit": "9.6.33"
+    },
+    "config": {
+        "platform": {
+            "php": "7.3.0"
+        },
+        "sort-packages": true
+    }
+}

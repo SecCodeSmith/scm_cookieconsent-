@@ -1,0 +1,11 @@
+{
+  "name": "scm-cookieconsent-unit-tests",
+  "private": true,
+  "description": "Browser-side unit tests for the storefront scripts (jsdom).",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "30.1.3"
+  }
+}

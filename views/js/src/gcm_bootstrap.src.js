@@ -23,9 +23,45 @@
     var stored = null;
     var m = document.cookie.match(/(?:^|;)\s*scm_consent=([^;]*)/);
     if (m) { try { stored = JSON.parse(decodeURIComponent(m[1])); } catch (e) {} }
-    if (!stored) {
+    if (!m || !m[1]) {
         try { stored = JSON.parse(window.localStorage.getItem('scm_consent')); } catch (e) {}
     }
+
+    // A stored choice counts only while it is a complete object within its lifetime (same rule
+    // as the banner script): a stale or incomplete one is no choice. Cookie and mirror are left
+    // alone here, the banner clears the mirror and the next save overwrites both.
+    var DAY_MS = 86400000;
+    var MAX_LIFETIME_DAYS = 365;
+
+    function isWithinLifetime(timestamp) {
+        var age = Date.now() - Date.parse(timestamp);
+        var lifetimeDays = Math.min(GCM.expiryDays > 0 ? GCM.expiryDays : MAX_LIFETIME_DAYS, MAX_LIFETIME_DAYS);
+        return isFinite(age) && age >= -DAY_MS && age <= lifetimeDays * DAY_MS;
+    }
+
+    // Signals whose denial makes an unstamped store a choice made before the cookieless notice.
+    var GOOGLE_SIGNALS = ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization'];
+    var COOKIELESS_STAMP_KEY = '__cl';
+
+    // With cookieless measurement on, only a store the banner stamped (or one that grants all
+    // four Google signals) was made knowing about the pings; the visitor is asked once more.
+    function madeBeforeCookielessNotice(store) {
+        if (!GCM.cookieless || store[COOKIELESS_STAMP_KEY] === 1) { return false; }
+        var payload = buildPayload(store);
+        return GOOGLE_SIGNALS.some(function (sig) { return payload[sig] !== 'granted'; });
+    }
+
+    function storeIsValid(store) {
+        if (!store || typeof store !== 'object' || Array.isArray(store)) { return false; }
+        if (store.__ts !== undefined && !isWithinLifetime(store.__ts)) { return false; }
+        var complete = CATS.every(function (cat) {
+            return cat.required || Object.prototype.hasOwnProperty.call(store, cat.id);
+        });
+        return complete && !madeBeforeCookielessNotice(store);
+    }
+
+    if (!storeIsValid(stored)) { stored = null; }
+    var choiceMade = stored !== null;
 
     // === 3. Project categories onto the 7 v2 signals (OR-combined grants) ===
     function buildPayload(store) {
@@ -42,6 +78,7 @@
     }
 
     var initial = buildPayload(stored);
+    var currentPayload = copyOf(initial);
 
     // Expose for the banner JS to reuse
     window.SCM_GCM = {
@@ -50,26 +87,51 @@
         ready: false
     };
 
+    // Current consent state for other scripts (friction/engagement listeners).
+    window.SCM_GCM.granted = function (signal) { return currentPayload[signal] === 'granted'; };
+
+    var consentSubscribers = [];
+    window.SCM_GCM.onConsent = function (fn) {
+        if (typeof fn === 'function') { consentSubscribers.push(fn); }
+    };
+    var consentGeneration = 0;
+
+    // Rethrow later so a failing third-party sink is visible but cannot
+    // interrupt the rest of the consent propagation.
+    function isolated(fn, arg) {
+        try { fn(arg); } catch (e) { window.setTimeout(function () { throw e; }, 0); }
+    }
+
+    function copyOf(payload) {
+        var copy = {};
+        for (var k in payload) {
+            if (Object.prototype.hasOwnProperty.call(payload, k)) { copy[k] = payload[k]; }
+        }
+        return copy;
+    }
+
+    // One failing subscriber must not break consent propagation to the rest.
+    // A subscriber that calls update() bumps the generation: stale payloads
+    // are then not delivered to the remaining subscribers.
+    function notifyConsentSubscribers(payload) {
+        var generation = consentGeneration;
+        consentSubscribers.slice().forEach(function (fn) {
+            if (generation !== consentGeneration) { return; }
+            isolated(function () { fn(copyOf(payload)); });
+        });
+    }
+
     // === 4. Consent Mode v2 default — MUST precede any Google tag ===
     if (GCM.enabled) {
         var defaults = {};
         GCM.signals.forEach(function (sig) { defaults[sig] = initial[sig]; });
         if (GCM.waitMs && GCM.waitMs > 0) { defaults.wait_for_update = GCM.waitMs; }
 
-        if (GCM.region && GCM.region.length) {
-            // Region-scoped: only listed countries get denied-by-default
-            gtag('consent', 'default', Object.assign({}, defaults, { region: GCM.region }));
+        gtag('consent', 'default', defaults);
 
-            // Outside the listed region — full grant (no consent required by law)
-            var grants = {};
-            GCM.signals.forEach(function (sig) { grants[sig] = 'granted'; });
-            gtag('consent', 'default', grants);
-        } else {
-            gtag('consent', 'default', defaults);
-        }
-
-        // Privacy-preserving extras
-        if (GCM.adsRedaction)   { gtag('set', 'ads_data_redaction', true); }
+        // Privacy-preserving extras. Redaction is not applied while cookieless pings are on:
+        // the pings are the measurement and redaction would blank their click identifiers.
+        if (GCM.adsRedaction && !GCM.cookieless) { gtag('set', 'ads_data_redaction', true); }
         if (GCM.urlPassthrough) { gtag('set', 'url_passthrough',    true); }
 
         // Returning visitor: also push an UPDATE. External marketing modules
@@ -112,6 +174,107 @@
         }
     }
 
+    // === 5b. Microsoft Clarity — no request until analytics_storage is granted ===
+    // Withdrawal sends clarity('stop'), NOT consent(false) / consentv2 denied:
+    // Clarity restarts cookieless tracking 250 ms after a denied consent, so
+    // data would keep flowing after withdrawal. update() runs this branch
+    // BEFORE gtag('consent','update'): Clarity's Google Consent Mode listener
+    // would otherwise send consentv2 denied first. Once stopped, that
+    // listener's consentv2 returns early.
+    var CLARITY_COOKIES = ['_clck', '_clsk'];
+    var CLARITY_OFF = 0, CLARITY_RUNNING = 1, CLARITY_STOPPED = 2;
+    var clarityState = CLARITY_OFF;
+    var clarityAdStorage = '';
+
+    function claritySend() {
+        if (typeof window.clarity === 'function') { window.clarity.apply(window, arguments); }
+    }
+
+    function installClarityStub() {
+        window.clarity = function () {
+            (window.clarity.q = window.clarity.q || []).push(arguments);
+        };
+    }
+
+    function injectClarityScript() {
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.clarity.ms/tag/' + encodeURIComponent(TAGS.clarityId);
+        var first = document.getElementsByTagName('script')[0];
+        first.parentNode.insertBefore(s, first);
+    }
+
+    function sendClarityConsent(payload) {
+        clarityAdStorage = payload.ad_storage;
+        claritySend('consentv2', { analytics_Storage: 'granted', ad_Storage: clarityAdStorage });
+    }
+
+    function claritySetPageType() { claritySend('set', 'page_type', TAGS.pageType || ''); }
+
+    // Bare host plus every parent domain of the hostname.
+    function clarityCookieDomains() {
+        var parts = window.location.hostname.split('.');
+        var domains = [''];
+        for (var i = 0; i < parts.length; i++) {
+            domains.push('; domain=' + parts.slice(i).join('.'));
+        }
+        return domains;
+    }
+
+    function deleteClarityCookies() {
+        clarityCookieDomains().forEach(function (domain) {
+            CLARITY_COOKIES.forEach(function (name) {
+                document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + domain;
+            });
+        });
+    }
+
+    function stopClarity() {
+        claritySend('stop');
+        clarityState = CLARITY_STOPPED;
+    }
+
+    function startClarity(payload) {
+        if (TAGS.clarityMask) {
+            document.documentElement.setAttribute('data-clarity-mask', 'true');
+        }
+        var alreadyPresent = typeof window.clarity === 'function';
+        if (!alreadyPresent) { installClarityStub(); }
+        sendClarityConsent(payload);
+        claritySetPageType();
+        if (!alreadyPresent && !document.querySelector('script[src^="https://www.clarity.ms/tag/"]')) {
+            injectClarityScript();
+        }
+        clarityState = CLARITY_RUNNING;
+    }
+
+    function restartClarity(payload) {
+        claritySend('start');
+        sendClarityConsent(payload);
+        claritySetPageType();
+        clarityState = CLARITY_RUNNING;
+    }
+
+    function applyClarityConsent(payload) {
+        if (!TAGS.clarityId) { return; }
+        if (payload.analytics_storage === 'granted') {
+            if (clarityState === CLARITY_OFF) { startClarity(payload); }
+            else if (clarityState === CLARITY_STOPPED) { restartClarity(payload); }
+            else if (payload.ad_storage !== clarityAdStorage) { sendClarityConsent(payload); }
+        } else {
+            if (clarityState === CLARITY_RUNNING) { stopClarity(); }
+            // Idempotent: also clears cookies left by an earlier visit or a
+            // Clarity instance that ran before consent was withdrawn.
+            deleteClarityCookies();
+        }
+    }
+
+    window.SCM_GCM.clarity = function (name, prioritise) {
+        if (clarityState !== CLARITY_RUNNING) { return; }
+        claritySend('event', name);
+        if (prioritise === true) { claritySend('upgrade', name); }
+    };
+
     // === 6. Consent Mode "basic": tags load on a grant, events wait for it ===
     // Nothing optional is requested until the visitor (or a stored choice) has granted a
     // category that needs it (D1). Events raised earlier are kept in memory only: never
@@ -129,6 +292,12 @@
             if (isGranted(payload, ANY_TAG_SIGNALS[i])) { return true; }
         }
         return false;
+    }
+
+    // With cookieless measurement the Google tag also loads after a reject, with denied signals;
+    // before any choice nothing loads either way.
+    function measurementAllowed(payload) {
+        return tagGrant(payload) || (!!GCM.cookieless && choiceMade);
     }
 
     // Once-guard recorded at DELIVERY time (D4). Storage blocked: in-memory fallback.
@@ -160,7 +329,7 @@
     // advertising grant has loaded the Ads config. In GTM mode the conversion is the container's.
     function dispatchPurchase(p) {
         dispatchTrack('purchase', p);
-        if (window.SCM_GCM.mode.ads === 'gtag' && TAGS.adsId && TAGS.adsConversionLabel) {
+        if (adsConversionPermitted() && TAGS.adsId && TAGS.adsConversionLabel) {
             gtag('event', 'conversion', {
                 send_to:        TAGS.adsId + '/' + TAGS.adsConversionLabel,
                 value:          p.value,
@@ -168,6 +337,68 @@
                 transaction_id: p.transaction_id
             });
         }
+    }
+
+    // The cart id is the tail of the begin_checkout once-key; 0 or unparsable means no id, and
+    // without it Google Ads cannot de-duplicate the conversion, so none is sent.
+    var BEGIN_CHECKOUT_KEY_PREFIX = 'scm_begin_';
+
+    function checkoutTransactionId(onceKey) {
+        if (!onceKey || onceKey.indexOf(BEGIN_CHECKOUT_KEY_PREFIX) !== 0) { return ''; }
+        var cartId = parseInt(onceKey.substring(BEGIN_CHECKOUT_KEY_PREFIX.length), 10);
+        return cartId > 0 ? 'checkout-' + cartId : '';
+    }
+
+    // Delivered checkouts whose conversion waits for the advertising grant (memory only, like pending).
+    var checkoutsAwaitingAds = [];
+
+    function moduleSendsCheckoutConversion() {
+        return !!(TAGS.adsId && TAGS.adsCheckoutLabel && (!TAGS.gtmId || TAGS.adsForceDirect));
+    }
+
+    // Same ad_storage rule as the purchase conversion; runs only when begin_checkout was delivered.
+    function dispatchCheckoutConversion(p, onceKey) {
+        dispatchTrack('begin_checkout', p);
+        if (!moduleSendsCheckoutConversion() || !checkoutTransactionId(onceKey)) { return; }
+        if (adsConversionPermitted()) { sendCheckoutConversion(p, onceKey); }
+        else {
+            checkoutsAwaitingAds.push([p, onceKey]);
+            if (checkoutsAwaitingAds.length > QUEUE_CAP) { checkoutsAwaitingAds.shift(); }
+        }
+    }
+
+    // mode.ads stays 'gtag' after a partial withdrawal, so the current grants are checked too.
+    function adsConversionGranted(payload) {
+        return isGranted(payload, 'ad_storage') && isGranted(payload, 'ad_user_data');
+    }
+
+    // The conversion ping carries no personal data (no user_data), so with cookieless measurement
+    // a made choice is enough; any personal-data field stays behind SCM_GCM.userDataAllowed().
+    function adsConversionPermitted() {
+        if (window.SCM_GCM.mode.ads !== 'gtag') { return false; }
+        return GCM.cookieless ? choiceMade : adsConversionGranted(currentPayload);
+    }
+
+    function flushCheckoutsAwaitingAds() {
+        if (!adsConversionPermitted()) { return; }
+        var waiting = checkoutsAwaitingAds;
+        checkoutsAwaitingAds = [];
+        waiting.forEach(function (w) { sendCheckoutConversion(w[0], w[1]); });
+    }
+
+    // The server supplies a basis-adjusted value under net_products; absent, the event value stands.
+    function checkoutConversionValue(p) {
+        var served = window.SCM_ECOM && window.SCM_ECOM.checkoutValue;
+        return typeof served === 'number' && isFinite(served) ? served : p.value;
+    }
+
+    function sendCheckoutConversion(p, onceKey) {
+        gtag('event', 'conversion', {
+            send_to:        TAGS.adsId + '/' + TAGS.adsCheckoutLabel,
+            value:          checkoutConversionValue(p),
+            currency:       p.currency,
+            transaction_id: checkoutTransactionId(onceKey)
+        });
     }
 
     // Non-ecommerce GA4 events (login, sign_up, search): same mode and queue
@@ -185,12 +416,25 @@
         window.dataLayer.push(obj);
     }
 
+    // Shopping steps shown in Clarity: the event name only, never an order reference or a value.
+    var CLARITY_SHOPPING_STEPS = [
+        'view_item', 'add_to_cart', 'begin_checkout', 'add_shipping_info', 'add_payment_info', 'purchase'
+    ];
+
+    function reportShoppingStep(name) {
+        if (CLARITY_SHOPPING_STEPS.indexOf(name) !== -1) { window.SCM_GCM.clarity(name, false); }
+    }
+
     // entry = [kind, a, b, guardKey]
     function deliver(q) {
         if (!once(q[3])) { return; }
-        if (q[0] === 'purchase') { dispatchPurchase(q[1]); }
+        if (q[0] === 'purchase') { dispatchPurchase(q[1]); reportShoppingStep('purchase'); }
         else if (q[0] === 'event') { dispatchFlat(q[1], q[2]); }
-        else { dispatchTrack(q[1], q[2]); }
+        else {
+            if (q[1] === 'begin_checkout') { dispatchCheckoutConversion(q[2], q[3]); }
+            else { dispatchTrack(q[1], q[2]); }
+            reportShoppingStep(q[1]);
+        }
     }
 
     function submit(entry) {
@@ -212,12 +456,38 @@
         submit(['purchase', payload, null, guardKey]);
     };
 
+    window.SCM_GCM.adsAllowed = function () {
+        return adsConversionPermitted();
+    };
+
+    // The only gate for any user_data field: unlike the conversion permission it never opens by a mere choice.
+    window.SCM_GCM.userDataAllowed = function () {
+        return isGranted(currentPayload, 'ad_user_data');
+    };
+
+    function moduleSendsPaidConversion() {
+        return !!(TAGS.adsId && TAGS.adsPaidLabel && (!TAGS.gtmId || TAGS.adsForceDirect));
+    }
+
+    // Payment-complete conversion: the server already decided "paid" and spent the once-per-order claim.
+    window.SCM_GCM.paidConversion = function (c) {
+        if (!c || !moduleSendsPaidConversion() || !adsConversionPermitted()) { return false; }
+        gtag('event', 'conversion', {
+            send_to:        TAGS.adsId + '/' + TAGS.adsPaidLabel,
+            value:          c.value,
+            currency:       c.currency,
+            transaction_id: c.transaction_id
+        });
+        return true;
+    };
+
     // A grant exists and its tag has been started: deliver the page's queued events in order.
     function becomeReady() {
         window.SCM_GCM.ready = true;
         var queue = pending;
         pending = [];
         queue.forEach(deliver);
+        flushCheckoutsAwaitingAds();
     }
 
     function loadScript(src) {
@@ -227,6 +497,43 @@
         var first = document.getElementsByTagName('script')[0];
         first.parentNode.insertBefore(s, first);
     }
+
+    // A config that runs only because of cookieless measurement must not carry the page address
+    // as is: order keys and reset tokens live in the query. Only the ad click parameters and the
+    // named campaign tags stay (an exact list, so an invented utm_* cannot carry an e-mail address),
+    // the referrer is cut to its origin.
+    var CLICK_PARAMETERS = [
+        'gclid', 'gbraid', 'wbraid', 'dclid',
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
+        'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic'
+    ];
+
+    function isClickParameter(pair) {
+        return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1;
+    }
+
+    function clickParametersOfQuery(query) {
+        return query.replace(/^\?/, '').split('&').filter(isClickParameter).join('&');
+    }
+
+    function referrerOrigin(referrer) {
+        var link = document.createElement('a');
+        link.href = referrer;
+        return /^https?:$/.test(link.protocol) ? link.protocol + '//' + link.host + '/' : '';
+    }
+
+    function cookielessPageParams() {
+        var where = window.location;
+        var clicks = clickParametersOfQuery(where.search);
+        var params = { page_location: where.origin + where.pathname + (clicks ? '?' + clicks : '') };
+        var origin = document.referrer ? referrerOrigin(document.referrer) : '';
+        if (origin) { params.page_referrer = origin; }
+        return params;
+    }
+
+    function bareConfig(id) { return function () { gtag('config', id); }; }
+
+    function cookielessConfig(id) { return function () { gtag('config', id, cookielessPageParams()); }; }
 
     // Idempotent (D1): remembers what this page already loaded, requests gtag.js / gtm.js at
     // most once and only adds a `config` for a newly granted id. With nothing granted it does
@@ -240,9 +547,14 @@
         var cmds = [];
         var mode = window.SCM_GCM.mode;
 
-        if (GCM.enabled && tagGrant(payload)) {
-            var analytics = isGranted(payload, 'analytics_storage');
-            var ads       = isGranted(payload, 'ad_storage');
+        if (GCM.enabled && measurementAllowed(payload)) {
+            // Cookieless: the Google tag is configured for every id, its signals stay denied.
+            var analytics = isGranted(payload, 'analytics_storage') || !!GCM.cookieless;
+            var ads       = isGranted(payload, 'ad_storage') || !!GCM.cookieless;
+
+            // A gtag.js another module already requested: reuse it, never request a second one.
+            var externalGtag = !loaded.gtagjs
+                && !!document.querySelector('script[src*="googletagmanager.com/gtag/js?"]');
 
             // Runtime dedup: other modules print their snippets after this bootstrap, so
             // the check runs here (DOMContentLoaded or later), not when the script executes.
@@ -260,24 +572,25 @@
                 });
             }
 
-            var directTag = function (id) {
+            var directTag = function (id, ownSignal) {
                 if (!loaded.gtagjs) {
                     loaded.gtagjs = true;
-                    loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id));
-                    cmds.push(function () { gtag('js', new Date()); });
+                    if (!externalGtag) {
+                        loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id));
+                        cmds.push(function () { gtag('js', new Date()); });
+                    }
                 }
-                cmds.push(function () { gtag('config', id); });
+                cmds.push(isGranted(payload, ownSignal) ? bareConfig(id) : cookielessConfig(id));
             };
 
             if (hasGtm) {
                 mode.ecommerce = 'gtm';
                 mode.ads = 'container';
-            } else if ((TAGS.ga4Id || TAGS.adsId) && !TAGS.gtmId
-                && (loaded.gtagjs || !document.querySelector('script[src*="googletagmanager.com/gtag/js?"]'))) {
+            } else if ((TAGS.ga4Id || TAGS.adsId) && !TAGS.gtmId) {
                 // gtag.js direct — FALLBACK ONLY when no GTM container exists at all.
                 // Each category adds only its own config: analytics -> GA4, advertising -> Ads.
-                if (analytics && TAGS.ga4Id && !loaded.ga4) { loaded.ga4 = true; directTag(TAGS.ga4Id); }
-                if (ads && TAGS.adsId && !loaded.ads)       { loaded.ads = true;  directTag(TAGS.adsId); }
+                if (analytics && TAGS.ga4Id && !loaded.ga4) { loaded.ga4 = true; directTag(TAGS.ga4Id, 'analytics_storage'); }
+                if (ads && TAGS.adsId && !loaded.ads)       { loaded.ads = true;  directTag(TAGS.adsId, 'ad_storage'); }
                 if (loaded.ga4 || loaded.ads) { mode.ecommerce = 'gtag'; }
                 if (loaded.ads) { mode.ads = 'gtag'; }
             }
@@ -286,7 +599,7 @@
             // gtag.js. Configures the AW id only (never GA4: no double-counting).
             if (ads && !loaded.ads && TAGS.adsForceDirect && TAGS.adsId) {
                 loaded.ads = true;
-                directTag(TAGS.adsId);
+                directTag(TAGS.adsId, 'ad_storage');
                 mode.ads = 'gtag';
             }
         }
@@ -299,11 +612,19 @@
     // D2 order: tag requested, consent `update`, `scm_consent_update`, then the queue.
     window.SCM_GCM.update = function (storeObj) {
         var payload = buildPayload(storeObj);
-        var grant = tagGrant(payload);
-        var pushUpdate = function () { if (GCM.enabled) { gtag('consent', 'update', payload); } };
+        currentPayload = copyOf(payload);
+        consentGeneration++;
+        choiceMade = true;
+        var grant = measurementAllowed(payload);
+        // Clarity right before the consent update: its own Consent Mode listener would otherwise
+        // see the update first and send consentv2 denied.
+        var pushUpdate = function () {
+            isolated(applyClarityConsent, payload);
+            if (GCM.enabled) { gtag('consent', 'update', payload); }
+        };
 
         if (grant) { loadTags(payload, pushUpdate); } else { pushUpdate(); }
-        applyMetaConsent(payload);
+        isolated(applyMetaConsent, payload);
         // Custom event for GTM triggers (fire tags on consent change)
         window.dataLayer.push({ event: 'scm_consent_update', scm_consent: payload });
 
@@ -314,13 +635,15 @@
             window.SCM_GCM.ready = false;
             pending = [];
         }
+        if (!GCM.cookieless && !adsConversionGranted(payload)) { checkoutsAwaitingAds = []; }
+        notifyConsentSubscribers(payload);
     };
 
     // === 8. Returning visitor with a stored grant — DOMContentLoaded ===
     // The default and the update are already in the dataLayer (head); load the tag the stored
     // choice allows, then deliver the events raised so far.
     function startFromStored() {
-        if (tagGrant(initial)) {
+        if (measurementAllowed(initial)) {
             loadTags(initial);
             becomeReady();
         }
@@ -332,6 +655,7 @@
         startFromStored();
     }
 
-    // === 9. Returning visitor with stored consent → apply Meta immediately ===
+    // === 9. Returning visitor with stored consent → apply Meta and Clarity immediately ===
     applyMetaConsent(initial);
+    applyClarityConsent(initial);
 }());

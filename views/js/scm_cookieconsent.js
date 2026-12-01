@@ -14,6 +14,17 @@
     'use strict';
 
     var COOKIE_NAME = 'scm_consent';
+    var CONSENT_ID_KEY = '__id';
+    var ID_PATTERN = /^[0-9a-f]{32}$/;
+    var VERSION_PATTERN = /^[0-9a-f]{16}$/;
+    var MAX_QUEUED_RECORDS = 10;
+    var JSON_TYPE = 'application/json';
+    var DAY_MS = 86400000;
+    var MAX_LIFETIME_DAYS = 365;
+    var COOKIELESS_STAMP_KEY = '__cl';
+    var GOOGLE_SIGNALS = ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization'];
+    var CHOICE_PAGE_LANDING = 'landing';
+    var CHOICE_PAGE_LATER = 'later';
 
     // Defaults only. The real config is injected by cookie_banner.tpl at the
     // END of <body> — i.e. AFTER this file (loaded in <head>) is evaluated —
@@ -41,7 +52,8 @@
     function readCookie(name) {
         var safe  = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         var match = document.cookie.match('(?:^|;)\\s*' + safe + '=([^;]*)');
-        return match ? decodeURIComponent(match[1]) : null;
+        if (!match) { return null; }
+        try { return decodeURIComponent(match[1]); } catch (e) { return null; }
     }
 
     function writeCookie(name, value, days) {
@@ -89,16 +101,37 @@
 
         var store;
         try { store = JSON.parse(raw); } catch (e) { return null; }
+        if (!store || typeof store !== 'object' || Array.isArray(store)) { return null; }
 
-        // localStorage never expires on its own — honour the consent TTL
-        if (store && store.__ts) {
-            var age = Date.now() - Date.parse(store.__ts);
-            if (isFinite(age) && age > config.expiryDays * 86400000) {
-                lsRemove();
-                return null;
-            }
+        // localStorage never expires on its own; an unparsable timestamp cannot be aged, so it does not count either
+        if (store.__ts !== undefined && !isWithinLifetime(store.__ts)) {
+            lsRemove();
+            return null;
         }
-        return store;
+        return madeBeforeCookielessNotice(store) ? null : store;
+    }
+
+    /** Same rule as the head bootstrap: the lifetime is capped at one year whatever the setting says. */
+    function isWithinLifetime(timestamp) {
+        var age = Date.now() - Date.parse(timestamp);
+        var lifetimeDays = Math.min(config.expiryDays > 0 ? config.expiryDays : MAX_LIFETIME_DAYS, MAX_LIFETIME_DAYS);
+        return isFinite(age) && age >= -DAY_MS && age <= lifetimeDays * DAY_MS;
+    }
+
+    function cookielessMeasurementOn() {
+        return !!(window.SCM_GCM && window.SCM_GCM.config && window.SCM_GCM.config.cookieless);
+    }
+
+    /** Same rule as the head bootstrap: an unstamped store that denies a Google signal predates the cookieless notice. */
+    function madeBeforeCookielessNotice(store) {
+        if (!cookielessMeasurementOn() || store[COOKIELESS_STAMP_KEY] === 1) { return false; }
+        return GOOGLE_SIGNALS.some(function (signal) { return !signalGranted(store, signal); });
+    }
+
+    function signalGranted(store, signal) {
+        return config.categories.some(function (cat) {
+            return (cat.signals || []).indexOf(signal) !== -1 && (cat.required || !!store[cat.id]);
+        });
     }
 
     /**
@@ -117,12 +150,145 @@
         return true;
     }
 
-    function writeConsentStore(store) {
-        // Stamp the consent so we know WHEN it was given (audit trail / TTL)
-        store.__ts = new Date().toISOString();
+    function persistConsentStore(store) {
         var json = JSON.stringify(store);
         writeCookie(COOKIE_NAME, json, config.expiryDays);
         lsSet(json);
+    }
+
+    function writeConsentStore(store) {
+        // Stamp the consent so we know WHEN it was given (audit trail / TTL)
+        store.__ts = new Date().toISOString();
+        if (cookielessMeasurementOn()) { store[COOKIELESS_STAMP_KEY] = 1; }
+        persistConsentStore(store);
+    }
+
+    /** The consent ID kept next to the choice, or null when absent or malformed. */
+    function consentIdOf(store) {
+        var id = store ? store[CONSENT_ID_KEY] : null;
+        return typeof id === 'string' && ID_PATTERN.test(id) ? id : null;
+    }
+
+    /**
+     * Keep the ID the server issued. Unlike writeConsentStore this leaves __ts alone:
+     * it is the time of the choice, not of the answer.
+     */
+    function storeConsentId(id) {
+        var store = readConsentStore();
+        if (!store) { return; }
+        store[CONSENT_ID_KEY] = id;
+        persistConsentStore(store);
+        refreshConsentIdBlock();
+    }
+
+    /* ===== Consent record (proof of the choice, sent to the shop) ===== */
+
+    var recordQueue = [];
+    var recordInFlight = false;
+
+    function bannerAttribute(name) { return banner ? banner.getAttribute(name) : null; }
+
+    /** Ids of the optional categories switched on in the saved store, ascending, as numbers. */
+    function grantedIds(store) {
+        var ids = [];
+        config.categories.forEach(function (cat) {
+            if (!cat.required && store[cat.id]) { ids.push(parseInt(cat.id, 10)); }
+        });
+        return ids.sort(function (a, b) { return a - b; });
+    }
+
+    /** 'later' when the visitor arrived from another page of this shop, else 'landing'. Only this label is sent, never the referrer. */
+    function choicePage() {
+        var referrer = document.referrer;
+        if (!referrer) { return CHOICE_PAGE_LANDING; }
+        var link = document.createElement('a');
+        link.href = referrer;
+        return link.protocol + '//' + link.host === window.location.origin ? CHOICE_PAGE_LATER : CHOICE_PAGE_LANDING;
+    }
+
+    /** The ID is read when the record is sent, so a queued record carries the ID the earlier answer brought. */
+    function recordBody(item) {
+        var body = {};
+        var id = consentIdOf(readConsentStore());
+        if (id) { body.consent_id = id; }
+        body.action = item.action;
+        body.granted = item.granted;
+        body.banner_version = bannerAttribute('data-banner-version');
+        body.choice_page = item.choicePage;
+        return JSON.stringify(body);
+    }
+
+    /** Only a well-formed consent_id changes anything; every other answer is ignored. */
+    function handleRecordAnswer(answer) {
+        if (answer && typeof answer.consent_id === 'string' && ID_PATTERN.test(answer.consent_id)) {
+            storeConsentId(answer.consent_id);
+        }
+    }
+
+    function finishRecord(answer) {
+        try { handleRecordAnswer(answer); } catch (e) {}
+        recordInFlight = false;
+        sendNextRecord();
+    }
+
+    function sendWithFetch(url, body) {
+        window.fetch(url, {
+            method: 'POST',
+            keepalive: true,
+            credentials: 'same-origin',
+            headers: { 'Content-Type': JSON_TYPE },
+            body: body
+        }).then(function (response) {
+            return response.status === 200 ? response.json() : null;
+        }).then(finishRecord, function () { finishRecord(null); });
+    }
+
+    function sendWithXhr(url, body) {
+        var xhr = new XMLHttpRequest();
+        var done = false;
+        function finish(answer) {
+            if (done) { return; }
+            done = true;
+            finishRecord(answer);
+        }
+        xhr.open('POST', url, true);
+        xhr.setRequestHeader('Content-Type', JSON_TYPE);
+        xhr.onload = function () {
+            var answer = null;
+            if (xhr.status === 200) {
+                try { answer = JSON.parse(xhr.responseText); } catch (e) {}
+            }
+            finish(answer);
+        };
+        xhr.onerror = function () { finish(null); };
+        xhr.send(body);
+    }
+
+    function sendNextRecord() {
+        if (recordInFlight || !recordQueue.length) { return; }
+        var item = recordQueue.shift();
+        recordInFlight = true;
+        try {
+            var url = bannerAttribute('data-record-url');
+            var body = recordBody(item);
+            if (typeof window.fetch === 'function') { sendWithFetch(url, body); } else { sendWithXhr(url, body); }
+        } catch (e) {
+            finishRecord(null);
+        }
+    }
+
+    function recordIsConfigured() {
+        return !!bannerAttribute('data-record-url') && VERSION_PATTERN.test(bannerAttribute('data-banner-version') || '');
+    }
+
+    /** Never throws into the caller: a failed record is not an error for the visitor. */
+    function queueRecord(action, store) {
+        try {
+            if (!recordIsConfigured()) { return; }
+            recordQueue.push({ action: action, granted: grantedIds(store), choicePage: choicePage() });
+            if (recordQueue.length > MAX_QUEUED_RECORDS) { recordQueue.shift(); }
+            sendNextRecord();
+        } catch (e) {}
     }
 
     /* ===== Google Consent Mode v2 — delegate to bootstrap ===== */
@@ -241,6 +407,16 @@
         try { t.focus({ preventScroll: true }); } catch (e) { try { t.focus(); } catch (e2) {} }
     }
 
+    /** The settings screen shows the consent ID only once one is stored. */
+    function refreshConsentIdBlock() {
+        var block = document.getElementById('scm-consent-id-block');
+        var line  = document.getElementById('scm-consent-id');
+        if (!block || !line) { return; }
+        var id = consentIdOf(readConsentStore());
+        line.textContent = id ? (line.getAttribute('data-label') || '') + ' ' + id : '';
+        setHidden(block, !id);
+    }
+
     /** Show one screen at once (no motion): swap the visible block and move the dialog's label. */
     function setScreen(name, focus) {
         currentScreen = name;
@@ -251,6 +427,7 @@
         banner.setAttribute('aria-labelledby', name === 'settings' ? 'scm-settings-title' : 'scm-banner-title');
         banner.setAttribute('aria-describedby', name === 'settings' ? 'scm-settings-desc' : 'scm-banner-desc');
         orderActions();
+        refreshConsentIdBlock();
         banner.scrollTop = 0;
         if (focus) { focusTitle(name); }
     }
@@ -446,11 +623,14 @@
     /* ===== Finalize ===== */
 
     /** The consent logic runs at once on the click; only the closing motion follows (hideBanner). */
-    function finalizeConsent(store) {
+    function finalizeConsent(store, action) {
+        var id = consentIdOf(readConsentStore());
+        if (id) { store[CONSENT_ID_KEY] = id; }
         writeConsentStore(store);
         pushConsentUpdate(store);
         purgeRejectedCookies(store);
         hideBanner(true);
+        queueRecord(action, store);
     }
 
     /** Restore the switches to the saved choice (all off when there is none). */
@@ -466,7 +646,7 @@
     }
 
     /**
-     * Close (X), overlay click and Escape on the first screen:
+     * Close (X) and Escape on the first screen:
      *  - first decision (no stored consent) -> reject optional, per UODO closing
      *    a banner without a choice cannot be treated as consent;
      *  - editing an existing decision -> just dismiss, the saved choice stays.
@@ -479,7 +659,7 @@
             hideBanner(true);
         } else {
             setAllOptional(false);
-            finalizeConsent(getToggleState());
+            finalizeConsent(getToggleState(), 'reject_optional');
         }
     }
 
@@ -509,7 +689,9 @@
     /* ===== Public status API ===== */
 
     function getStatus() {
+        resolveConfig();
         var stored = readConsentStore();
+        if (!isStoreComplete(stored)) { stored = null; }
         var perCategory = {};
         var perSignal = {};
 
@@ -529,6 +711,7 @@
         return {
             hasConsent: !!stored,
             timestamp:  stored ? (stored.__ts || null) : null,
+            consentId:  consentIdOf(stored),
             categories: perCategory,
             signals:    perSignal,
             raw:        stored
@@ -608,7 +791,7 @@
 
         function acceptAll() {
             setAllOptional(true);
-            finalizeConsent(getToggleState());
+            finalizeConsent(getToggleState(), 'accept_all');
         }
         ['scm-btn-accept-all', 'scm-btn-accept-settings'].forEach(function (id) {
             var b = document.getElementById(id);
@@ -618,7 +801,7 @@
         // Odrzuć opcjonalne: the same button on both screens, the same action
         function rejectAll() {
             setAllOptional(false);
-            finalizeConsent(getToggleState());
+            finalizeConsent(getToggleState(), 'reject_optional');
         }
         ['scm-btn-reject-all', 'scm-btn-reject-settings'].forEach(function (id) {
             var b = document.getElementById(id);
@@ -636,7 +819,7 @@
         var btnSave = document.getElementById('scm-btn-save');
         if (btnSave) {
             btnSave.addEventListener('click', function () {
-                finalizeConsent(getToggleState());
+                finalizeConsent(getToggleState(), 'save_selection');
             });
         }
 
@@ -661,10 +844,6 @@
         var btnClose = document.getElementById('scm-btn-close');
         if (btnClose) {
             btnClose.addEventListener('click', dismissBanner);
-        }
-
-        if (overlay) {
-            overlay.addEventListener('click', dismissBanner);
         }
 
         if (widget) {

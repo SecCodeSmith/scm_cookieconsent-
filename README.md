@@ -13,9 +13,15 @@ A professional cookie consent module for PrestaShop **1.7 / 8.x / 9.x** — comp
 | ✅ | Google Consent Mode v2 in **basic mode** (1.9.0) — `consent default` (all denied) is recorded, but no Google tag is requested until the visitor grants a category; `consent update` follows the choice |
 | ✅ | Automatic tag injection: **Google Tag Manager**, **Google Analytics 4**, **Google Ads** (gtag.js) — requested only after the matching consent, never before |
 | ✅ | **Google Ads purchase conversions** sent by the module itself (`conversion` event with `send_to`, value, currency, transaction_id) — in direct `gtag.js` mode, or alongside GTM with an opt-in switch |
+| ✅ | **Google Ads checkout-start conversion** (2.1.0, optional): a second `conversion` event sent once per cart when the checkout opens, with its own label — off until a label is set |
+| ✅ | **Google Ads payment-complete conversion** (2.2.0, optional): a third `conversion` event sent once per order only after the order is paid, with its own label — off until a label is set |
+| ✅ | **Cookieless measurement after a choice** (2.4.0, optional, off by default): after any choice, including a reject, Google receives denied-signal pings and sets no cookie — see *Cookieless measurement after a choice (2.4.0)* |
+| ✅ | **Value basis** (2.4.0): the purchase value is net products without VAT and shipping on new installs, or the gross total as before on upgraded shops (`SCM_COOKIE_VALUE_BASIS`) |
 | ✅ | **Meta Pixel** loaded only after marketing consent (`ad_storage=granted`) — zero requests to Meta before consent; `fbq consent grant/revoke` |
 | ✅ | `scm_consent_update` dataLayer event after every consent change — ready-made GTM trigger |
 | ✅ | **Full GA4 recommended event set** for shops: product lists and clicks, product views, cart, checkout steps (shipping, payment), purchase with vouchers, login, sign-up and search — no personal data |
+| ✅ | **GA4 friction and engagement events** (2.0.0): cart, voucher and form errors, rage and dead clicks, scroll depth, empty search and filter results, leads, click-to-contact, downloads — behaviour events only under analytics consent, no personal data |
+| ✅ | Optional **Microsoft Clarity** — loaded only after analytics consent, sensitive pages masked, withdrawal stops it, no identification |
 | ✅ | Three banner positions: bottom bar, centered modal, bottom-left panel |
 | ✅ | Active cookie removal on rejection (wildcard `*` support) |
 | ✅ | Configurable consent lifetime (default and maximum 365 days), JSON `scm_consent` cookie with `SameSite=Lax` |
@@ -36,22 +42,23 @@ Default texts and default cookie categories ship in **Polish, English, German an
 - **Cookie categories** store their name and description per language (`scm_cookie_categories_lang` table). The CRUD form in the **Cookie categories** tab shows one field per installed language; empty translations inherit the default-language value.
 - The front-office banner always renders in the visitor's current shop language.
 
-## Admin panel (7 tabs)
+## Admin panel (8 tabs)
 
 1. **Settings** — data controller (name, address, e-mail), privacy policy URL, consent lifetime, banner position, reopen widget visibility
 2. **Texts** — title, intro, all button labels, toggle labels and the legal footer — each editable per language
 3. **Cookie categories** — full CRUD with per-language name/description: add, edit, enable/disable, delete (required categories are protected)
 4. **Integrations** — GTM / GA4 / Google Ads / Meta Pixel IDs with format validation, the **Google Ads conversion label (purchase)** and a *send Ads conversions directly from the module* switch, plus a status table that tells you whether conversions are sent by the module, expected from your GTM container, or missing a label; the module injects the tags itself in the correct order
-5. **Consent Mode v2** — enable switch, `wait_for_update`, `url_passthrough`, `ads_data_redaction`, `security_storage`, regional scoping, signal map
-6. **Appearance** — brand colors (primary + accent) with instant preview
-7. **GDPR help** — compliance checklists, key legal bases, links to UODO, EUR-Lex, EDPB
+5. **Conversions** — the order states for which the purchase event is sent (see *Conversions and order states*)
+6. **Consent Mode v2** — enable switch, `wait_for_update`, `url_passthrough`, `ads_data_redaction`, `security_storage`, cookieless measurement after a choice (2.4.0), signal map
+7. **Appearance** — brand colors (primary + accent) with instant preview
+8. **GDPR help** — compliance checklists, key legal bases, links to UODO, EUR-Lex, EDPB
 
 ## Requirements
 
 | | |
 | --- | --- |
 | PrestaShop | 1.7.0+, 8.x, 9.x |
-| PHP | 7.1+ (8.1 – 8.4 on PrestaShop 9) |
+| PHP | 7.1+ (8.1 – 8.5 on PrestaShop 9) |
 | Theme | **any** theme — see "Theme independence" below |
 
 Front-office assets are loaded through the modern `registerStylesheet` / `registerJavascript` API with an automatic fallback to legacy `addCSS` / `addJS` on older installations.
@@ -100,6 +107,8 @@ gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', 
 // ... nothing is requested before a grant ...
 gtag('consent', 'update',  { analytics_storage: 'granted', ... });                       // after the choice
 ```
+
+Since 2.4.0 one `default` is sent for every visitor (there is no regional default). With the optional cookieless setting on, the Google tag also loads after a reject; see *Cookieless measurement after a choice (2.4.0)*.
 
 **Important:** if you enter IDs in the **Integrations** tab, the module loads the tags itself, and only after a grant — do not add the same tags manually. **GTM is the preferred path**: when a GTM container is configured (your own or from an external marketing module), direct `gtag.js` (GA4/Ads) is NOT loaded — configure GA4/Ads tags inside the GTM container instead. Direct `gtag.js` works only as a fallback when no GTM container exists.
 
@@ -180,6 +189,83 @@ Every ecommerce event except `view_item_list` and `select_item` carries `currenc
 
 Supported Consent Mode signals: `analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization`, `functionality_storage`, `personalization_storage`, `security_storage`.
 
+### GA4 friction and engagement events (2.0.0)
+
+The module sends the events below in addition to the events above. Like every other event they are delivered only after the visitor grants a category that loads a tag (Consent Mode basic, see above); until then they wait on the page and are dropped on a reject. Every event carries `page_type` (the storefront page name, such as `product`, `checkout` or `cart`). Optional parameters are left out when they have no value.
+
+In GTM and `none` mode the events use the flat shape `{ event, … }`, with no `ecommerce` key. In direct `gtag.js` mode each event is sent as `gtag('event', name, params)`. Only `add_to_wishlist` uses the ecommerce shape.
+
+**Shop-flow errors**
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `cart_error` | The shop refuses an add-to-cart or a cart quantity change | `error_type` (`out_of_stock`, `minimum_quantity` or `other`), `error_message`, `item_id`, `item_variant` (when a combination is selected) | flat |
+| `voucher_rejected` | The shop rejects a voucher code in the cart or checkout. The typed code is not sent. | `error_message` | flat |
+| `form_error` | A tracked form shows validation errors, or the browser blocks its submit as invalid. Once per failed submit. | `form_id`, `error_fields` (comma-separated field names), `error_count` | flat |
+| `shop_error` | A cart, checkout, login, registration, address, password or contact page is shown with an error. Once per page view. | `error_count`, `error_message` | flat |
+
+`form_id` is the form's `id`. On checkout steps it is the step id without `-step`, for example `checkout-addresses`. The search box is never tracked.
+
+**Behaviour friction** (only with analytics consent)
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `rage_click` | At least 3 clicks within 1 second, within 30 pixels. One event per burst and element, once per page view. | `element`, `click_count` | flat |
+| `dead_click` | A click on an image, or on an element with a pointer cursor, that changes nothing on the page within 1 second. At most 5 per page view. | `element` | flat |
+| `scroll_depth` | The first time the visitor reaches 25, 50, 75 and 100 % of the page height. Pages that fit the window send nothing. | `percent_scrolled` (`25`, `50`, `75` or `100`) | flat |
+| `form_abandon` | A tracked form was typed into, and the page was hidden or left without submitting it. Once per form per page view. | `form_id`, `last_field`, `fields_filled` | flat |
+
+`element` is the tag name, the id and up to two class names, for example `button#add-to-cart.btn`. Digits are replaced by `n`. No text is sent.
+
+**Empty results**
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `search_no_results` | The search results page has no products for a search term. Once per page view. E-mail-like tokens and runs of six or more digits in the term are sent as `[redacted]`. | `search_term` | flat |
+| `filter_no_results` | A facet filter or AJAX list update leaves no products. | `item_list_id`, `filter_query` (the facet query from the URL) | flat |
+| `view_out_of_stock` | A product page, or a combination the visitor switches to, is out of stock and cannot be ordered. Back-orders allowed: no event. | `item_id`, `item_name`, `item_variant` (when present) | flat |
+
+**Leads, contact and engagement**
+
+| Event | When | Parameters (besides `page_type`) | dataLayer |
+| --- | --- | --- | --- |
+| `generate_lead` | A contact form message was sent (`lead_source` `contact_form`), or a new newsletter subscription was made (`lead_source` `newsletter`). Once per lead. | `lead_source`, `form_location` (newsletter only: `footer`, `registration` or `other`) | flat |
+| `contact_click` | A click on a `tel:`, `mailto:` or `sms:` link, or on a WhatsApp or Messenger link | `method` (`phone`, `email`, `sms`, `whatsapp` or `messenger`), `link_location` (`header`, `footer`, `product`, `contact_page` or `other`) | flat |
+| `outbound_click` | A click on a link to another host. Not sent when the same click is `contact_click`, `share` or `document_download`. On masked pages only `link_domain` is sent. | `link_domain`, `link_url` (scheme, host and path only; not on masked pages) | flat |
+| `document_download` | A click on a link to a document file (`pdf`, `doc`, `docx`, `xls`, `xlsx`, `csv`, `ppt`, `pptx`, `odt`, `ods`, `txt`, `zip`, `rar`, `7z`) or on a product attachment | `file_extension` (`attachment` for product attachments), `file_name`, `link_url` (no query string; on masked pages only `file_extension`) | flat |
+| `select_content` | A product gallery thumbnail (`product_image`), the zoom or image modal (`product_zoom`), a product tab (`product_tab`) or a quick view opened from a list (`quick_view`). Once per content type and id per page view. | `content_type`, `content_id` (the tab id for `product_tab`, otherwise the product id), `item_id` | flat |
+| `share` | A click on a share button of the share-buttons module | `method` (for example `facebook`, `twitter`, `pinterest`), `content_type` (`product`), `item_id` | flat |
+| `add_to_wishlist` | The wishlist module confirms that a product was added. A failed or cancelled add sends nothing. | `currency`, `value` (when a price is known), `items` (one item in the shared item shape) | ecommerce pair: `{ ecommerce: null }`, then `{ event, ecommerce: { page_type, currency, value, items } }` |
+
+**Custom dimensions to register in GA4**
+
+These parameters are event-scoped. In GA4 open **Admin → Custom definitions** and register only the ones your reports need. GA4 limits how many event-scoped custom dimensions a property can have.
+
+- `page_type`, `error_type`, `error_message`, `form_id`, `error_fields`, `error_count`
+- `element`, `click_count`, `percent_scrolled`, `last_field`, `fields_filled`
+- `filter_query`, `lead_source`, `form_location`, `method`, `link_location`
+- `link_domain`, `link_url`, `file_extension`, `file_name`, `content_type`, `content_id`
+
+Numbers such as `click_count`, `error_count`, `fields_filled` and `percent_scrolled` can also be registered as custom metrics.
+
+**Tip:** mark `generate_lead` as a key event in GA4 (**Admin → Events**, *Mark as key event*). It is the event that counts contact forms and newsletter sign-ups as leads.
+
+**Privacy of friction and engagement events**
+
+- No value typed into a form is sent. The search term is the only typed text sent, as before.
+- Error messages are cleaned before they are sent. HTML entities are decoded and fullwidth characters are normalised first, so `&#64;` and `＠` are treated like `@`. The current values of text-like fields on the page are then replaced with `[redacted]` (3 characters or more, case-insensitive), e-mail addresses are replaced, and runs of six or more digits (with spaces or dashes) are replaced. The message is cut to 100 characters. The current field values are not used for search terms, but the e-mail and digit rules are applied to the search term in `search` and `search_no_results`.
+- On masked pages (checkout, order confirmation, account, order history and detail, guest tracking, contact, cart and module pages) link details are reduced. `outbound_click` sends only `link_domain`, and `document_download` sends only `file_extension`. Parcel numbers, e-mail addresses and customer file names in paths are not sent.
+- No e-mail address, phone number, customer, address or order id is sent. The visible text of a clicked element is not sent. Link URLs are sent without query string and fragment.
+- `rage_click`, `dead_click`, `scroll_depth` and `form_abandon` run only while the visitor's stored consent grants analytics. They start and stop when the consent changes, without a reload. Consent categories and the banner do not change.
+- A single page view sends at most 30 friction events and, with a separate cap, at most 30 engagement events. Events beyond a cap are dropped silently and are not sent to Clarity either.
+- Without the module's consent bootstrap (`SCM_GCM`) no friction or engagement event is sent at all. Nothing is pushed to the `dataLayer` directly, so no tag can run before a Consent Mode default exists.
+- **`dead_click` is a heuristic.** It guesses from the cursor style and from whether the page changed within 1 second. Decorative elements with a pointer cursor can produce events. Read it as a signal, together with Clarity recordings, not as an exact metric.
+- **`form_abandon` and GTM:** the event is sent when the page is hidden. A container tag may not finish sending it if the page closes first. In the GA4 tag in GTM set `transport_type` to `beacon`. In direct `gtag.js` mode GA4 already uses the beacon transport.
+- **`outbound_click` and `document_download` use their own names.** Enhanced measurement sends `click` for outbound links and `file_download` for downloads. Report on the module's events separately from those, and do not replace one with the other.
+- **`add_to_wishlist` needs blockwishlist 4.x or newer.** Older versions have no event bus that the module can listen to, so nothing is sent with them.
+- **Newsletter in the footer** can send the form without a page reload. In that case `generate_lead` is sent on the visitor's next storefront page view. A visitor who leaves the shop first is not counted.
+- **Themes:** the selectors are checked with the Classic and Hummingbird themes. Other themes get the generic rules (links, forms and the cart error hook), which may not match every element.
+
 ## Working with external marketing modules (GTM / TagConcierge / PS Marketing with Google)
 
 If another module already injects Google tags (e.g. **TagConcierge GTM**, **PS Marketing with Google**, Google Analytics modules), this module automatically:
@@ -222,7 +308,194 @@ The GA4 `purchase` event is still sent separately. Both are sent at most once pe
 
 **With a GTM container** the module stays hands-off by default: build the Ads conversion tag inside GTM with a *Custom Event* trigger on `purchase` and map `ecommerce.value`, `ecommerce.currency`, `ecommerce.transaction_id` from the data layer. If you prefer the module to send conversions itself, switch on *send Ads conversions directly from the module* — the module then loads `gtag.js` for the `AW-` ID next to the container and fires the conversion — and **remove the conversion tag from GTM**. Exactly one of the two must own the tag, otherwise every order is counted twice; the Integrations status table shows which one currently does.
 
-**Consent:** the conversion event is sent only when `ad_storage` is granted (since 1.9.0). With analytics granted and marketing not granted, the GA4 `purchase` is delivered and the conversion is not; in GTM mode the conversion belongs to the container (use the checklist above). With Consent Mode disabled no Google tag is loaded at all, so nothing is sent.
+**Consent:** the conversion event is sent only when `ad_storage` and `ad_user_data` are both granted at the moment of sending (`ad_storage` since 1.9.0, `ad_user_data` since 2.1.0); withdrawing either on the same page stops it. With analytics granted and marketing not granted, the GA4 `purchase` is delivered and the conversion is not; in GTM mode the conversion belongs to the container (use the checklist above). With Consent Mode disabled no Google tag is loaded at all, so nothing is sent.
+
+## Microsoft Clarity
+
+Microsoft Clarity records heatmaps and session recordings. The integration is optional and off by default.
+
+- **Set the ID:** in **Integrations → Microsoft Clarity — ID projektu** enter the project ID from the `clarity.ms/tag/…` address. It is 8 to 12 lowercase letters and digits. An empty value turns the integration off.
+- **Consent:** Clarity loads only after the visitor grants analytics consent (`analytics_storage`), either in the banner or from a stored choice. Until then the module makes no request to any `clarity.ms` host.
+- **Marketing consent:** without marketing consent Clarity runs without cookies, so each page view is its own session. With marketing consent Clarity also receives the `ad_storage` signal.
+- **Withdrawal:** when the visitor withdraws analytics consent, the module stops Clarity on the page. It does not restart Clarity in cookieless mode. It deletes the `_clck` and `_clsk` cookies. Later page views do not load Clarity.
+- **Leftover cookies:** whenever a Clarity ID is set and analytics consent is not granted, the module deletes any `_clck` and `_clsk` cookies left from an earlier visit. No Clarity request is made.
+- **Masked pages:** checkout, order confirmation, login and registration, password, my account, identity and addresses, order history and details, credit slips, vouchers, guest tracking, merchandise returns, contact, cart, and every module front-controller page are fully masked before Clarity loads. Other pages use Clarity's own masking of input fields.
+- **Set masking to Strict** in the Clarity dashboard.
+- **No identification:** the module never calls `identify`. No customer, e-mail, order or cart id is sent. The only custom tag is `page_type`.
+- **Stuck sessions:** the friction events are sent to Clarity as custom events with the same name. Events that report a problem also ask Clarity to keep the session recording (`upgrade`). `scroll_depth` is sent as a custom event only, without that request. `generate_lead` is sent as a custom event. Engagement events are not sent to Clarity. Events dropped by the cap are not sent.
+- **Shopping steps (2.4.0):** while Clarity runs, the module also sends `view_item`, `add_to_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info` and `purchase` to Clarity as custom events with the same name. Only the name is sent: no value, items, transaction or cart ID.
+- **Consent text and privacy policy:** the module does not change your consent settings. In the description of the analytics category and in the privacy policy, name Microsoft Clarity and its cookies `_clck` and `_clsk`.
+- **Audience:** do not use Clarity on sites aimed at people under 18.
+- **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
+- **Do not add Clarity in GTM as well.** If a Clarity tag is already on the page, from GTM or from the theme, the module does not load a second one. It sends its consent calls to the existing tag.
+
+## Google Ads checkout-start conversion (2.1.0)
+
+Optional second Google Ads conversion, sent when the visitor opens the checkout. It helps Smart Bidding on shops where few visitors finish a purchase.
+
+- **Setting:** Integrations tab, *Google Ads — etykieta konwersji (rozpoczęcie zakupu)* (`SCM_COOKIE_ADS_CHECKOUT_LABEL`). Enter only the part after the slash of `send_to`. The value is case-sensitive, 4 to 40 letters, digits, `_` or `-`, and needs the Google Ads ID. Empty (the default) turns the conversion off.
+- **What is sent:** after `begin_checkout`, a `conversion` event with `send_to: AW-ID/label`, the cart value, the currency and `transaction_id: checkout-<cart id>`. It is sent once per cart (the checkout reload guard of `begin_checkout`), only with advertising consent (`ad_storage` and `ad_user_data`), only when the cart id is known (without it Google Ads cannot de-duplicate the conversion, so none is sent), and only when the module is the Ads sender (no GTM, or *Konwersje Google Ads bezpośrednio z modułu* on). With a GTM container and direct sending off, create a tag in GTM with the trigger `begin_checkout` instead.
+- **Google Ads setup:** create a **separate** conversion action for it and set it as **Secondary** (*Dodatkowa*), so bidding keeps optimising for purchases. If the action is Primary, Ads would optimise for people who start a checkout.
+- **Double counting:** with GTM and direct sending both on, remove the Ads conversion tags (purchase and checkout start) from the container.
+- The Integrations status table shows the state under the Google Ads row: *wysyłane przez moduł*, *oczekiwane z kontenera GTM* or *wyłączone*.
+
+## Upgrade to 2.1.0
+
+- The upgrade adds the configuration key `SCM_COOKIE_ADS_CHECKOUT_LABEL` (empty, so the new conversion stays off) only when it is missing. Nothing else changes; existing labels, the purchase conversion and consent settings are untouched.
+- To use it, create the Secondary conversion action in Google Ads and enter its label in the Integrations tab.
+
+## Google Ads payment-complete conversion (2.2.0)
+
+Optional third Google Ads conversion, sent once per order **only when the order is paid**. It gives Smart Bidding a signal that excludes unpaid orders (a Tpay buyer returns to the confirmation page before the payment is confirmed).
+
+- **Setting:** Integrations tab, *Google Ads — etykieta konwersji (płatność zakończona)* (`SCM_COOKIE_ADS_PAID_LABEL`). Enter only the part after the slash of `send_to`. The value is case-sensitive, 4 to 40 letters, digits, `_` or `-`, and needs the Google Ads ID. Empty (the default) turns the conversion off. It is sent only when the module is the Ads sender (no GTM, or *Konwersje Google Ads bezpośrednio z modułu* on) and only with advertising consent (`ad_storage` and `ad_user_data`).
+- **Google Ads setup:** create a **Purchase** conversion action with transaction-specific values and set it as **Primary**. Set the purchase action and the checkout-start action as **Secondary** (*Dodatkowa*). If two of them are Primary, one order counts twice in bidding. With GTM and direct sending both on, remove all three Ads conversion tags from the container.
+- **What counts as paid:** PrestaShop's own definition. The order history contains an order status with the **Consider the associated order as validated** (paid) flag, for example *Payment accepted*, *Shipped* or *Delivered*. Check in the back office that the status your payment module (for example Tpay) sets on success has this flag. An order whose current status is on the Conversions block list (failed or cancelled) is never sent.
+- **How it works:** the confirmation page carries a signed token that expires after 15 minutes and a small script. While advertising consent is granted, the script asks the shop every 5 seconds whether the order is paid, for up to 3 minutes. When it is paid, the conversion is sent once with the order total (tax incl.), the currency and the order reference as `transaction_id`. The server marks the order, so reloads and other browsers send nothing more. A visitor without advertising consent sends no request and does not use up the order, so a later visit with consent can still report it.
+- **Limits:**
+  - A payment recorded more than 3 minutes after the buyer opened the page, or after the buyer closed it, is not counted. Opening the confirmation URL again waits again, but only while the order has checks left.
+  - Bank wire and cash on delivery are normally paid days later (or never in the shop), so they are not counted. The purchase conversion still records them.
+  - Each order accepts at most 60 status checks in total (36 per full wait), and none when the paid label is cleared. The orders before the emission start time (Conversions tab) are never sent.
+  - The 60 checks are shared by every tab and reload of the same order, so several open tabs use them up faster.
+  - The server marks the order as reported when it answers `paid`, before the browser sends the conversion. If the tab is closed or advertising consent is withdrawn at that moment, that order is not counted. Errors only ever under-count; an order is never counted twice.
+  - The token works for anyone who has it, for 15 minutes. It only reveals that order's total, currency and reference, which the confirmation page already shows. Consent is checked in the browser, not by the server.
+  - The signing secret is stored in the shop's configuration table, like other module settings. Anyone with database access can read it, but it only signs these status tokens.
+- **Endpoint:** `/module/scm_cookieconsent/paymentstatus`. POST only, with the form field `token`. It answers JSON `{"status":"pending"|"paid"|"done"|"stop"}` (`paid` adds `conversion`), 405 for other methods and 403 for an invalid, expired or unknown token. It answers with `Cache-Control: no-store` and never returns the token, the secret or another order's data. The signing secret (`SCM_COOKIE_PAYMENT_STATUS_SECRET`) is created at install or upgrade and is never shown in the back office.
+- The Integrations status table shows the state under the Google Ads row: *Płatność zakończona:* *wysyłane przez moduł*, *wymaga wysyłki bezpośredniej* or *wyłączone*.
+
+## Upgrade to 2.2.0
+
+- The upgrade adds, each only when missing: the configuration key `SCM_COOKIE_ADS_PAID_LABEL` (empty, so the new conversion stays off), the signing secret `SCM_COOKIE_PAYMENT_STATUS_SECRET`, and the columns `paid_emitted_at` and `paid_checks` of the purchase ledger table. Running it again changes nothing. Existing labels, ledger rows and consent settings are untouched.
+- To use it, create the Primary conversion action in Google Ads, set the other two Secondary, and enter its label in the Integrations tab. Rollback: clear the label, or install the 2.1.0 zip (the extra columns are harmless).
+
+## Consent records (2.3.0)
+
+The shop keeps a register of consent choices, so you can show what a visitor agreed to and when.
+
+- **What is stored:** one record per saved choice (accept all, reject optional, save selection, or a later change from the footer). A record holds the consent ID, the server time, the action (`accept_all`, `reject_optional` or `save_selection`), the optional categories switched on (`granted`) and the banner version. Required categories are not stored. No IP address, user agent, customer ID, e-mail or URL is stored. The record is kept minimal on purpose: an IP address or user agent would add personal data with its own retention and access duties.
+- **Banner version:** a 16-character fingerprint of the banner texts and of the categories (their ids, required flags, names and descriptions) in the visitor's language. Any edit of those changes it. The texts of each version are stored once, so the admin can show what the visitor saw.
+- **Consent ID:** the shop issues a random 32-character ID with the first choice. The browser keeps it in the `scm_consent` store next to the choice, and sends it with later choices. The settings screen shows it only after a choice, as *Identyfikator zgody: <ID>* with a short note.
+- **Endpoint:** `/module/scm_cookieconsent/consentrecord`. POST only, from the shop's own origin (`Origin`, or `Referer` when `Origin` is missing; a request with neither is refused). The body is JSON with `consent_id` (optional), `action`, `granted` and `banner_version`, at most 2 KB. Unknown fields, unknown category ids or an unknown banner version are refused.
+  - Limits: 10 records per client per minute and 600 per minute in total. Clients are counted with a daily random key and a keyed hash of the connection address, so the address itself is not stored.
+  - Answers: `200` with `{"status":"ok","consent_id":"..."}`; `400` bad fields; `403` foreign origin; `405` other methods (with `Allow: POST`); `413` body over 2 KB; `415` content type not JSON; `429` over a limit (with `Retry-After: 60`); `503` database error. Refusals use the same generic body and store nothing.
+  - Saving a choice never waits for the answer. The choice applies at once. A failed or refused record shows no error and is not retried.
+- **Retention:** setting *Przechowuj zapisy zgód przez (miesiące, 13-72)* in the *Rejestr zgód* tab (`SCM_COOKIE_CONSENT_RETENTION_MONTHS`). Default 24 months, allowed 13 to 72. A value outside the range is refused and nothing is saved. Older records are deleted in batches of 1000, at most once an hour, during storefront traffic. No cron job is needed.
+- **Admin tab *Rejestr zgód*:** needs configure rights on the module. Every form carries the admin token.
+  - *Wyszukaj zapisy po identyfikatorze zgody:* lists the records of one consent ID with time, action, categories (`Zgoda: 3, 4 | Odmowa: 2, 5`) and banner version. The version links to its texts. An ID that is not 32 lowercase hex characters is refused.
+  - *Eksport CSV:* a date range of at most 366 days, inclusive. The file has the columns `consent_id,recorded_at,action,granted,banner_version`. Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe, and tab and carriage return are removed. The file is named `scm-consent-records-<from>-<to>.csv`.
+  - *Usuń zapisy na żądanie:* deletes all records of one consent ID. It asks for confirmation and runs only on POST. A GET with the same parameters deletes nothing.
+- **Answering a visitor's request:** ask the visitor for the ID on their settings screen. Records hold no customer or e-mail data, so the ID is the only key. Use the lookup to see the choices and banner versions, the export to give a copy for a date range, or the delete to remove the ID's records.
+- **Behind Cloudflare:** detected automatically. When the connection comes from a Cloudflare address, the per-client limit uses the visitor address that Cloudflare sends in `CF-Connecting-IP`. The header is believed only from Cloudflare's published ranges (https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, built into `ScmClientAddress`, fetched 2026-11-22); from any other address it is ignored, so a client cannot fake it by calling the shop directly. A Cloudflare Worker on someone else's account can still set the header if they know your server's own IP address; at most that lets one sender spread over several per-client limits (the shop-wide limit of 600 a minute still holds). To close it, keep the origin IP private and let the server accept only Cloudflare traffic (Cloudflare Authenticated Origin Pulls, Cloudflare Tunnel, or a firewall rule; ask your host). If your host already restores the visitor address (`mod_remoteip`), nothing changes. If Cloudflare ever changes its ranges, the module needs an update.
+- **Behind another reverse proxy or CDN:** the per-client limit uses the connection address (`REMOTE_ADDR`). Without a forwarded address, all visitors share one limit of 10 records per minute. Make the web server pass the real visitor address into `REMOTE_ADDR` only from your proxy addresses: Apache `mod_remoteip`, or nginx `real_ip`. The module does not read `X-Forwarded-For`, because a client could send it.
+- **RODO checklist for the merchant:**
+  - The privacy policy names Google (Google Analytics 4 and Google Ads), Microsoft (Microsoft Clarity), and Meta if the Meta Pixel is used. It states the purposes of each category.
+  - The privacy policy states how long the consent register is kept, and the retention setting should match it. It also states why the register is kept: to be able to demonstrate consent (RODO art. 7(1)), on the basis of art. 6(1)(c) or (f).
+  - The consent ID is random and the register holds no name, e-mail or address, but an ID with its timestamps is still a pseudonymous identifier and therefore personal data. Treat the register and its CSV exports as personal data: limit who has the configure right and delete exports you no longer need.
+  - The register shows what the visitor's browser reported. It is evidence, not a tamper-proof log: anyone can send records under new random IDs, within the rate limits.
+  - The privacy policy states that data may be transferred to the USA under the EU-US Data Privacy Framework. The framework has been challenged in court. Check its current status and keep a fallback (standard contractual clauses) in mind.
+  - Check the category descriptions in the *Categories* tab. New installs get default descriptions that name the providers and the Data Privacy Framework. Upgraded stores keep their own texts.
+
+## Upgrade to 2.3.0
+
+- The upgrade creates, only when missing, the tables `scm_cookie_consent_record`, `scm_cookie_banner_version` and `scm_cookie_rate`, and the configuration key `SCM_COOKIE_CONSENT_RETENTION_MONTHS` with the value 24. Running it again changes nothing.
+- It leaves the category names and texts, the banner texts and the existing settings untouched.
+- Records start with the first choices made after the upgrade. Choices made before it have no record, and a visitor gets a consent ID with the next choice.
+- Rollback: install the 2.2.0 zip. The extra tables are harmless and are dropped on uninstall.
+
+## Cookieless measurement after a choice (2.4.0)
+
+Optional setting `SCM_COOKIE_GCM_COOKIELESS` (*Pomiar bez plików cookie po dokonaniu wyboru*, Consent Mode v2 tab). It is **off by default** on new installs and after an upgrade.
+
+- **Off:** basic mode as in 1.9.0 to 2.3.0. Nothing is requested before a grant, and a reject requests nothing.
+- **On:** after any valid choice, including a reject, the Google tag loads (the GTM container, or `gtag.js` with the GA4 and Ads configurations) with every signal the visitor did not grant set to denied. Before a choice nothing is loaded.
+- **What is sent:** Google receives cookieless pings with the visitor's IP address, the browser data and the visit and purchase data (search, checkout start, the order reference and value on a purchase).
+- **Page address:** while a configuration runs only because of the setting (its signal denied), the page address keeps the origin and path, and only the query parameters `gclid`, `gbraid`, `wbraid`, `dclid` and the campaign tags `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`, `utm_source_platform`, `utm_creative_format` and `utm_marketing_tactic`. Other parameters, including any other `utm_*` name, such as an order key or a reset token, are dropped. The referrer keeps only its domain. This cleaning applies only to the configurations the module starts with `gtag.js`. It does not apply to a GTM container's tags or to another module's `gtag.js`, which send the page address as they are configured.
+- **GA4 enhanced measurement:** while the setting is on, turn off outbound clicks, file downloads and site search in the GA4 data stream. Google's own code reads those from the live link or URL, so the cleaning above does not cover them.
+- **No cookies:** the module writes no Google cookie or storage item for a denied signal (`_ga`, `_gid`, `_gcl_au`, `_gcl_aw`, `_gcl_dc`).
+- **Search and engagement events:** after a reject the search and the GA4 engagement events also go out as denied pings. The Ads conversions (purchase, checkout start, payment complete) are sent as denied pings too, without `user_data`.
+- **Meta Pixel and Clarity** do not change: they load only with their own category granted.
+- **Legal basis:** the merchant would rely on art. 6 ust. 1 lit. f RODO (legitimate interest). Whether art. 399 of the Prawo komunikacji elektronicznej applies to these cookieless pings is unsettled. Turn the setting on only after legal advice.
+- **Redaction:** `ads_data_redaction` is not applied while the setting is on. The admin form shows a note.
+- **GTM container:** the module cannot gate tags inside a container. With the setting on the container loads after a reject, and the tags in the container decide what they send. Check each tag in the container, and require the matching consent for it (see *Google Consent Mode v2*).
+- **Earlier choices:** a choice saved before the setting was on is asked again once, unless it granted every Google signal. The visitor then sees the banner with the cookieless sentence before any denied ping is sent.
+- **Banner:** while the setting is on, the first banner screen also shows the cookieless sentence, not only the settings screen. A reject on the first screen is therefore made after the visitor has read it.
+- **Privacy policy and cookie policy:** paste the paragraph from `docs/cookie-policy-cookieless-pl.md` into both before you turn the setting on.
+
+## Value basis (2.4.0)
+
+The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4 `purchase` event and of every Google Ads conversion the module sends: purchase, checkout start and payment complete.
+
+- **`net_products`** (new installs): products without VAT, after discounts, and without shipping. If a voucher gives free shipping, the shipping part of the discount is not subtracted. The value is never below 0.
+- **`gross_total`** (upgraded shops): the order total including VAT and shipping (`total_paid_tax_incl`), as reported in 2.3.0.
+- **Warning:** switching the basis changes every reported value. A target ROAS (tROAS) in Google Ads is a percentage of the reported value, so set the target again after the switch.
+
+## Consent register (2.4.0)
+
+- **`choice_page`:** each record says whether the choice was made on the `landing` page of the visit or `later`. `later` means the visitor came from another page of the same shop. Records saved before 2.4.0 have no value.
+- **Counts:** the *Rejestr zgód* tab shows the record counts per action (`accept_all`, `reject_optional`, `save_selection`) and per page (`landing`, `later`, unknown) for a date range of at most 366 days. The table shows no single record.
+- **The counts are indicative.** Records come from the browser, so a visitor who is asked again is counted again, and an empty referrer counts as `landing`. The tab shows this note under the table.
+
+## Upgrade to 2.4.1
+
+2.4.1 makes the admin work on PrestaShop 9 and closes GET saves. No database change; no upgrade script.
+
+- **PrestaShop 9: saves work again.** On 9.x the back-office token changes on every page load, so the Conversions tab, the Consent Mode tab and the consent register actions answered *Nieprawidłowy token* even after a reload. The module now checks the token through PrestaShop's own token manager on 9.x and keeps the fixed-token check on 1.7 and 8.x. A wrong, missing or another employee's token is still rejected.
+- **Every change needs a POST from the module page with a valid token.** This covers the settings, texts, appearance, integrations, Consent Mode, conversions, categories, the consent register retention and deletion. A link (GET) changes nothing and shows *Nieprawidłowy token*, also with a valid token. The category buttons (enable all, disable all, restore defaults, active toggle, delete) are small forms now; they look and work as before.
+- **Out-of-stock on PrestaShop 9.** With stock quantities hidden, PrestaShop 9 leaves the quantity out of the product data. `view_out_of_stock` and the `out_of_stock` cart error now read its availability instead. Wanting more than the stock is not reported as sold out.
+- **Clear the cache after installing.** With *Smart cache for JavaScript* on (Advanced Parameters → Performance), PrestaShop keeps serving the old combined JavaScript until the cache is cleared.
+- Tested on PrestaShop 8.1.7, 9.1.5 and 9.2.1.
+
+## Upgrade to 2.4.0 (BREAKING)
+
+**Breaking change:** the region setting of Consent Mode (`SCM_COOKIE_GCM_REGION`) is removed. The module sends one `default` for every visitor. The upgrade deletes the key, and a region value posted later is ignored.
+
+- The upgrade adds `SCM_COOKIE_GCM_COOKIELESS` (`0`, so the setting stays off) and `SCM_COOKIE_VALUE_BASIS` only when they are missing. An upgraded shop gets `gross_total`, the basis it reported before. A new install gets `net_products`. Running the upgrade again changes nothing.
+- The upgrade adds the column `choice_page` to the consent register. Older rows keep no value.
+- **Run the module upgrade right after deploying the files.** Between copying the 2.4.0 files and running the upgrade, the consent records endpoint answers `503`, because the new column is missing.
+- **Banner:** a tap or click on the overlay outside the banner no longer stores a choice, on phones too. The X button and Escape still reject on a first visit.
+- Other admin tabs still accepted GET saves in 2.4.0; 2.4.1 closes that.
+- Run PrestaShop 8.2.9 or 9.2.1 or later. Core advisories affect older releases; this module does not use the affected core paths.
+- Changing the value basis after the upgrade: see *Value basis (2.4.0)* above.
+
+## Conversions and order states (2.0.1)
+
+The `purchase` event and the module's own Google Ads conversion are rendered on the order confirmation page for **every order**, unless the order's **current status** is checked in the **Conversions** tab. Checked statuses form a **block list**: an order in a checked status sends nothing.
+
+- On install and upgrade the block list holds the PrestaShop statuses *payment error*, *cancelled* and *refunded*. The tab shows a warning (*Sprawdź listę statusów*) until you save it once.
+- **Tick a Tpay error status by hand** if Tpay adds its own failed-payment status.
+- **Do not tick awaiting-payment statuses** (Tpay, bank transfer, cash on delivery). Tpay sends the buyer back to the confirmation page before it confirms the payment, so an order is usually still unpaid at that moment, and blocking it would lose the conversion.
+- An empty list blocks nothing; every order sends a purchase.
+- **Once per order.** The module keeps a small ledger table (`scm_cookie_purchase`, one row per order). The first time the confirmation page is opened for an order in a checked status, the purchase (and the direct Google Ads conversion) is sent and the order is marked as emitted. Reloads, other browsers and concurrent opens send nothing more.
+- **Held orders.** An order opened while its status is checked (for example cancelled) is recorded as *held* and sends nothing. When its status is no longer checked and the confirmation page is opened again, the purchase is sent once. The module does not send purchases without a page view.
+- **Emission start time.** Orders placed before the *Zakupy od* time in the Conversions tab (default: the moment of install or upgrade) never send a purchase and get no ledger row, so old orders do not reappear after an upgrade. The value must be a valid `RRRR-MM-DD GG:MM:SS` date in shop time; an invalid value saves nothing.
+- The list is saved by a POST request from the module page in the back office and is protected by the standard back-office token and access rights.
+
+## Upgrade to 2.0.1
+
+2.0.0 sent a purchase only for an allow list of paid statuses. That lost conversions: Tpay returns the buyer before its payment notification marks the order paid, and bank transfer and cash on delivery are always unpaid at that moment. 2.0.1 inverts the gate into a block list (see above).
+
+- The upgrade adds `SCM_COOKIE_PURCHASE_BLOCKED_STATES` (payment error, cancelled, refunded) and `SCM_COOKIE_PURCHASE_BLOCKED_SAVED` (`0`) only when they are missing, and removes the 2.0.0 keys `SCM_COOKIE_PURCHASE_STATES` and `SCM_COOKIE_PURCHASE_STATES_SAVED`. Ledger rows and the emission start time are not changed.
+- After the upgrade, open the **Conversions** tab, review the list, tick a Tpay error status if Tpay has one, and save.
+
+## Upgrade to 2.0.0 (BREAKING)
+
+**Breaking change:** the purchase event and the module's Google Ads conversion were gated by order status, with an allow list of paid states (replaced by a block list in 2.0.1). Before 2.0.0 they were sent for every order that reached the confirmation page.
+
+- Superseded by 2.0.1: the order-state allow list this version introduced is now a block list, and its two configuration keys are removed. Consent categories, banner texts and Consent Mode settings are not changed.
+- The upgrade creates the ledger table `scm_cookie_purchase` and sets `SCM_COOKIE_EMIT_FROM` to the time of the upgrade when it has no value, so orders placed before the upgrade do not send a purchase.
+
+- Friction, engagement and Clarity events (first built as 1.9.0 on a separate branch, released with 2.0.0): the upgrade adds the configuration key `SCM_COOKIE_CLARITY_ID` (empty, so Clarity stays off) when it is missing and registers the hook `actionNewsletterRegistrationAfter`, used to send `generate_lead` for newsletter sign-ups.
+- After the upgrade, register the custom dimensions and mark `generate_lead` as a key event in GA4 (see above). Add the Clarity ID only if you use Clarity, and then update the analytics category text and the privacy policy.
+
+## Upgrade to 1.9.0
+
+- Consent Mode basic and the two-screen banner: see *Google Consent Mode v2* above.
+- A consent lifetime above 365 days is reduced to 365; `SCM_COOKIE_SHOW_FOOTER_LINK` (`1`) and the texts of the settings screen are added when they are missing, in every shop language.
+
+## Security notes
+
+- Run PrestaShop 8.2.9 or 9.2.1 or later. PrestaShop 8.1.x and 1.7.x no longer receive core security fixes.
+- The Clarity tag (`https://www.clarity.ms/tag/…`) is unversioned, so it cannot be checked with Subresource Integrity (SRI). Your Content Security Policy is the control: allow only the Clarity hosts listed in the Microsoft Clarity section.
 
 ## Configuration keys (`Configuration`)
 
@@ -242,8 +515,20 @@ The GA4 `purchase` event is still sent separately. Both are sent at most once pe
 | `SCM_COOKIE_GA4_ID` | *(empty — GA4 disabled)* |
 | `SCM_COOKIE_ADS_ID` | *(empty — Google Ads disabled)* |
 | `SCM_COOKIE_ADS_CONVERSION_LABEL` | *(empty — Ads conversions not sent)* |
+| `SCM_COOKIE_ADS_CHECKOUT_LABEL` | *(empty — checkout-start conversion off)* |
+| `SCM_COOKIE_ADS_PAID_LABEL` | *(empty — payment-complete conversion off)* |
+| `SCM_COOKIE_PAYMENT_STATUS_SECRET` | *(64 random hex characters created at install or upgrade; signs the payment-status tokens; never shown or exported)* |
 | `SCM_COOKIE_ADS_FORCE_DIRECT` | `0` (with GTM the container owns the Ads tag) |
 | `SCM_COOKIE_META_PIXEL_ID` | *(empty — Meta Pixel disabled)* |
+| `SCM_COOKIE_CLARITY_ID` | *(empty — Microsoft Clarity disabled)* |
+| `SCM_COOKIE_PURCHASE_STATES` | comma-separated order state ids that send the purchase (paid states without refund, cancelled and error) |
+| `SCM_COOKIE_PURCHASE_STATES_SAVED` | `0` until the list is saved once in the Conversions tab, then `1` |
+| `SCM_COOKIE_EMIT_FROM` | shop-time date (`Y-m-d H:i:s`); purchases are sent only for orders placed from then on (install or upgrade time) |
+| `SCM_COOKIE_CONSENT_RETENTION_MONTHS` | `24` (13-72; consent records older than this are purged) |
+| `SCM_COOKIE_CONSENT_LAST_PURGE` | shop-time date of the last consent-record purge; created on first purge, not shown in the admin |
+| `SCM_COOKIE_RATE_KEY` / `SCM_COOKIE_RATE_KEY_DAY` | daily random key (64 hex) for the consent-record rate limiter and the day it was made; replaced each day, never shown |
+| `SCM_COOKIE_GCM_COOKIELESS` | `0` (2.4.0; `1` sends denied-signal pings after any choice, see *Cookieless measurement after a choice (2.4.0)*) |
+| `SCM_COOKIE_VALUE_BASIS` | `net_products` on new installs, `gross_total` on upgraded shops (2.4.0; `net_products` or `gross_total`) |
 | `SCM_COOKIE_GCM_*` | Consent Mode v2 settings (`GCM_ENABLED=1`, `GCM_WAIT_MS=500`, …) |
 | `SCM_COOKIE_TXT_*` | banner texts, stored **per language** (PL/EN/DE/FR defaults) |
 
@@ -252,6 +537,15 @@ The GA4 `purchase` event is still sent separately. Both are sent at most once pe
 ```text
 scm_cookieconsent/
 ├── scm_cookieconsent.php
+├── classes/
+│   ├── ScmPurchaseStateGate.php       — purchase order-state gate (pure PHP)
+│   ├── ScmPurchaseLedger.php          — once-per-order ledger (pure PHP)
+│   ├── ScmSqlExecutor.php             — SQL seam interface
+│   ├── ScmPrestaShopSqlExecutor.php   — seam over Db::getInstance()
+│   ├── ScmPaymentStatusToken.php      — signed payment-status token (2.2.0)
+│   └── ScmConsent*.php, ScmBanner*.php, ScmClient*.php, ScmRateLimiter.php, … — consent records (2.3.0)
+├── controllers/front/                — paymentstatus.php (2.2.0), consentrecord.php (2.3.0)
+├── upgrade/                          — upgrade scripts
 ├── views/
 │   ├── css/
 │   │   ├── scm_cookieconsent.css      — banner styles (front)
@@ -281,7 +575,11 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | Table | Purpose |
 | --- | --- |
 | `scm_cookie_categories` | cookie categories (base data + default-language name/description) |
+| `scm_cookie_purchase` | purchase ledger: one row per order (first and last view, state, emitted at, value) |
 | `scm_cookie_categories_lang` | per-language category name/description |
+| `scm_cookie_consent_record` | consent records (2.3.0): consent ID, time, action, granted category ids, banner version, and `choice_page` (2.4.0); no personal data |
+| `scm_cookie_banner_version` | banner and category texts per banner-version fingerprint, shop and language |
+| `scm_cookie_rate` | per-minute counters of the consent-record endpoint (keyed by a daily HMAC, no address stored) |
 
 ## Hooks
 
@@ -293,7 +591,8 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | `displayFooterAfter` | banner rendering fallback for themes that don't call either hook above |
 | `displayOrderConfirmation` | GA4 `purchase` event with real order data + Google Ads `conversion` event (when a conversion label is configured) |
 | `actionAuthentication` | marks a pending GA4 `login` event for the next page (only the event name is stored in the PrestaShop cookie) |
-| `actionCustomerAccountAdd` | marks a pending GA4 `sign_up` event for the next page (skipped for guest accounts) |
+| `actionCustomerAccountAdd` | marks a pending GA4 `sign_up` event for the next page (skipped for guest accounts); with the newsletter box ticked it also marks a pending `generate_lead` |
+| `actionNewsletterRegistrationAfter` | marks a pending GA4 `generate_lead` for a new newsletter subscription (footer or other form); already subscribed and invalid e-mails are not marked |
 
 The three banner-rendering hooks all call the same internal `renderBannerAndEcommerce()` method, which renders the banner (and the footer link) exactly once per page even if a theme fires more than one of them.
 

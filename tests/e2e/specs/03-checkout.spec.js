@@ -1,12 +1,20 @@
 // Tasks 4.2 / 6.4 (checkout part) - cart, checkout funnel and purchase events on a real storefront.
-const { test, expect, setMode, sql, go, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier } = require('./helpers');
+const { test, expect, expectedPurchaseValue, setMode, sql, go, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier } = require('./helpers');
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(Number(process.env.SCM_E2E_TEST_TIMEOUT || 240_000));
 
+// The bank-wire order of the journey is still awaiting payment when the buyer lands on the confirmation
+// page. The block list (default: error, cancelled, refund) does not hold it, so its purchase is sent with
+// the module's own defaults: no configuration workaround here.
 test.beforeAll(() => {
   setMode('gtag');
   createVoucher('E2E10', 10);
+  const blocked = sql("SELECT value FROM ps_configuration WHERE name='SCM_COOKIE_PURCHASE_BLOCKED_STATES'");
+  expect(blocked.length, 'the module seeds SCM_COOKIE_PURCHASE_BLOCKED_STATES').toBe(1);
+  const blockedIds = blocked[0][0].split(',').map(Number);
+  const [bankWire] = sql("SELECT value FROM ps_configuration WHERE name='PS_OS_BANKWIRE'")[0];
+  expect(blockedIds).not.toContain(Number(bankWire));
 });
 
 const approx = (a, b) => Math.abs(a - b) < 0.011;
@@ -118,18 +126,18 @@ test('full guest journey: add_to_cart, view_cart, begin_checkout, add_shipping_i
   let confirmationUrl;
   await test.step('terms + place order -> purchase', async () => {
     await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
-    await page.locator('#payment-confirmation button[type="submit"]:not([disabled])').click();
+    await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
     await page.waitForURL(/order-confirmation/);
     confirmationUrl = page.url();
     const [pu] = await ga.waitFor('purchase');
     expect(ga.events('purchase')).toHaveLength(1);
     const p = pu.params;
 
-    const [order] = sql('SELECT reference, total_paid_tax_incl, total_shipping_tax_incl FROM ps_orders ORDER BY id_order DESC LIMIT 1');
+    const [order] = sql('SELECT reference, id_order, total_shipping_tax_incl FROM ps_orders ORDER BY id_order DESC LIMIT 1');
     expect(p.transaction_id).toBe(order[0]);
     expect(p.coupon).toBe('E2E10');
     expect(p.currency).toBe('EUR');
-    expect(approx(p.value, Number(order[1]))).toBe(true);
+    expect(approx(p.value, expectedPurchaseValue(order[1]))).toBe(true);
     expect(p).toHaveProperty('tax');
     expect(p).toHaveProperty('shipping');
     expect(p.items).toHaveLength(1);

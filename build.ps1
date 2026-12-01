@@ -10,12 +10,9 @@
 
     The version number is read straight out of scm_cookieconsent.php
     ($this->version = '...') so it can never drift out of sync with the
-    module itself. The output zip is named <version>.<buildNumber>-<branch>.zip
-    — buildNumber auto-increments per version (GITHUB_RUN_NUMBER in CI, since
-    that persists across runs; falls back to counting existing zips for that
-    version in OutDir for local builds) and branch is the current git branch
-    (GITHUB_REF_NAME in CI, `git rev-parse` locally), so repeated builds of
-    the same module version stay distinguishable and traceable.
+    module itself. The output zip is named <module>-<X.Y.Z>-<branch>.zip,
+    with branch from GITHUB_REF_NAME in CI and `git rev-parse` locally; a
+    rebuild of the same version and branch replaces the previous zip.
 
     In CI (GITHUB_ACTIONS=true), builds off any branch other than master/main
     additionally get the branch baked into $this->version itself INSIDE THE
@@ -55,6 +52,9 @@ if (-not $versionMatch.Success) {
     throw "Could not find `$this->version = '...' in $MainFile"
 }
 $Version             = $versionMatch.Groups[1].Value
+if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Module version '$Version' must have exactly three numbers (X.Y.Z)."
+}
 $OriginalVersionLine = $versionMatch.Value
 
 # --- Determine current git branch (for the build label) --------------------
@@ -75,28 +75,14 @@ if ($env:GITHUB_REF_NAME) {
 # Sanitize for use in a filename (branch names can contain / etc.)
 $Branch = ($Branch -replace '[^a-zA-Z0-9._-]', '-')
 
-# --- Determine next build iteration for this version ------------------------
-# Zips are named <version>.<buildNumber>-<branch>.zip so repeated builds of
-# the same version (e.g. while iterating on a fix) don't overwrite each other
-# and stay traceable to the branch that produced them.
+# --- Zip name ----------------------------------------------------------------
+# <module>-<X.Y.Z>-<branch>.zip: the module's own three-part version, never a
+# fourth build counter, so the file name matches what PrestaShop shows. A
+# rebuild of the same version on the same branch replaces the previous zip.
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-if ($env:GITHUB_RUN_NUMBER) {
-    # dist/ starts empty on every fresh CI checkout, so counting existing
-    # zips there would always compute 1 and never actually increment.
-    # GITHUB_RUN_NUMBER is GitHub's own counter for this workflow file and
-    # persists across runs, so use it instead when running in CI.
-    $BuildNumber = [int]$env:GITHUB_RUN_NUMBER
-} else {
-    $buildNumberPattern = '^' + [regex]::Escape("$ModuleName-$Version.") + '(\d+)-'
-    $existingBuilds = Get-ChildItem -Path $OutDir -Filter "$ModuleName-$Version.*.zip" -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            if ($_.Name -match $buildNumberPattern) { [int]$Matches[1] }
-        }
-    $BuildNumber = if ($existingBuilds) { ($existingBuilds | Measure-Object -Maximum).Maximum + 1 } else { 1 }
-}
-$BuildLabel = "$Version.$BuildNumber-$Branch"
+$BuildLabel = "$Version-$Branch"
 
-Write-Host "Building $ModuleName v$Version (build $BuildLabel)"
+Write-Host "Building $ModuleName v$Version ($BuildLabel)"
 
 # --- Stale-build guard ------------------------------------------------------
 # The front end loads scm_cookieconsent.min.js, not the .js source — if the
@@ -130,9 +116,11 @@ $staging     = Join-Path $stagingRoot $ModuleName
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
 # robocopy exit codes 0-7 are all "success" (8+ means real errors)
-$excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude')
+$excludeDirs = @('.git', 'dist', 'docs', 'tests', '.vscode', '.idea', 'node_modules', 'graphify-out', 'openspec', '.claude',
+    '.github', 'test-results', 'playwright-report', 'build')
 $excludeFiles = @(
-    'build.ps1', '.gitignore', '.gitattributes', 'CLAUDE.md', '*.map', 'Thumbs.db', '.DS_Store', '*.swp', '*~',
+    # '.git' is a FILE (gitdir pointer) in a git worktree checkout
+    '.git', '.gitattributes', 'build.ps1', '.gitignore', 'CLAUDE.md', '*.map', 'Thumbs.db', '.DS_Store', '*.swp', '*~',
     'config.inc.php', 'config_*.inc.php'
 )
 robocopy $ModuleRoot $staging /E /XD $excludeDirs /XF $excludeFiles /NFL /NDL /NJH /NJS | Out-Null
@@ -145,6 +133,44 @@ $robocopyExitCode = $LASTEXITCODE
 if ($robocopyExitCode -ge 8) {
     Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
     throw "robocopy failed with exit code $robocopyExitCode"
+}
+
+# --- Allow-list guard ---------------------------------------------------------
+# Exclusion lists miss whatever dev folder appears next (CI config, test
+# reports, red-team output). Fail the build when the staged module holds any
+# top-level entry that is not a real module file or folder.
+$allowedTopLevel = @(
+    'scm_cookieconsent.php', 'logo.png', 'LICENSE', 'README.md',
+    'index.php',
+    'classes', 'controllers', 'upgrade', 'views', 'translations'
+)
+$unexpected = Get-ChildItem -LiteralPath $staging -Force |
+    Where-Object { $name = $_.Name; -not ($allowedTopLevel | Where-Object { $name -like $_ }) } |
+    ForEach-Object { $_.Name }
+if ($unexpected) {
+    Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+    throw "Unexpected top-level entries in the staged module: $($unexpected -join ', '). Exclude them in build.ps1 or add them to the allow-list."
+}
+
+# The same guard one level deeper: a stray log, backup, .env or trace archive
+# inside views/ or upgrade/ must not ship either. Only the file types the
+# module really contains are allowed; dotfiles and dot-directories never are.
+$allowedExtensions = @('.php', '.js', '.css', '.tpl', '.svg', '.png')
+$allowedRootFiles  = @('LICENSE', 'README.md')
+$stagingPrefix     = $staging.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+$strayFiles = Get-ChildItem -LiteralPath $staging -Recurse -Force |
+    ForEach-Object {
+        $relative = $_.FullName.Substring($stagingPrefix.Length)
+        $segments = $relative -split '[\\/]'
+        $isDotEntry = [bool]($segments | Where-Object { $_.StartsWith('.') })
+        if ($isDotEntry) { return $relative }
+        if ($_.PSIsContainer) { return }
+        $isRootAllowed = ($segments.Count -eq 1) -and ($allowedRootFiles -contains $_.Name)
+        if (-not $isRootAllowed -and ($allowedExtensions -notcontains $_.Extension.ToLowerInvariant())) { return $relative }
+    }
+if ($strayFiles) {
+    Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+    throw "Staged module holds files outside the allowed file types (php, js, css, tpl, svg, png) or dotfiles: $($strayFiles -join ', '). Exclude them in build.ps1 or extend the allow-list."
 }
 
 # --- CI-only: tag the packaged (staged) module version with the branch -----

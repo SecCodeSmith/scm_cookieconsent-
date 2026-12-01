@@ -12,11 +12,53 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once dirname(__FILE__) . '/classes/ScmPurchaseStateGate.php';
+require_once dirname(__FILE__) . '/classes/ScmSqlExecutor.php';
+require_once dirname(__FILE__) . '/classes/ScmSqlRowsExecutor.php';
+require_once dirname(__FILE__) . '/classes/ScmSettings.php';
+require_once dirname(__FILE__) . '/classes/ScmPrestaShopSqlExecutor.php';
+require_once dirname(__FILE__) . '/classes/ScmPrestaShopSettings.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordStore.php';
+require_once dirname(__FILE__) . '/classes/ScmBannerFingerprint.php';
+require_once dirname(__FILE__) . '/classes/ScmBannerVersionStore.php';
+require_once dirname(__FILE__) . '/classes/ScmClientKey.php';
+require_once dirname(__FILE__) . '/classes/ScmClientAddress.php';
+require_once dirname(__FILE__) . '/classes/ScmDailyRateKey.php';
+require_once dirname(__FILE__) . '/classes/ScmRateLimiter.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentCsv.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordRequest.php';
+require_once dirname(__FILE__) . '/classes/ScmSameOriginPolicy.php';
+require_once dirname(__FILE__) . '/classes/ScmPurchaseLedger.php';
+require_once dirname(__FILE__) . '/classes/ScmPurchaseValue.php';
+require_once dirname(__FILE__) . '/classes/ScmBinaryFlag.php';
+require_once dirname(__FILE__) . '/classes/ScmCookielessNotice.php';
+require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
+require_once dirname(__FILE__) . '/classes/ScmPrestaShop9TokenCheck.php';
+require_once dirname(__FILE__) . '/classes/ScmAdminToken.php';
+
 class Scm_Cookieconsent extends Module
 {
     const TABLE          = 'scm_cookie_categories';
     const TABLE_LANG     = 'scm_cookie_categories_lang';
+    const TABLE_PURCHASE = 'scm_cookie_purchase';
     const CONFIG_PREFIX  = 'SCM_COOKIE_';
+    const PURCHASE_BLOCKED_STATES_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_STATES';
+    const PURCHASE_BLOCKED_SAVED_KEY = 'SCM_COOKIE_PURCHASE_BLOCKED_SAVED';
+    const EMIT_FROM_KEY = 'SCM_COOKIE_EMIT_FROM';
+    const VALUE_BASIS_KEY = 'SCM_COOKIE_VALUE_BASIS';
+    const GCM_COOKIELESS_KEY = 'SCM_COOKIE_GCM_COOKIELESS';
+    /** Never rendered, logged or exported: it signs the payment-status tokens. */
+    const PAYMENT_STATUS_SECRET_KEY = 'SCM_COOKIE_PAYMENT_STATUS_SECRET';
+    const PAYMENT_STATUS_SECRET_BYTES = 32;
+    const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
+    const TABLE_CONSENT_RECORD = 'scm_cookie_consent_record';
+    const TABLE_BANNER_VERSION = 'scm_cookie_banner_version';
+    const TABLE_RATE = 'scm_cookie_rate';
+    const CONSENT_RETENTION_MONTHS_KEY = 'SCM_COOKIE_CONSENT_RETENTION_MONTHS';
+    const CONSENT_LAST_PURGE_KEY = 'SCM_COOKIE_CONSENT_LAST_PURGE';
+    /** Never rendered or exported: it keys the per-client rate buckets for one day. */
+    const RATE_DAILY_KEY = 'SCM_COOKIE_RATE_KEY';
+    const RATE_DAILY_KEY_DAY = 'SCM_COOKIE_RATE_KEY_DAY';
 
     /**
      * Guards renderBannerAndEcommerce() so the banner is emitted exactly once
@@ -30,6 +72,41 @@ class Scm_Cookieconsent extends Module
     /** Context-cookie key holding a pending GA4 account event (login / sign_up). */
     const GA4_PENDING_COOKIE = 'scm_ga4_evt';
 
+    /** Context-cookie key holding pending GA4 generate_lead tokens (comma list). */
+    const GA4_LEAD_COOKIE = 'scm_ga4_lead';
+
+    /** ps_emailsubscription's NEWSLETTER_SUBSCRIPTION action, as posted (string). */
+    const NEWSLETTER_SUBSCRIBE_ACTION = '0';
+
+    /** Clarity project IDs: lower-case letters and digits, defensive 8-12 range. */
+    const CLARITY_ID_PATTERN = '/^[a-z0-9]{8,12}\z/';
+
+    const REDACTED = '[redacted]';
+
+    /** Longest page error message handed to the storefront; generous so the JS scrub of typed values sees the whole text before its own 100-character cut. */
+    const PAGE_ERROR_MAX_LENGTH = 2000;
+
+    /** Pending lead tokens a cookie may carry: token => [source, location]. */
+    private static $GA4_LEAD_TOKENS = [
+        'newsletter:footer'       => ['newsletter', 'footer'],
+        'newsletter:other'        => ['newsletter', 'other'],
+        'newsletter:registration' => ['newsletter', 'registration'],
+    ];
+
+    /** Pages (php_self) where Clarity must mask everything: account, checkout, auth. */
+    private static $CLARITY_SENSITIVE_PAGES = [
+        'order', 'order-confirmation', 'authentication', 'registration', 'password',
+        'my-account', 'identity', 'address', 'addresses', 'history', 'order-detail',
+        'order-slip', 'discount', 'guest-tracking', 'order-follow', 'order-return',
+        'contact', 'cart',
+    ];
+
+    /** Pages (php_self) whose controller errors are reported as shop_error. */
+    private static $GA4_ERROR_PAGES = [
+        'cart', 'order', 'order-confirmation', 'authentication', 'registration',
+        'password', 'address', 'identity', 'contact',
+    ];
+
     /** Listing controllers (php_self) that emit view_item_list. */
     private static $GA4_LIST_PAGES = ['category', 'search', 'manufacturer', 'supplier', 'new-products', 'best-sales', 'prices-drop'];
 
@@ -37,7 +114,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '1.9.0';
+        $this->version       = '2.4.1';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -186,7 +263,11 @@ class Scm_Cookieconsent extends Module
             // GA4 login / sign_up events (see hookActionAuthentication)
             && $this->registerHook('actionAuthentication')
             && $this->registerHook('actionCustomerAccountAdd')
+            // GA4 generate_lead for newsletter sign-ups (see hookActionNewsletterRegistrationAfter)
+            && $this->registerHook('actionNewsletterRegistrationAfter')
             && $this->createTable()
+            && $this->createPurchaseTable()
+            && $this->createConsentTables()
             && $this->seedDefaults()
             && $this->installConfig();
 
@@ -254,12 +335,99 @@ class Scm_Cookieconsent extends Module
             && Db::getInstance()->execute($sqlLang);
     }
 
+    /** Purchase ledger table; also created by upgrade-2.0.0.php, so the SQL lives in one public place. */
+    public static function purchaseTableSql()
+    {
+        return 'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_PURCHASE . '` (
+            `id_order`         INT UNSIGNED NOT NULL,
+            `order_reference`  VARCHAR(32) NOT NULL,
+            `first_view_at`    DATETIME NOT NULL,
+            `first_view_state` INT UNSIGNED NOT NULL,
+            `last_view_at`     DATETIME NOT NULL,
+            `emitted_at`       DATETIME NULL DEFAULT NULL,
+            `emitted_state`    INT UNSIGNED NULL DEFAULT NULL,
+            `value_basis`      VARCHAR(16) NULL DEFAULT NULL,
+            `value`            DECIMAL(20,6) NULL DEFAULT NULL,
+            `diagnostic_at`    DATETIME NULL DEFAULT NULL,
+            `paid_emitted_at`  DATETIME NULL DEFAULT NULL,
+            `paid_checks`      INT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (`id_order`)
+        ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4';
+    }
+
+    private function createPurchaseTable()
+    {
+        return Db::getInstance()->execute(self::purchaseTableSql());
+    }
+
+    /**
+     * The consent register, the stored banner texts and the rate buckets; also run by upgrade-2.3.0.php,
+     * so the SQL lives in one public place.
+     *
+     * @return string[]
+     */
+    public static function consentTablesSql()
+    {
+        $tail = ') ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4';
+
+        return [
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_CONSENT_RECORD . '` (
+            `id_record`      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `id_shop`        INT UNSIGNED NOT NULL DEFAULT 1,
+            `consent_id`     CHAR(32) NOT NULL,
+            `recorded_at`    DATETIME NOT NULL,
+            `action`         ENUM(\'accept_all\',\'reject_optional\',\'save_selection\') NOT NULL,
+            `granted`        VARCHAR(255) NOT NULL DEFAULT \'\',
+            `banner_version` CHAR(16) NOT NULL,
+            ' . "`choice_page`    ENUM('landing','later') NULL DEFAULT NULL," . '
+            PRIMARY KEY (`id_record`),
+            KEY `idx_consent` (`id_shop`, `consent_id`),
+            KEY `idx_recorded` (`id_shop`, `recorded_at`),
+            KEY `idx_counts` (`id_shop`, `recorded_at`, `action`, `choice_page`)
+            ' . $tail,
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_BANNER_VERSION . '` (
+            `banner_version` CHAR(16) NOT NULL,
+            `id_shop`        INT UNSIGNED NOT NULL DEFAULT 1,
+            `id_lang`        INT UNSIGNED NOT NULL,
+            `texts_json`     MEDIUMTEXT NOT NULL,
+            `first_seen_at`  DATETIME NOT NULL,
+            PRIMARY KEY (`banner_version`, `id_shop`, `id_lang`)
+            ' . $tail,
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_RATE . '` (
+            `bucket_key`   VARCHAR(32) NOT NULL,
+            `window_start` INT UNSIGNED NOT NULL,
+            `hits`         INT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (`bucket_key`, `window_start`),
+            KEY `idx_window` (`window_start`)
+            ' . $tail,
+        ];
+    }
+
+    private function createConsentTables()
+    {
+        foreach (self::consentTablesSql() as $statement) {
+            if (!Db::getInstance()->execute($statement)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function dropTable()
     {
         return Db::getInstance()->execute(
             'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE . '`'
         ) && Db::getInstance()->execute(
             'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_LANG . '`'
+        ) && Db::getInstance()->execute(
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_PURCHASE . '`'
+        ) && Db::getInstance()->execute(
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_CONSENT_RECORD . '`'
+        ) && Db::getInstance()->execute(
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_BANNER_VERSION . '`'
+        ) && Db::getInstance()->execute(
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_RATE . '`'
         );
     }
 
@@ -301,10 +469,10 @@ class Scm_Cookieconsent extends Module
                 'gtm_event'    => 'analytics_storage',
                 'position'     => 3,
                 'trans'        => [
-                    'pl' => ['name' => 'Analityczne (Google Analytics)', 'description' => 'Pomagają zrozumieć, jak użytkownicy korzystają ze sklepu, abyśmy mogli go ulepszać (Google Analytics 4 oraz Universal Analytics).'],
-                    'en' => ['name' => 'Analytics (Google Analytics)', 'description' => 'Help us understand how visitors use the store so we can improve it (Google Analytics 4 and Universal Analytics).'],
-                    'de' => ['name' => 'Analyse (Google Analytics)', 'description' => 'Helfen uns zu verstehen, wie Besucher den Shop nutzen, damit wir ihn verbessern können (Google Analytics 4 und Universal Analytics).'],
-                    'fr' => ['name' => 'Analytiques (Google Analytics)', 'description' => 'Nous aident à comprendre comment les visiteurs utilisent la boutique afin de l\'améliorer (Google Analytics 4 et Universal Analytics).'],
+                    'pl' => ['name' => 'Analityczne (Google Analytics)', 'description' => 'Pomagają zrozumieć, jak użytkownicy korzystają ze sklepu, abyśmy mogli go ulepszać. Dostawcy: Google Analytics 4 i Microsoft Clarity. Dane mogą być przekazywane do USA na podstawie unijno-amerykańskich ram ochrony danych osobowych (EU-US Data Privacy Framework).'],
+                    'en' => ['name' => 'Analytics (Google Analytics)', 'description' => 'Help us understand how visitors use the store so we can improve it. Providers: Google Analytics 4 and Microsoft Clarity. Data may be transferred to the USA under the EU-US Data Privacy Framework.'],
+                    'de' => ['name' => 'Analyse (Google Analytics)', 'description' => 'Helfen uns zu verstehen, wie Besucher den Shop nutzen, damit wir ihn verbessern können. Anbieter: Google Analytics 4 und Microsoft Clarity. Daten können auf Grundlage des EU-US Data Privacy Framework in die USA übermittelt werden.'],
+                    'fr' => ['name' => 'Analytiques (Google Analytics)', 'description' => 'Nous aident à comprendre comment les visiteurs utilisent la boutique afin de l\'améliorer. Prestataires : Google Analytics 4 et Microsoft Clarity. Les données peuvent être transférées vers les États-Unis au titre du cadre de protection des données UE-États-Unis (EU-US Data Privacy Framework).'],
                 ],
             ],
             [
@@ -313,10 +481,10 @@ class Scm_Cookieconsent extends Module
                 'gtm_event'    => 'ad_storage,ad_user_data,ad_personalization',
                 'position'     => 4,
                 'trans'        => [
-                    'pl' => ['name' => 'Marketingowe (Google Ads, Meta, TikTok)', 'description' => 'Służą do wyświetlania spersonalizowanych reklam i mierzenia ich skuteczności (Google Ads, Meta Pixel, TikTok Pixel, Pinterest, Microsoft Ads).'],
-                    'en' => ['name' => 'Marketing (Google Ads, Meta, TikTok)', 'description' => 'Used to display personalised ads and measure their effectiveness (Google Ads, Meta Pixel, TikTok Pixel, Pinterest, Microsoft Ads).'],
-                    'de' => ['name' => 'Marketing (Google Ads, Meta, TikTok)', 'description' => 'Dienen der Anzeige personalisierter Werbung und der Messung ihrer Wirksamkeit (Google Ads, Meta Pixel, TikTok Pixel, Pinterest, Microsoft Ads).'],
-                    'fr' => ['name' => 'Marketing (Google Ads, Meta, TikTok)', 'description' => 'Servent à afficher des publicités personnalisées et à mesurer leur efficacité (Google Ads, Meta Pixel, TikTok Pixel, Pinterest, Microsoft Ads).'],
+                    'pl' => ['name' => 'Marketingowe (Google Ads, Meta, TikTok)', 'description' => 'Służą do wyświetlania spersonalizowanych reklam i mierzenia ich skuteczności. Dostawcy: Google Ads i Meta Pixel. Dane mogą być przekazywane do USA na podstawie unijno-amerykańskich ram ochrony danych osobowych (EU-US Data Privacy Framework).'],
+                    'en' => ['name' => 'Marketing (Google Ads, Meta, TikTok)', 'description' => 'Used to display personalised ads and measure their effectiveness. Providers: Google Ads and Meta Pixel. Data may be transferred to the USA under the EU-US Data Privacy Framework.'],
+                    'de' => ['name' => 'Marketing (Google Ads, Meta, TikTok)', 'description' => 'Dienen der Anzeige personalisierter Werbung und der Messung ihrer Wirksamkeit. Anbieter: Google Ads und Meta Pixel. Daten können auf Grundlage des EU-US Data Privacy Framework in die USA übermittelt werden.'],
+                    'fr' => ['name' => 'Marketing (Google Ads, Meta, TikTok)', 'description' => 'Servent à afficher des publicités personnalisées et à mesurer leur efficacité. Prestataires : Google Ads et Meta Pixel. Les données peuvent être transférées vers les États-Unis au titre du cadre de protection des données UE-États-Unis (EU-US Data Privacy Framework).'],
                 ],
             ],
             [
@@ -478,6 +646,19 @@ class Scm_Cookieconsent extends Module
         return true;
     }
 
+    /** Plain (non-multilang) configuration keys, without the CONFIG_PREFIX. */
+    private static function configKeys()
+    {
+        return [
+            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
+            'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN', 'SHOW_FOOTER_LINK',
+            'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_COOKIELESS', 'GCM_SECURITY_GRANTED',
+            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'CLARITY_ID', 'ADS_CONVERSION_LABEL', 'ADS_CHECKOUT_LABEL', 'ADS_PAID_LABEL', 'ADS_FORCE_DIRECT',
+            'PURCHASE_BLOCKED_STATES', 'PURCHASE_BLOCKED_SAVED', 'EMIT_FROM', 'VALUE_BASIS',
+            'CONSENT_RETENTION_MONTHS',
+        ];
+    }
+
     private function installConfig()
     {
         $defaults = [
@@ -497,7 +678,7 @@ class Scm_Cookieconsent extends Module
             'GCM_WAIT_MS'         => 500,
             'GCM_URL_PASSTHROUGH' => 1,
             'GCM_ADS_REDACTION'   => 1,
-            'GCM_REGION'          => '',
+            'GCM_COOKIELESS'      => 0,
             'GCM_SECURITY_GRANTED'=> 1,
 
             // Tag integrations (empty = disabled)
@@ -505,13 +686,25 @@ class Scm_Cookieconsent extends Module
             'GA4_ID'        => '',
             'ADS_ID'        => '',
             'ADS_CONVERSION_LABEL' => '',
+            'ADS_CHECKOUT_LABEL' => '',
+            'ADS_PAID_LABEL' => '',
             'ADS_FORCE_DIRECT'     => 0,
             'META_PIXEL_ID' => '',
+            'CLARITY_ID'    => '',
+
+            // Conversions: purchase is sent for every order except these failed states
+            'PURCHASE_BLOCKED_STATES' => $this->defaultBlockedPurchaseStates(),
+            'PURCHASE_BLOCKED_SAVED'  => '0',
+            'EMIT_FROM'             => date(self::DATE_TIME_FORMAT),
+            'VALUE_BASIS'           => 'net_products',
+
+            'CONSENT_RETENTION_MONTHS' => ScmConsentRecordStore::DEFAULT_RETENTION_MONTHS,
         ];
 
         foreach ($defaults as $key => $value) {
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
+        Configuration::updateGlobalValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -530,12 +723,7 @@ class Scm_Cookieconsent extends Module
 
     private function uninstallConfig()
     {
-        $keys = [
-            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
-            'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN', 'SHOW_FOOTER_LINK',
-            'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
-        ];
+        $keys = self::configKeys();
 
         foreach (self::getTextKeys() as $textKey) {
             $keys[] = 'TXT_' . $textKey;
@@ -543,6 +731,9 @@ class Scm_Cookieconsent extends Module
 
         foreach ($keys as $key) {
             Configuration::deleteByName(self::CONFIG_PREFIX . $key);
+        }
+        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
+            Configuration::deleteByName($name);
         }
 
         return true;
@@ -574,28 +765,9 @@ class Scm_Cookieconsent extends Module
             }
         }
 
-        // POST handlers
-        if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
-        if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
-        if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
-        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
-        if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
-        if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
-        if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
-
-        // GET handlers
-        if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
-        if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
-            $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
-        }
-        if (Tools::getValue('scm_reseed_defaults')) {
-            $added = $this->reseedDefaults();
-            $output .= $added > 0
-                ? $this->displayConfirmation(sprintf($this->l('Dodano %d brakujących kategorii domyślnych.'), $added))
-                : $this->displayConfirmation($this->l('Wszystkie kategorie domyślne są już obecne.'));
-        }
-        if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
-        if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
+        $output .= $this->canConfigure()
+            ? $this->handleRequestActions()
+            : $this->displayError($this->l('Brak uprawnień do konfiguracji tego modułu.'));
 
         $activeTab = Tools::getValue('scm_tab', 'settings');
         $editId    = (int) Tools::getValue('scm_edit_category');
@@ -619,7 +791,11 @@ class Scm_Cookieconsent extends Module
             'scm_default_lang'   => (int) Configuration::get('PS_LANG_DEFAULT'),
             'scm_texts'          => $texts,
             'scm_categories'     => $this->getAllCategories(),
+            'scm_order_states'   => $this->getOrderStatesForEmployee(),
+            'scm_blocked_state_ids' => ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)),
             'scm_edit_category'  => $editId ? $this->getCategory($editId) : null,
+            'scm_records_token'  => $this->recordsToken(),
+            'scm_records'        => $this->recordsViewWithDefaults(),
             'scm_form_action'    => AdminController::$currentIndex . '&configure=' . $this->name . '&token=' . Tools::getAdminTokenLite('AdminModules'),
             'scm_position_options' => [
                 'bottom'      => $this->l('Pasek na dole (pełna szerokość)'),
@@ -631,6 +807,412 @@ class Scm_Cookieconsent extends Module
         $output .= $this->display(__FILE__, 'views/templates/admin/configure.tpl');
 
         return $output;
+    }
+
+    const STATE_CHANGING_SUBMITS = array(
+        'submitScmSettings', 'submitScmTexts', 'submitScmAppearance', 'submitScmGcm', 'submitScmIntegrations',
+        'submitScmConversions', 'submitScmAddCategory', 'submitScmEditCategory',
+        'submitScmConsentRetention', 'submitScmDeleteConsentRecords',
+    );
+    const STATE_CHANGING_PARAMETERS = array(
+        'scm_delete_category', 'scm_toggle_active', 'scm_reseed_defaults', 'scm_bulk_enable', 'scm_bulk_disable',
+    );
+
+    /** Runs the save, delete, toggle and bulk actions of the current request; returns their messages. */
+    private function handleRequestActions()
+    {
+        if ($this->requestAsksForStateChange()) {
+            if (!$this->requestIsPost() || !$this->adminPageTokenIsValid()) {
+                return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            }
+
+            return $this->runStateChangingActions() . $this->handleRecordsActions();
+        }
+
+        return $this->handleRecordsActions();
+    }
+
+    private function requestAsksForStateChange()
+    {
+        foreach (self::STATE_CHANGING_SUBMITS as $submit) {
+            if (Tools::isSubmit($submit)) {
+                return true;
+            }
+        }
+        foreach (self::STATE_CHANGING_PARAMETERS as $parameter) {
+            $value = Tools::getValue($parameter);
+            if ($value !== false && $value !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function runStateChangingActions()
+    {
+        $output = '';
+
+        if (Tools::isSubmit('submitScmSettings'))   { $output .= $this->saveSettings(); }
+        if (Tools::isSubmit('submitScmTexts'))      { $output .= $this->saveTexts(); }
+        if (Tools::isSubmit('submitScmAppearance')) { $output .= $this->saveAppearance(); }
+        if (Tools::isSubmit('submitScmGcm'))        { $output .= $this->saveGcm(); }
+        if (Tools::isSubmit('submitScmIntegrations')){ $output .= $this->saveIntegrations(); }
+        if (Tools::isSubmit('submitScmConversions')) { $output .= $this->saveConversions(); }
+        if (Tools::isSubmit('submitScmAddCategory')){ $output .= $this->saveNewCategory(); }
+        if (Tools::isSubmit('submitScmEditCategory')){ $output .= $this->saveEditCategory(); }
+
+        if (Tools::getValue('scm_delete_category'))    { $output .= $this->deleteCategory((int) Tools::getValue('scm_delete_category')); }
+        if (Tools::getValue('scm_toggle_active') !== false && Tools::getValue('scm_toggle_active') !== '') {
+            $output .= $this->toggleCategoryActive((int) Tools::getValue('scm_toggle_active'));
+        }
+        if (Tools::getValue('scm_reseed_defaults')) {
+            $added = $this->reseedDefaults();
+            $output .= $added > 0
+                ? $this->displayConfirmation(sprintf($this->l('Dodano %d brakujących kategorii domyślnych.'), $added))
+                : $this->displayConfirmation($this->l('Wszystkie kategorie domyślne są już obecne.'));
+        }
+        if (Tools::getValue('scm_bulk_enable'))  { $output .= $this->bulkSetActive(1); }
+        if (Tools::getValue('scm_bulk_disable')) { $output .= $this->bulkSetActive(0); }
+
+        return $output;
+    }
+
+    /* -------- consent register (tab "Rejestr zgód") -------- */
+
+    const RECORDS_TOKEN_FIELD = 'scm_records_token';
+    const CONSENT_ID_ADMIN_PATTERN = '/^[0-9a-f]{32}\z/';
+    const BANNER_VERSION_ADMIN_PATTERN = '/^[0-9a-f]{16}\z/';
+    const EXPORT_DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}\z/';
+
+    const EMPTY_LIST_MARK = "\xE2\x80\x94";
+    const COUNTS_DEFAULT_DAYS = 30;
+
+    /** @var ScmAdminToken|null */
+    private $adminToken;
+
+    /** @var array what the records tab shows besides the messages: 'lookup' and 'banner' parts */
+    private $recordsView = ['lookup' => null, 'banner' => null, 'counts' => null];
+
+    /**
+     * Every records action needs the configure right and the module's own token (validated by ScmAdminToken:
+     * the page token is enforced by the core on some PrestaShop versions only). Deletion and the retention
+     * save also need POST, because Tools::isSubmit() reads GET parameters as well.
+     */
+    private function handleRecordsActions()
+    {
+        if (!$this->canConfigure()) {
+            return '';
+        }
+
+        try {
+            $output = '';
+            $output .= $this->saveRetention();
+            $output .= $this->deleteConsentRecords();
+            $output .= $this->lookupConsentRecords();
+            $output .= $this->showBannerVersion();
+            $output .= $this->showConsentCounts();
+            $output .= $this->exportConsentRecords();
+
+            return $output;
+        } catch (RuntimeException $e) {
+            return $this->displayError($this->l('Nie udało się odczytać rejestru zgód.'));
+        }
+    }
+
+    private function recordsToken()
+    {
+        return Tools::getAdminTokenLite('AdminModules');
+    }
+
+    private function recordsTokenIsValid()
+    {
+        return $this->adminToken()->accepts(Tools::getValue(self::RECORDS_TOKEN_FIELD));
+    }
+
+    /** The core checks the page token on some PrestaShop versions only, so the settings saves check it themselves. */
+    private function adminPageTokenIsValid()
+    {
+        return $this->adminToken()->accepts(Tools::getValue('token'));
+    }
+
+    /** PrestaShop 9 randomises its back-office token per request, so it is validated, not compared with a printed copy. */
+    private function adminToken()
+    {
+        if ($this->adminToken === null) {
+            $this->adminToken = ScmAdminToken::forBackOffice();
+        }
+
+        return $this->adminToken;
+    }
+
+    private function postedString($name)
+    {
+        $value = Tools::getValue($name);
+
+        return is_string($value) ? $value : '';
+    }
+
+    private function saveRetention()
+    {
+        if (!$this->requestIsPost() || !Tools::isSubmit('submitScmConsentRetention')) {
+            return '';
+        }
+        if (!$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $months = $this->postedString(self::CONSENT_RETENTION_MONTHS_KEY);
+        if (!ScmConsentRecordStore::isValidRetention($months)) {
+            return $this->displayError($this->l('Okres przechowywania zgód musi być liczbą całkowitą od 13 do 72 miesięcy. Nic nie zostało zapisane.'));
+        }
+        if (!Configuration::updateValue(self::CONSENT_RETENTION_MONTHS_KEY, (int) $months)) {
+            return $this->displayError($this->l('Nie udało się zapisać okresu przechowywania zgód.'));
+        }
+
+        return $this->displayConfirmation($this->l('Okres przechowywania zgód został zapisany.'));
+    }
+
+    private function deleteConsentRecords()
+    {
+        if (!$this->requestIsPost() || !Tools::isSubmit('submitScmDeleteConsentRecords')) {
+            return '';
+        }
+        if (!$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $consentId = $this->postedString('scm_record_delete_id');
+        if (preg_match(self::CONSENT_ID_ADMIN_PATTERN, $consentId) !== 1) {
+            return $this->displayError($this->l('Identyfikator zgody to 32 znaki szesnastkowe (0-9, a-f).'));
+        }
+
+        $deleted = $this->consentRecordStore()->deleteByConsentId($consentId, (int) $this->context->shop->id);
+
+        return $this->displayConfirmation(sprintf($this->l('Usunięto zapisy zgody: %d.'), $deleted));
+    }
+
+    private function lookupConsentRecords()
+    {
+        if (!Tools::getIsset('scm_record_lookup')) {
+            return '';
+        }
+        if (!$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $consentId = $this->postedString('scm_record_lookup');
+        if (preg_match(self::CONSENT_ID_ADMIN_PATTERN, $consentId) !== 1) {
+            return $this->displayError($this->l('Identyfikator zgody to 32 znaki szesnastkowe (0-9, a-f).'));
+        }
+
+        $idShop = (int) $this->context->shop->id;
+        $rows   = [];
+        $optionalByVersion = [];
+        foreach ($this->consentRecordStore()->findByConsentId($consentId, $idShop) as $record) {
+            $version = (string) $record['banner_version'];
+            if (!array_key_exists($version, $optionalByVersion)) {
+                $optionalByVersion[$version] = $this->optionalIdsOfVersion($version, $idShop);
+            }
+            $rows[] = [
+                'time'       => (string) $record['recorded_at'],
+                'action'     => (string) $record['action'],
+                'categories' => $this->categoriesCell((string) $record['granted'], $optionalByVersion[$version]),
+                'version'    => $version,
+            ];
+        }
+        $this->recordsView['lookup'] = ['consent_id' => $consentId, 'rows' => $rows];
+
+        return '';
+    }
+
+    /** @return int[]|null optional category ids of that banner version, null when it is unknown */
+    private function optionalIdsOfVersion($bannerVersion, $idShop)
+    {
+        if (preg_match(self::BANNER_VERSION_ADMIN_PATTERN, $bannerVersion) !== 1) {
+            return null;
+        }
+        $stored = $this->bannerVersionStore()->textsFor($bannerVersion, $idShop);
+        if ($stored === []) {
+            return null;
+        }
+
+        $decoded = json_decode((string) $stored[0]['texts_json'], true);
+        $ids     = [];
+        foreach (isset($decoded['categories']) && is_array($decoded['categories']) ? $decoded['categories'] : [] as $category) {
+            if (is_array($category) && isset($category['id']) && empty($category['required'])) {
+                $ids[] = (int) $category['id'];
+            }
+        }
+        sort($ids);
+
+        return $ids;
+    }
+
+    /** "Zgoda: 3, 4 | Odmowa: 2, 5"; the denied side only when the banner version is known. */
+    private function categoriesCell($granted, $optionalIds)
+    {
+        $grantedIds = $granted === '' ? [] : array_map('intval', explode(',', $granted));
+        $cell       = $this->l('Zgoda:') . ' ' . $this->idList($grantedIds);
+        if ($optionalIds === null) {
+            return $cell;
+        }
+
+        return $cell . ' | ' . $this->l('Odmowa:') . ' ' . $this->idList(array_values(array_diff($optionalIds, $grantedIds)));
+    }
+
+    private function idList(array $ids)
+    {
+        return $ids === [] ? self::EMPTY_LIST_MARK : implode(', ', $ids);
+    }
+
+    private function showBannerVersion()
+    {
+        if (!Tools::getIsset('scm_banner_version')) {
+            return '';
+        }
+        if (!$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $version   = $this->postedString('scm_banner_version');
+        $languages = [];
+        if (preg_match(self::BANNER_VERSION_ADMIN_PATTERN, $version) === 1) {
+            foreach ($this->bannerVersionStore()->textsFor($version, (int) $this->context->shop->id) as $stored) {
+                $languages[] = $this->bannerTextsView($stored);
+            }
+        }
+        $this->recordsView['banner'] = ['version' => $version, 'languages' => $languages];
+
+        return '';
+    }
+
+    /** Plain strings only: nothing of the stored JSON reaches the template as markup. */
+    private function bannerTextsView(array $stored)
+    {
+        $decoded = json_decode((string) $stored['texts_json'], true);
+        $decoded = is_array($decoded) ? $decoded : [];
+        $idLang  = (int) $stored['id_lang'];
+        $lang    = Language::getLanguage($idLang);
+
+        $texts = [];
+        foreach (isset($decoded['texts']) && is_array($decoded['texts']) ? $decoded['texts'] : [] as $key => $value) {
+            $texts[] = ['key' => (string) $key, 'value' => is_scalar($value) ? (string) $value : ''];
+        }
+        $categories = [];
+        foreach (isset($decoded['categories']) && is_array($decoded['categories']) ? $decoded['categories'] : [] as $category) {
+            if (!is_array($category)) {
+                continue;
+            }
+            $categories[] = [
+                'name'        => isset($category['name']) && is_scalar($category['name']) ? (string) $category['name'] : '',
+                'description' => isset($category['description']) && is_scalar($category['description']) ? (string) $category['description'] : '',
+                'required'    => !empty($category['required']),
+            ];
+        }
+
+        return [
+            'language'      => is_array($lang) && isset($lang['name']) ? (string) $lang['name'] : '#' . $idLang,
+            'first_seen_at' => (string) $stored['first_seen_at'],
+            'texts'         => $texts,
+            'categories'    => $categories,
+        ];
+    }
+
+    /** @return array the records tab view, with the last 30 days in the counts form unless a valid range was posted */
+    private function recordsViewWithDefaults()
+    {
+        $view = $this->recordsView;
+        if ($view['counts'] === null) {
+            $view['counts'] = [
+                'from' => date('Y-m-d', strtotime('-' . (self::COUNTS_DEFAULT_DAYS - 1) . ' days')),
+                'to'   => date('Y-m-d'),
+                'rows' => null,
+            ];
+        }
+
+        return $view;
+    }
+
+    /** Counts of choices per action and page, for a posted date range: POST only, with the records token. */
+    private function showConsentCounts()
+    {
+        if (!$this->requestIsPost() || !Tools::isSubmit('submitScmConsentCounts')) {
+            return '';
+        }
+        if (!$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $from = $this->postedString('scm_counts_from');
+        $to   = $this->postedString('scm_counts_to');
+        try {
+            if (preg_match(self::EXPORT_DATE_PATTERN, $from) !== 1 || preg_match(self::EXPORT_DATE_PATTERN, $to) !== 1) {
+                throw new InvalidArgumentException('Counts dates must be Y-m-d.');
+            }
+            $counts = $this->consentRecordStore()->countByActionAndPage((int) $this->context->shop->id, $from, $to);
+        } catch (InvalidArgumentException $e) {
+            return $this->displayError($this->l('Zakres musi mieć format RRRR-MM-DD i obejmować najwyżej 366 dni.'));
+        }
+
+        $this->recordsView['counts'] = ['from' => $from, 'to' => $to, 'rows' => $this->countRowsView($counts)];
+
+        return '';
+    }
+
+    /** @return array[] one row per action with its label and the three counts */
+    private function countRowsView(array $counts)
+    {
+        $labels = [
+            ScmConsentRecordStore::ACTION_ACCEPT_ALL      => $this->l('Zaakceptuj wszystko'),
+            ScmConsentRecordStore::ACTION_REJECT_OPTIONAL => $this->l('Odrzuć opcjonalne'),
+            ScmConsentRecordStore::ACTION_SAVE_SELECTION  => $this->l('Zapisz wybór'),
+        ];
+
+        $rows = [];
+        foreach ($counts as $action => $byPage) {
+            $rows[] = array_merge(['action' => $action, 'label' => $labels[$action]], $byPage);
+        }
+
+        return $rows;
+    }
+
+    /** Sends the CSV and ends the request, or returns the error to show on the page. */
+    private function exportConsentRecords()
+    {
+        if (!Tools::getIsset('scm_records_export')) {
+            return '';
+        }
+        if (!$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $from = $this->postedString('scm_export_from');
+        $to   = $this->postedString('scm_export_to');
+        try {
+            if (preg_match(self::EXPORT_DATE_PATTERN, $from) !== 1 || preg_match(self::EXPORT_DATE_PATTERN, $to) !== 1) {
+                throw new InvalidArgumentException('Export dates must be Y-m-d.');
+            }
+            $csv = ScmConsentCsv::render($this->consentRecordStore()->listBetween((int) $this->context->shop->id, $from, $to));
+        } catch (InvalidArgumentException $e) {
+            return $this->displayError($this->l('Zakres eksportu musi mieć format RRRR-MM-DD i obejmować najwyżej 366 dni.'));
+        }
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="scm-consent-records-' . $from . '-' . $to . '.csv"');
+        header('Cache-Control: no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo $csv;
+        exit;
+    }
+
+    /** Core 1.7 and 8 check the module configure right; 9.x does not, so check it here. */
+    private function canConfigure()
+    {
+        return (bool) $this->getPermission('configure');
     }
 
     /* -------- save handlers -------- */
@@ -704,37 +1286,119 @@ class Scm_Cookieconsent extends Module
 
     private function saveGcm()
     {
-        $wait   = (int) Tools::getValue(self::CONFIG_PREFIX . 'GCM_WAIT_MS');
-        $region = trim(Tools::getValue(self::CONFIG_PREFIX . 'GCM_REGION'));
+        if (!$this->adminPageTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
 
+        $wait = (int) Tools::getValue(self::CONFIG_PREFIX . 'GCM_WAIT_MS');
         if ($wait < 0 || $wait > 10000) {
             return $this->displayError($this->l('Czas oczekiwania (wait_for_update) musi być w zakresie 0–10000 ms.'));
         }
 
-        if ($region !== '' && !preg_match('/^[A-Z]{2}(-[A-Z0-9]{1,3})?(\s*,\s*[A-Z]{2}(-[A-Z0-9]{1,3})?)*$/i', $region)) {
-            return $this->displayError($this->l('Region musi być listą kodów ISO 3166-1 alfa-2 oddzielonych przecinkami (np. PL, DE, FR).'));
+        try {
+            $values = [
+                'GCM_ENABLED'          => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_ENABLED')),
+                'GCM_URL_PASSTHROUGH'  => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_URL_PASSTHROUGH')),
+                'GCM_ADS_REDACTION'    => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_ADS_REDACTION')),
+                'GCM_SECURITY_GRANTED' => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_SECURITY_GRANTED')),
+                'GCM_COOKIELESS'       => ScmBinaryFlag::fromPosted($this->postedString(self::CONFIG_PREFIX . 'GCM_COOKIELESS')),
+            ];
+        } catch (InvalidArgumentException $e) {
+            return $this->displayError($this->l('Przełączniki Consent Mode przyjmują tylko wartości TAK lub NIE. Nic nie zostało zapisane.'));
         }
 
-        $fields = ['GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED'];
-        foreach ($fields as $f) {
-            $val = Tools::getValue(self::CONFIG_PREFIX . $f);
-            if ($f === 'GCM_REGION') {
-                $val = strtoupper(str_replace(' ', '', $val));
-            }
-            Configuration::updateValue(self::CONFIG_PREFIX . $f, $val, true);
+        $values['GCM_WAIT_MS'] = $wait;
+        foreach ($values as $key => $value) {
+            Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
 
         return $this->displayConfirmation($this->l('Ustawienia Google Consent Mode v2 zostały zapisane.'));
     }
 
+    private function saveConversions()
+    {
+        if (!$this->adminPageTokenIsValid()) {
+            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        }
+
+        $emitFrom = self::postedText(self::EMIT_FROM_KEY);
+        if (!self::isValidDateTime($emitFrom)) {
+            return $this->displayError($this->l('Nieprawidłowa data rozpoczęcia wysyłki zakupów. Użyj formatu RRRR-MM-DD GG:MM:SS; nic nie zostało zapisane.'));
+        }
+
+        $valueBasis = $this->postedString(self::VALUE_BASIS_KEY);
+        if (!ScmPurchaseLedger::isBasis($valueBasis)) {
+            return $this->displayError($this->l('Podstawa wartości zamówienia musi być jedną z: wartość netto produktów, kwota brutto zamówienia. Nic nie zostało zapisane.'));
+        }
+
+        $submitted = Tools::getValue(self::PURCHASE_BLOCKED_STATES_KEY);
+        $submitted = is_array($submitted) ? array_map('intval', $submitted) : [];
+        $knownIds  = array_map('intval', array_column($this->getOrderStatesForEmployee(), 'id_order_state'));
+
+        $stateList = ScmPurchaseStateGate::serialize(array_values(array_intersect($submitted, $knownIds)));
+        // An empty list is stored as '' (PrestaShop saves NULL); readers treat both as empty.
+        $saved = Configuration::updateValue(self::PURCHASE_BLOCKED_STATES_KEY, $stateList)
+            && Configuration::updateValue(self::EMIT_FROM_KEY, $emitFrom)
+            && Configuration::updateValue(self::VALUE_BASIS_KEY, $valueBasis)
+            && Configuration::updateValue(self::PURCHASE_BLOCKED_SAVED_KEY, '1');
+        if (!$saved) {
+            return $this->displayError($this->l('Nie udało się zapisać ustawień konwersji.'));
+        }
+
+        return $this->displayConfirmation($this->l('Ustawienia konwersji zostały zapisane.'));
+    }
+
+    private static function isValidDateTime($value)
+    {
+        if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) !== 1) {
+            return false;
+        }
+        $parsed = DateTime::createFromFormat(self::DATE_TIME_FORMAT, $value);
+
+        return $parsed !== false && $parsed->format(self::DATE_TIME_FORMAT) === $value;
+    }
+
+    /** Order states (id and name) in the back-office employee's language. */
+    private function getOrderStatesForEmployee()
+    {
+        return OrderState::getOrderStates((int) $this->context->language->id);
+    }
+
+    /**
+     * Payment error, cancelled and refunded states: the purchase is never sent for them.
+     * Seeds the block list at install and upgrade; public for the upgrade script.
+     *
+     * @return string canonical comma-separated state ids
+     */
+    public function defaultBlockedPurchaseStates()
+    {
+        $configured = [];
+        foreach (['PS_OS_ERROR', 'PS_OS_CANCELED', 'PS_OS_REFUND'] as $stateKey) {
+            $configured[] = Configuration::get($stateKey);
+        }
+
+        return ScmPurchaseStateGate::serialize(ScmPurchaseStateGate::defaultBlockedIds($configured));
+    }
+
+    /** A posted field as trimmed text; arrays (name[]=x) and missing fields give '' so validation reports them. */
+    private static function postedText($field)
+    {
+        $value = Tools::getValue($field);
+
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
     private function saveIntegrations()
     {
-        $gtm  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GTM_ID')));
-        $ga4  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'GA4_ID')));
-        $ads  = strtoupper(trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_ID')));
-        $meta = trim(Tools::getValue(self::CONFIG_PREFIX . 'META_PIXEL_ID'));
+        $gtm  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'GTM_ID'));
+        $ga4  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'GA4_ID'));
+        $ads  = strtoupper(self::postedText(self::CONFIG_PREFIX . 'ADS_ID'));
+        $meta = self::postedText(self::CONFIG_PREFIX . 'META_PIXEL_ID');
+        $clarity = Tools::strtolower(self::postedText(self::CONFIG_PREFIX . 'CLARITY_ID'));
         // Conversion labels are case-sensitive — never uppercase them.
-        $label = trim(Tools::getValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL'));
+        $label = self::postedText(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL');
+        $checkoutLabel = self::postedText(self::CONFIG_PREFIX . 'ADS_CHECKOUT_LABEL');
+        $paidLabel = self::postedText(self::CONFIG_PREFIX . 'ADS_PAID_LABEL');
         $force = (int) Tools::getValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') ? 1 : 0;
 
         $errors = [];
@@ -751,11 +1415,26 @@ class Scm_Cookieconsent extends Module
         if ($meta !== '' && !preg_match('/^[0-9]{5,20}$/', $meta)) {
             $errors[] = $this->l('Identyfikator Meta Pixel musi składać się wyłącznie z cyfr (5–20 znaków).');
         }
+        if ($clarity !== '' && !preg_match(self::CLARITY_ID_PATTERN, $clarity)) {
+            $errors[] = $this->l('Identyfikator projektu Microsoft Clarity musi składać się z małych liter i cyfr (8–12 znaków), np. 3t0wlogvdz.');
+        }
         if ($label !== '' && !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $label)) {
             $errors[] = $this->l('Etykieta konwersji Google Ads może zawierać tylko litery, cyfry, „_” i „-” (4–40 znaków) — wpisz część po ukośniku z send_to, np. AbCdEfGh_123.');
         }
         if ($label !== '' && $ads === '') {
             $errors[] = $this->l('Etykieta konwersji wymaga podania identyfikatora konwersji Google Ads (AW-…).');
+        }
+        if ($checkoutLabel !== '' && !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $checkoutLabel)) {
+            $errors[] = $this->l('Etykieta konwersji (rozpoczęcie zakupu) może zawierać tylko litery, cyfry, „_” i „-” (4–40 znaków) — wpisz część po ukośniku z send_to, np. AbCdEfGh_123.');
+        }
+        if ($checkoutLabel !== '' && $ads === '') {
+            $errors[] = $this->l('Etykieta konwersji (rozpoczęcie zakupu) wymaga podania identyfikatora konwersji Google Ads (AW-…).');
+        }
+        if ($paidLabel !== '' && !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $paidLabel)) {
+            $errors[] = $this->l('Etykieta konwersji (płatność zakończona) może zawierać tylko litery, cyfry, „_” i „-” (4–40 znaków) — wpisz część po ukośniku z send_to, np. AbCdEfGh_123.');
+        }
+        if ($paidLabel !== '' && $ads === '') {
+            $errors[] = $this->l('Etykieta konwersji (płatność zakończona) wymaga podania identyfikatora konwersji Google Ads (AW-…).');
         }
 
         if ($errors) {
@@ -766,7 +1445,10 @@ class Scm_Cookieconsent extends Module
         Configuration::updateValue(self::CONFIG_PREFIX . 'GA4_ID',        $ga4);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_ID',        $ads);
         Configuration::updateValue(self::CONFIG_PREFIX . 'META_PIXEL_ID', $meta);
+        Configuration::updateValue(self::CONFIG_PREFIX . 'CLARITY_ID', $clarity);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CONVERSION_LABEL', $label);
+        Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_CHECKOUT_LABEL', $checkoutLabel);
+        Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_PAID_LABEL', $paidLabel);
         Configuration::updateValue(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT', $force);
 
         $output = $this->displayConfirmation($this->l('Ustawienia integracji zostały zapisane.'));
@@ -781,10 +1463,13 @@ class Scm_Cookieconsent extends Module
             $output .= $this->displayWarning($this->l('Podano identyfikator Google Ads bez etykiety konwersji — konwersje NIE będą rejestrowane, dopóki nie wpiszesz etykiety (zakup).'));
         }
         if ($gtm !== '' && $force) {
-            $output .= $this->displayWarning($this->l('Włączono bezpośrednie wysyłanie konwersji Google Ads przy aktywnym GTM. Upewnij się, że tag konwersji Google Ads NIE jest również skonfigurowany w kontenerze GTM — inaczej konwersje będą liczone podwójnie.'));
+            $output .= $this->displayWarning($this->l('Włączono bezpośrednie wysyłanie konwersji Google Ads przy aktywnym GTM. Upewnij się, że tagi konwersji Google Ads (zakup, rozpoczęcie zakupu oraz płatność zakończona) NIE są również skonfigurowane w kontenerze GTM — inaczej konwersje będą liczone podwójnie.'));
         }
         if ($force && $ads === '') {
             $output .= $this->displayInformation($this->l('Opcja bezpośredniego wysyłania konwersji nie ma efektu bez identyfikatora Google Ads.'));
+        }
+        if ($clarity !== '') {
+            $output .= $this->displayInformation($this->l('Microsoft Clarity: wymień Microsoft Clarity oraz pliki cookie _clck i _clsk w kategorii analitycznej i w polityce prywatności, ustaw w panelu Clarity maskowanie treści na „Strict” oraz pamiętaj, że Clarity nie może być używane w serwisach skierowanych do osób poniżej 18. roku życia. Moduł nie zmienia kategorii ani tekstów zgód.'));
         }
 
         return $output;
@@ -985,12 +1670,7 @@ class Scm_Cookieconsent extends Module
             $idLang = (int) $this->context->language->id;
         }
 
-        $keys = [
-            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_EMAIL', 'PRIVACY_URL',
-            'EXPIRY_DAYS', 'POSITION', 'COLOR_PRIMARY', 'COLOR_ACCENT', 'SHOW_REOPEN', 'SHOW_FOOTER_LINK',
-            'GCM_ENABLED', 'GCM_WAIT_MS', 'GCM_URL_PASSTHROUGH', 'GCM_ADS_REDACTION', 'GCM_REGION', 'GCM_SECURITY_GRANTED',
-            'GTM_ID', 'GA4_ID', 'ADS_ID', 'META_PIXEL_ID', 'ADS_CONVERSION_LABEL', 'ADS_FORCE_DIRECT',
-        ];
+        $keys = self::configKeys();
 
         $out = [];
         foreach ($keys as $k) {
@@ -1090,6 +1770,8 @@ class Scm_Cookieconsent extends Module
 
     public function hookDisplayHeader($params)
     {
+        $this->purgeConsentRecordsWhenDue();
+
         // Modern asset API (PS 1.7+ themes, required for PS 9) with legacy fallback.
         // Minified JS build — readable source: views/js/scm_cookieconsent.js
         //
@@ -1119,10 +1801,22 @@ class Scm_Cookieconsent extends Module
                 'modules/' . $this->name . '/views/js/scm_ecommerce.js',
                 ['position' => 'head', 'priority' => 160]
             );
+            $controller->registerJavascript(
+                'module-scm_cookieconsent-friction',
+                'modules/' . $this->name . '/views/js/scm_friction.js',
+                ['position' => 'head', 'priority' => 170]
+            );
+            $controller->registerJavascript(
+                'module-scm_cookieconsent-engagement',
+                'modules/' . $this->name . '/views/js/scm_engagement.js',
+                ['position' => 'head', 'priority' => 180]
+            );
         } else {
             $controller->addCSS($this->_path . 'views/css/scm_cookieconsent.css');
             $controller->addJS($this->_path . 'views/js/scm_cookieconsent.min.js');
             $controller->addJS($this->_path . 'views/js/scm_ecommerce.js');
+            $controller->addJS($this->_path . 'views/js/scm_friction.js');
+            $controller->addJS($this->_path . 'views/js/scm_engagement.js');
         }
 
         // CRITICAL: emit GCM v2 bootstrap inline in <head>, BEFORE GTM/gtag.js can load.
@@ -1142,8 +1836,11 @@ class Scm_Cookieconsent extends Module
             'urlPassthrough'  => (bool) $cfg['GCM_URL_PASSTHROUGH'],
             'adsRedaction'    => (bool) $cfg['GCM_ADS_REDACTION'],
             'securityGranted' => (bool) $cfg['GCM_SECURITY_GRANTED'],
-            'region'          => array_values(array_filter(array_map('trim', explode(',', (string) $cfg['GCM_REGION'])))),
+            'cookieless'      => (bool) (int) $cfg['GCM_COOKIELESS'],
+            'expiryDays'      => (int) $cfg['EXPIRY_DAYS'] ?: 365,
         ];
+
+        $pageType = $this->currentPageType();
 
         $tagsConfig = [
             'gtmId'       => trim((string) $cfg['GTM_ID']),
@@ -1151,7 +1848,12 @@ class Scm_Cookieconsent extends Module
             'adsId'       => trim((string) $cfg['ADS_ID']),
             'metaPixelId' => trim((string) $cfg['META_PIXEL_ID']),
             'adsConversionLabel' => trim((string) $cfg['ADS_CONVERSION_LABEL']),
+            'adsCheckoutLabel'   => trim((string) $cfg['ADS_CHECKOUT_LABEL']),
+            'adsPaidLabel'       => trim((string) $cfg['ADS_PAID_LABEL']),
             'adsForceDirect'     => (bool) (int) $cfg['ADS_FORCE_DIRECT'],
+            'clarityId'          => trim((string) $cfg['CLARITY_ID']),
+            'clarityMask'        => self::clarityMaskApplies($pageType, $this->context->controller),
+            'pageType'           => $pageType,
         ];
 
         $this->context->smarty->assign([
@@ -1184,11 +1886,15 @@ class Scm_Cookieconsent extends Module
         }
         $this->bannerRendered = true;
 
+        $cfg = $this->getAllConfig();
+
         $categories = $this->getCategoriesLocalized((int) $this->context->language->id, true);
+        if ((int) $cfg['GCM_COOKIELESS'] === 1) {
+            $categories = $this->withCookielessSentence($categories);
+            $cfg['TXT_INTRO'] = trim(trim((string) $cfg['TXT_INTRO']) . ' ' . $this->cookielessSentence());
+        }
 
         $jsCategories = $this->buildJsCategories($categories);
-
-        $cfg = $this->getAllConfig();
 
         $this->context->smarty->assign([
             'scm_module_dir'    => $this->_path,
@@ -1222,6 +1928,8 @@ class Scm_Cookieconsent extends Module
             'scm_txt_close'     => $cfg['TXT_CLOSE'],
             'scm_txt_legal'     => $cfg['TXT_LEGAL'],
             'scm_js_categories' => $this->jsonForScript($jsCategories),
+            'scm_banner_version' => $this->rememberBannerVersion($cfg, $categories),
+            'scm_record_url'    => $this->context->link->getModuleLink($this->name, 'consentrecord'),
         ]);
 
         $banner = $this->display(__FILE__, 'views/templates/hook/cookie_banner.tpl');
@@ -1230,6 +1938,129 @@ class Scm_Cookieconsent extends Module
         $this->context->smarty->assign('scm_ec', $this->jsonForScript($this->buildEcommercePageData()));
 
         return $banner . $this->display(__FILE__, 'views/templates/hook/ecommerce_data.tpl');
+    }
+
+    /** The one translated sentence the first screen and the advertising card both show while cookieless measurement is on. */
+    private function cookielessSentence()
+    {
+        return $this->l('Odmowa nadal wysyła do Google pomiar bez plików cookie.');
+    }
+
+    /**
+     * Appended when the banner is rendered, not stored, so the banner version of new consent records changes
+     * with the setting and switching it off restores the stored text.
+     *
+     * @param array[] $categories rows of getCategoriesLocalized()
+     *
+     * @return array[]
+     */
+    private function withCookielessSentence(array $categories)
+    {
+        $rows = [];
+        foreach ($categories as $index => $category) {
+            $rows[$index] = $category + ['required' => $category['is_required']];
+        }
+
+        $noticed = ScmCookielessNotice::applyTo($rows, $this->cookielessSentence());
+        foreach ($noticed as $index => $category) {
+            $categories[$index]['description'] = $category['description'];
+        }
+
+        return $categories;
+    }
+
+    /**
+     * Fingerprint of the banner the visitor sees, with its texts stored once per language.
+     * Any failure leaves the version empty, so the banner sends no record.
+     *
+     * @return string 16 hex characters, or '' when it could not be stored
+     */
+    private function rememberBannerVersion(array $cfg, array $categories)
+    {
+        try {
+            $texts = [];
+            foreach (self::getTextKeys() as $key) {
+                $texts[$key] = (string) $cfg['TXT_' . $key];
+            }
+            $categoryList = [];
+            foreach ($categories as $category) {
+                $categoryList[] = [
+                    'id'          => (int) $category['id_category'],
+                    'required'    => (bool) $category['is_required'],
+                    'name'        => (string) $category['name'],
+                    'description' => (string) $category['description'],
+                ];
+            }
+
+            $version = ScmBannerFingerprint::of($texts, $categoryList);
+            $this->bannerVersionStore()->remember(
+                $version,
+                (int) $this->context->shop->id,
+                (int) $this->context->language->id,
+                ScmBannerFingerprint::canonicalJson($texts, $categoryList)
+            );
+
+            return $version;
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: banner version failed (' . get_class($e) . ')', 3);
+
+            return '';
+        }
+    }
+
+    /** At most once an hour: the write comes first so a parallel request skips; never breaks the page. */
+    private function purgeConsentRecordsWhenDue()
+    {
+        try {
+            $lastPurge = (string) Configuration::get(self::CONSENT_LAST_PURGE_KEY);
+            if (!ScmConsentRecordStore::purgeIsDue($lastPurge, time())) {
+                return;
+            }
+            if (!Configuration::updateValue(self::CONSENT_LAST_PURGE_KEY, date(self::DATE_TIME_FORMAT))) {
+                return;
+            }
+
+            $retention = Configuration::get(self::CONSENT_RETENTION_MONTHS_KEY);
+            $months    = ScmConsentRecordStore::isValidRetention($retention) ? (int) $retention : ScmConsentRecordStore::DEFAULT_RETENTION_MONTHS;
+            $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: consent purge failed (' . get_class($e) . ')', 3);
+        }
+    }
+
+    public function consentRecordStore()
+    {
+        return new ScmConsentRecordStore(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_CONSENT_RECORD, 'time');
+    }
+
+    public function bannerVersionStore()
+    {
+        return new ScmBannerVersionStore(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_BANNER_VERSION, 'time');
+    }
+
+    public function consentRateLimiter()
+    {
+        return new ScmRateLimiter(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_RATE, 'time');
+    }
+
+    public function dailyRateKey()
+    {
+        return new ScmDailyRateKey(new ScmPrestaShopSettings(), 'time');
+    }
+
+    public function clientAddress()
+    {
+        return ScmClientAddress::cloudflare();
+    }
+
+    /** Ids a visitor may grant: active categories that are not required. */
+    public function optionalCategoryIds()
+    {
+        $rows = (new ScmPrestaShopSqlExecutor())->fetchAll(
+            'SELECT `id_category` FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE `active` = 1 AND `is_required` = 0'
+        );
+
+        return array_map('intval', array_column($rows, 'id_category'));
     }
 
     public function hookDisplayBeforeBodyClosingTag($params)
@@ -1434,10 +2265,20 @@ class Scm_Cookieconsent extends Module
             'shipping'  => null,
             'userEvent' => $this->takePendingUserEvent(),
             'search'    => '',
+            'pageType'    => '',
+            'posted'      => false,
+            'pageErrors'  => null,
+            'searchEmpty' => false,
+            'unavailable' => null,
+            'leads'       => [],
         ];
 
-        $controller = $this->context->controller;
-        $pageName   = isset($controller->php_self) ? (string) $controller->php_self : '';
+        $pageName = $this->currentPageType();
+
+        $data['pageType']   = $pageName;
+        $data['posted']     = $this->requestIsPost();
+        $data['pageErrors'] = $this->buildPageErrors($pageName);
+        $data['leads']      = $this->collectLeads($pageName);
 
         if ($pageName === 'product') {
             $product = $this->context->smarty->getTemplateVars('product');
@@ -1448,19 +2289,160 @@ class Scm_Cookieconsent extends Module
                     'idProductAttribute' => (int) self::ga4Val($product, 'id_product_attribute', 0),
                     'ecommerce'          => ['currency' => $iso, 'value' => $item['price'], 'items' => [$item]],
                 ];
+                if (self::isUnavailableProduct($product)) {
+                    $data['unavailable'] = ['item' => $item];
+                }
             }
         } elseif (in_array($pageName, self::$GA4_LIST_PAGES, true)) {
             $data['list'] = $this->buildGa4List($pageName, $idLang);
             if ($pageName === 'search') {
-                $data['search'] = $this->getGa4SearchTerm();
+                $data['search']      = $this->getGa4SearchTerm();
+                $data['searchEmpty'] = $data['list'] === null && $data['search'] !== '';
             }
         } elseif ($pageName === 'order' || $pageName === 'checkout') {
             $data['coupon']   = $this->getCartCouponString();
             $data['shipping'] = $this->getCompletedShipping($idLang);
             $data['cartId']   = (isset($this->context->cart) && $this->context->cart) ? (int) $this->context->cart->id : 0;
+            if ($this->configuredValueBasis() === ScmPurchaseLedger::BASIS_NET_PRODUCTS) {
+                $data['checkoutValue'] = $this->cartNetProductsValue();
+            }
         }
 
         return $data;
+    }
+
+    /** What the order will report under the net basis, for the checkout-start conversion (same rule as purchaseValueOf). */
+    private function cartNetProductsValue()
+    {
+        $cart = $this->context->cart;
+        if (!Validate::isLoadedObject($cart)) {
+            return 0.0;
+        }
+
+        $amounts = ScmPurchaseValue::fromTotals([
+            ScmPurchaseValue::KEY_PRODUCTS_EXCL      => (float) $cart->getOrderTotal(false, Cart::ONLY_PRODUCTS),
+            ScmPurchaseValue::KEY_DISCOUNTS_EXCL     => (float) $cart->getOrderTotal(false, Cart::ONLY_DISCOUNTS),
+            ScmPurchaseValue::KEY_SHIPPING_EXCL      => (float) $cart->getOrderTotal(false, Cart::ONLY_SHIPPING),
+            ScmPurchaseValue::KEY_SHIPPING_INCL      => (float) $cart->getOrderTotal(true, Cart::ONLY_SHIPPING),
+            ScmPurchaseValue::KEY_PAID_INCL          => (float) $cart->getOrderTotal(true, Cart::BOTH),
+            ScmPurchaseValue::KEY_PAID_EXCL          => (float) $cart->getOrderTotal(false, Cart::BOTH),
+            ScmPurchaseValue::KEY_FREE_SHIPPING_RULE => self::anyRuleGivesFreeShipping((array) $cart->getCartRules()),
+        ], ScmPurchaseLedger::BASIS_NET_PRODUCTS);
+
+        return $amounts['value'];
+    }
+
+    private function currentPageType()
+    {
+        $controller = $this->context->controller;
+
+        return isset($controller->php_self) ? (string) $controller->php_self : '';
+    }
+
+    /** Sensitive core pages, plus every module page (GDPR, wishlist, payment and checkout modules). */
+    private static function clarityMaskApplies($pageType, $controller)
+    {
+        if (in_array($pageType, self::$CLARITY_SENSITIVE_PAGES, true)) {
+            return true;
+        }
+
+        return $controller instanceof ModuleFrontController;
+    }
+
+    private function requestIsPost()
+    {
+        return isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST';
+    }
+
+    /** Out of stock and not orderable (stock <= 0 and back-orders not allowed). */
+    private static function isUnavailableProduct($presented)
+    {
+        return (int) self::ga4Val($presented, 'quantity', 1) <= 0
+            && !self::ga4Val($presented, 'allow_oosp', false);
+    }
+
+    /**
+     * { count, message } for the controller's errors on whitelisted pages.
+     * The message is the first error, tags stripped and capped; the storefront
+     * redacts personal data before it is sent anywhere (redactMessage in JS).
+     */
+    private function buildPageErrors($pageName)
+    {
+        if (!in_array($pageName, self::$GA4_ERROR_PAGES, true)) {
+            return null;
+        }
+
+        $messages = self::distinctErrorMessages($this->collectPageErrors());
+        if (!$messages) {
+            return null;
+        }
+
+        return [
+            'count'   => count($messages),
+            'message' => Tools::substr($messages[0], 0, self::PAGE_ERROR_MAX_LENGTH),
+        ];
+    }
+
+    /**
+     * Entities are decoded before the tags are stripped, so an address hidden as
+     * &#64; reaches the storefront as "@" and the JS redaction recognises it.
+     */
+    private static function plainErrorText($error)
+    {
+        return trim(strip_tags(html_entity_decode($error, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    }
+
+    /** Tag-stripped, trimmed, non-empty error texts; each distinct text once (core may add one twice). */
+    private static function distinctErrorMessages(array $errors)
+    {
+        $messages = [];
+        foreach ($errors as $error) {
+            $message = is_scalar($error) ? self::plainErrorText((string) $error) : '';
+            if ($message !== '') {
+                $messages[] = $message;
+            }
+        }
+
+        return array_values(array_unique($messages));
+    }
+
+    /**
+     * Errors of this request plus errors carried over a redirect: core hands
+     * those to Smarty as notifications.error (never back into controller->errors).
+     * Treated as untrusted text: the cookie fallback of core is client-controlled.
+     */
+    private function collectPageErrors()
+    {
+        $errors = $this->context->controller->errors;
+        $errors = is_array($errors) ? $errors : [];
+
+        $notifications = $this->context->smarty->getTemplateVars('notifications');
+        $carried       = is_array($notifications) && isset($notifications['error']) && is_array($notifications['error'])
+            ? $notifications['error']
+            : [];
+
+        return array_values(array_merge($errors, $carried));
+    }
+
+    /** Leads for this page: the contact form answer plus pending newsletter tokens. */
+    private function collectLeads($pageName)
+    {
+        $leads = $this->takePendingLeads();
+        if ($this->contactMessageWasSent($pageName)) {
+            array_unshift($leads, ['source' => 'contact_form', 'location' => '', 'id' => bin2hex(random_bytes(6))]);
+        }
+
+        return $leads;
+    }
+
+    private function contactMessageWasSent($pageName)
+    {
+        $controller = $this->context->controller;
+
+        return $pageName === 'contact'
+            && $this->requestIsPost()
+            && Tools::isSubmit('submitMessage')
+            && !empty($controller->success);
     }
 
     /** view_item_list payload from the controller's `listing` Smarty variable. */
@@ -1501,7 +2483,7 @@ class Scm_Cookieconsent extends Module
         return ['id' => $id, 'name' => $name, 'items' => $items];
     }
 
-    /** Search query as typed: trimmed, at most 100 characters. */
+    /** Search query as typed, personal data redacted: trimmed, at most 100 characters. */
     private function getGa4SearchTerm()
     {
         $q = Tools::getValue('s', Tools::getValue('search_query', ''));
@@ -1509,7 +2491,38 @@ class Scm_Cookieconsent extends Module
             return '';
         }
 
-        return Tools::substr(trim($q), 0, 100);
+        return Tools::substr(trim(self::redactPersonalData($q)), 0, 100);
+    }
+
+    /**
+     * Visitors paste e-mail addresses and phone numbers into the search box:
+     * any token holding "@" and any run of six or more digits (with the usual
+     * separators) becomes [redacted] before it reaches analytics.
+     */
+    /**
+     * Fullwidth "＠" and "１２３" fold to "@" and "123" (Unicode NFKC) so the
+     * redaction rules see them. Without the intl extension the text is kept as is.
+     */
+    private static function foldCompatibilityCharacters($text)
+    {
+        if (!class_exists('Normalizer')) {
+            return $text;
+        }
+        $folded = Normalizer::normalize($text, Normalizer::FORM_KC);
+
+        return $folded === false ? $text : $folded;
+    }
+
+    private static function redactPersonalData($text)
+    {
+        $decoded = self::foldCompatibilityCharacters(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $withoutEmails = preg_replace('/\S*@\S*/u', self::REDACTED, $decoded);
+        if ($withoutEmails === null) {
+            return self::REDACTED;
+        }
+        $withoutNumbers = preg_replace('/\d(?:[\s.\-\/()+]*\d){5,}/u', self::REDACTED, $withoutEmails);
+
+        return $withoutNumbers === null ? self::REDACTED : $withoutNumbers;
     }
 
     /** Applied voucher codes (fallback: voucher names), comma-separated. */
@@ -1619,6 +2632,83 @@ class Scm_Cookieconsent extends Module
         return ['name' => $name, 'method' => 'PrestaShop', 'id' => bin2hex(random_bytes(6))];
     }
 
+    /** Whitelisted lead tokens held by the cookie (unknown values are dropped). */
+    private function readLeadTokens()
+    {
+        $cookie = $this->context->cookie;
+        $key    = self::GA4_LEAD_COOKIE;
+        if (!$cookie || !isset($cookie->$key)) {
+            return [];
+        }
+
+        $tokens = array_filter(explode(',', (string) $cookie->$key), function ($token) {
+            return isset(self::$GA4_LEAD_TOKENS[$token]);
+        });
+
+        return array_values(array_unique($tokens));
+    }
+
+    private function writeLeadTokens(array $tokens)
+    {
+        $cookie = $this->context->cookie;
+        if (!$cookie) {
+            return;
+        }
+        $key = self::GA4_LEAD_COOKIE;
+        if ($tokens) {
+            $cookie->$key = implode(',', $tokens);
+        } else {
+            unset($cookie->$key);
+        }
+        if (!headers_sent()) {
+            $cookie->write();
+        }
+    }
+
+    private function addPendingLead($token)
+    {
+        $tokens   = $this->readLeadTokens();
+        $tokens[] = $token;
+        $this->writeLeadTokens(array_values(array_unique($tokens)));
+    }
+
+    /**
+     * Take (and clear) the pending newsletter leads, one per token.
+     */
+    private function takePendingLeads()
+    {
+        $tokens = $this->readLeadTokens();
+        if (!$tokens) {
+            return [];
+        }
+        $this->writeLeadTokens([]);
+
+        $leads = [];
+        foreach ($tokens as $token) {
+            list($source, $location) = self::$GA4_LEAD_TOKENS[$token];
+            $leads[] = ['source' => $source, 'location' => $location, 'id' => bin2hex(random_bytes(6))];
+        }
+
+        return $leads;
+    }
+
+    /** New newsletter subscription confirmed by ps_emailsubscription (no error, subscribe action). */
+    public function hookActionNewsletterRegistrationAfter($params)
+    {
+        if (!isset($params['action']) || !is_scalar($params['action'])
+            || (string) $params['action'] !== self::NEWSLETTER_SUBSCRIBE_ACTION
+            || !empty($params['error'])) {
+            return;
+        }
+
+        // The AJAX footer form reaches the hook with hookName null; the form
+        // still posts its hook name. It only feeds a whitelisted token choice.
+        $hookName = isset($params['hookName']) && is_scalar($params['hookName'])
+            ? (string) $params['hookName']
+            : (string) Tools::getValue('blockHookName', '');
+        $this->addPendingLead(stripos($hookName, 'Footer') !== false ? 'newsletter:footer' : 'newsletter:other');
+    }
+
     /** Customer account created (registration, or password set at checkout). */
     public function hookActionCustomerAccountAdd($params)
     {
@@ -1628,6 +2718,9 @@ class Scm_Cookieconsent extends Module
         }
         // sign_up wins over a login reported in the same request.
         $this->setPendingUserEvent('sign_up');
+        if ($customer->newsletter) {
+            $this->addPendingLead('newsletter:registration');
+        }
     }
 
     /** Successful customer login. */
@@ -1656,6 +2749,174 @@ class Scm_Cookieconsent extends Module
             return '';
         }
 
+        $purchase = $this->claimPurchase($order);
+        $paymentWait = $this->renderPaymentWait($order);
+        if ($purchase === null) {
+            return $paymentWait;
+        }
+
+        $this->context->smarty->assign('scm_purchase', $this->jsonForScript($purchase));
+
+        return $paymentWait . $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
+    }
+
+    /**
+     * The payment-complete waiter does not depend on the purchase claim: it is shown on every
+     * view of a recorded order, and the status endpoint decides what is still to be reported.
+     */
+    private function renderPaymentWait(Order $order)
+    {
+        if (!$this->sendsPaymentCompleteConversion() || self::orderPredatesEmissionStart($order)) {
+            return '';
+        }
+
+        try {
+            if ($this->purchaseLedger()->find((int) $order->id) === null) {
+                return '';
+            }
+            $token = $this->paymentStatusToken()->issue((int) $order->id);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: payment status token unavailable (' . get_class($e) . ')', 3);
+
+            return '';
+        }
+
+        $this->context->smarty->assign([
+            'scm_payment_status_url'   => $this->context->link->getModuleLink($this->name, 'paymentstatus'),
+            'scm_payment_status_token' => $token,
+            'scm_module_dir'           => $this->_path,
+            'scm_module_version'       => $this->version,
+        ]);
+
+        return $this->display(__FILE__, 'views/templates/hook/ads_payment_wait.tpl');
+    }
+
+    /** The module is the Ads sender for the paid label: the same rule as the checkout conversion. */
+    public function sendsPaymentCompleteConversion()
+    {
+        return (int) Configuration::get(self::CONFIG_PREFIX . 'GCM_ENABLED') === 1
+            && trim((string) Configuration::get(self::CONFIG_PREFIX . 'ADS_ID')) !== ''
+            && trim((string) Configuration::get(self::CONFIG_PREFIX . 'ADS_PAID_LABEL')) !== ''
+            && (trim((string) Configuration::get(self::CONFIG_PREFIX . 'GTM_ID')) === ''
+                || (int) Configuration::get(self::CONFIG_PREFIX . 'ADS_FORCE_DIRECT') === 1);
+    }
+
+    /** Composition root for the status endpoint: the front controller asks the module for its collaborators. */
+    public function paymentStatusToken()
+    {
+        return new ScmPaymentStatusToken((string) Configuration::get(self::PAYMENT_STATUS_SECRET_KEY), 'time');
+    }
+
+    public static function newPaymentStatusSecret()
+    {
+        return bin2hex(random_bytes(self::PAYMENT_STATUS_SECRET_BYTES));
+    }
+
+    /**
+     * Records the view, applies the emission start and state gate, and claims the order once.
+     * Returns the purchase payload only for the single request that wins the claim.
+     * A database failure fails closed (nothing is sent) instead of breaking the confirmation page.
+     *
+     * @return array|null
+     */
+    private function claimPurchase(Order $order)
+    {
+        if (self::orderPredatesEmissionStart($order)) {
+            return null;
+        }
+
+        try {
+            $now    = date(self::DATE_TIME_FORMAT);
+            $ledger = $this->purchaseLedger();
+            $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
+
+            if (!$this->purchaseStateGate()->allows((int) $order->current_state)) {
+                return null;
+            }
+
+            $basis    = $this->configuredValueBasis();
+            $purchase = $this->buildPurchasePayload($order, $basis);
+            $claimed  = $ledger->claim((int) $order->id, (int) $order->current_state, $basis, $purchase['value'], $now);
+
+            return $claimed ? $purchase : null;
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger failed (' . get_class($e) . ')', 3);
+
+            return null;
+        }
+    }
+
+    public function purchaseStateGate()
+    {
+        return new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)));
+    }
+
+    /** Fails closed: a missing or malformed start time sends nothing. */
+    public static function orderPredatesEmissionStart(Order $order)
+    {
+        $emitFrom = (string) Configuration::get(self::EMIT_FROM_KEY);
+        if (!self::isValidDateTime($emitFrom)) {
+            return true;
+        }
+
+        return strcmp((string) $order->date_add, $emitFrom) < 0;
+    }
+
+    public function purchaseLedger()
+    {
+        return new ScmPurchaseLedger(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_PURCHASE);
+    }
+
+    /** A missing or damaged setting keeps the 2.3.0 behaviour (gross), so no conversion is lost to a bad value. */
+    public function configuredValueBasis()
+    {
+        $basis = (string) Configuration::get(self::VALUE_BASIS_KEY);
+
+        return ScmPurchaseLedger::isBasis($basis) ? $basis : ScmPurchaseLedger::BASIS_GROSS_TOTAL;
+    }
+
+    /** @return array{value: float, tax: float, shipping: float} */
+    public function purchaseValueOf(Order $order, $basis)
+    {
+        return ScmPurchaseValue::fromTotals([
+            ScmPurchaseValue::KEY_PRODUCTS_EXCL      => (float) $order->total_products,
+            ScmPurchaseValue::KEY_DISCOUNTS_EXCL     => (float) $order->total_discounts_tax_excl,
+            ScmPurchaseValue::KEY_SHIPPING_EXCL      => (float) $order->total_shipping_tax_excl,
+            ScmPurchaseValue::KEY_SHIPPING_INCL      => (float) $order->total_shipping_tax_incl,
+            ScmPurchaseValue::KEY_PAID_INCL          => (float) $order->total_paid_tax_incl,
+            ScmPurchaseValue::KEY_PAID_EXCL          => (float) $order->total_paid_tax_excl,
+            ScmPurchaseValue::KEY_FREE_SHIPPING_RULE => self::anyRuleGivesFreeShipping((array) $order->getCartRules()),
+        ], $basis);
+    }
+
+    /** @param array[] $cartRuleRows rows of Order::getCartRules() or Cart::getCartRules() */
+    private static function anyRuleGivesFreeShipping(array $cartRuleRows)
+    {
+        foreach ($cartRuleRows as $row) {
+            if (!empty($row['free_shipping'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Unit price of an order line: excluding tax under the net basis, as stored (including tax) under the gross basis. */
+    private static function orderLinePrice(array $line, $basis)
+    {
+        if ($basis === ScmPurchaseLedger::BASIS_NET_PRODUCTS) {
+            return round((float) (isset($line['unit_price_tax_excl']) ? $line['unit_price_tax_excl'] : (isset($line['product_price']) ? $line['product_price'] : 0)), ScmPurchaseValue::DECIMALS);
+        }
+        if (isset($line['unit_price_tax_incl'])) { return (float) $line['unit_price_tax_incl']; }
+        if (isset($line['product_price_wt'])) { return (float) $line['product_price_wt']; }
+        if (isset($line['product_price'])) { return (float) $line['product_price']; }
+
+        return 0.0;
+    }
+
+    /** GA4 purchase payload of a loaded order. */
+    private function buildPurchasePayload(Order $order, $basis)
+    {
         $currency = new Currency((int) $order->id_currency);
         $idLang   = (int) $this->context->language->id;
 
@@ -1663,15 +2924,13 @@ class Scm_Cookieconsent extends Module
         foreach ((array) $order->getProducts() as $p) {
             $idProduct = (int) (isset($p['product_id']) ? $p['product_id'] : (isset($p['id_product']) ? $p['id_product'] : 0));
 
-            if (isset($p['unit_price_tax_incl'])) { $price = (float) $p['unit_price_tax_incl']; }
-            elseif (isset($p['product_price_wt'])) { $price = (float) $p['product_price_wt']; }
-            elseif (isset($p['product_price'])) { $price = (float) $p['product_price']; }
-            else { $price = 0.0; }
+            $price = self::orderLinePrice($p, $basis);
 
             // Price before the catalog reduction, when the order line had one.
             $regular = null;
-            if (!empty($p['reduction_amount_tax_incl']) && (float) $p['reduction_amount_tax_incl'] > 0) {
-                $regular = $price + (float) $p['reduction_amount_tax_incl'];
+            $reductionKey = $basis === ScmPurchaseLedger::BASIS_NET_PRODUCTS ? 'reduction_amount_tax_excl' : 'reduction_amount_tax_incl';
+            if (!empty($p[$reductionKey]) && (float) $p[$reductionKey] > 0) {
+                $regular = $price + (float) $p[$reductionKey];
             } elseif (!empty($p['reduction_percent']) && (float) $p['reduction_percent'] > 0 && (float) $p['reduction_percent'] < 100) {
                 $regular = $price / (1 - (float) $p['reduction_percent'] / 100);
             }
@@ -1698,12 +2957,12 @@ class Scm_Cookieconsent extends Module
             ], $idLang);
         }
 
-        $totalPaid = (float) $order->total_paid_tax_incl;
-        $purchase  = [
+        $amounts  = $this->purchaseValueOf($order, $basis);
+        $purchase = [
             'transaction_id' => (string) $order->reference,
-            'value'          => $totalPaid,
-            'tax'            => round($totalPaid - (float) $order->total_paid_tax_excl, 2),
-            'shipping'       => (float) $order->total_shipping_tax_incl,
+            'value'          => $amounts['value'],
+            'tax'            => $amounts['tax'],
+            'shipping'       => $amounts['shipping'],
             'currency'       => $currency->iso_code,
         ];
         $coupon = $this->getOrderCouponString($order);
@@ -1712,9 +2971,7 @@ class Scm_Cookieconsent extends Module
         }
         $purchase['items'] = $items;
 
-        $this->context->smarty->assign('scm_purchase', $this->jsonForScript($purchase));
-
-        return $this->display(__FILE__, 'views/templates/hook/ecommerce_purchase.tpl');
+        return $purchase;
     }
 
     /** Voucher codes used by the order (fallback: the name stored on the order). */

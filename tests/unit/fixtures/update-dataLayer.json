@@ -1,0 +1,372 @@
+{
+  "nothing chosen": [
+    {
+      "gtag": [
+        "consent",
+        "default",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted",
+          "wait_for_update": 500
+        }
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "ads_data_redaction",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "url_passthrough",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "consent",
+        "update",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      ]
+    },
+    {
+      "event": "scm_consent_update",
+      "scm_consent": {
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+        "analytics_storage": "denied",
+        "functionality_storage": "denied",
+        "personalization_storage": "denied",
+        "security_storage": "granted"
+      }
+    }
+  ],
+  "functional only": [
+    {
+      "gtag": [
+        "consent",
+        "default",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted",
+          "wait_for_update": 500
+        }
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "ads_data_redaction",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "url_passthrough",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "consent",
+        "update",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "granted",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      ]
+    },
+    {
+      "event": "scm_consent_update",
+      "scm_consent": {
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+        "analytics_storage": "denied",
+        "functionality_storage": "granted",
+        "personalization_storage": "denied",
+        "security_storage": "granted"
+      }
+    }
+  ],
+  "analytics only": [
+    {
+      "gtag": [
+        "consent",
+        "default",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted",
+          "wait_for_update": 500
+        }
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "ads_data_redaction",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "url_passthrough",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "consent",
+        "update",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "granted",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      ]
+    },
+    {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
+    },
+    {
+      "event": "scm_consent_update",
+      "scm_consent": {
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+        "analytics_storage": "granted",
+        "functionality_storage": "denied",
+        "personalization_storage": "denied",
+        "security_storage": "granted"
+      }
+    }
+  ],
+  "marketing only": [
+    {
+      "gtag": [
+        "consent",
+        "default",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted",
+          "wait_for_update": 500
+        }
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "ads_data_redaction",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "url_passthrough",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "consent",
+        "update",
+        {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      ]
+    },
+    {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
+    },
+    {
+      "event": "scm_consent_update",
+      "scm_consent": {
+        "ad_storage": "granted",
+        "ad_user_data": "granted",
+        "ad_personalization": "granted",
+        "analytics_storage": "denied",
+        "functionality_storage": "denied",
+        "personalization_storage": "denied",
+        "security_storage": "granted"
+      }
+    }
+  ],
+  "analytics and marketing": [
+    {
+      "gtag": [
+        "consent",
+        "default",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted",
+          "wait_for_update": 500
+        }
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "ads_data_redaction",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "url_passthrough",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "consent",
+        "update",
+        {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "granted",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted"
+        }
+      ]
+    },
+    {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
+    },
+    {
+      "event": "scm_consent_update",
+      "scm_consent": {
+        "ad_storage": "granted",
+        "ad_user_data": "granted",
+        "ad_personalization": "granted",
+        "analytics_storage": "granted",
+        "functionality_storage": "denied",
+        "personalization_storage": "denied",
+        "security_storage": "granted"
+      }
+    }
+  ],
+  "all categories": [
+    {
+      "gtag": [
+        "consent",
+        "default",
+        {
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "denied",
+          "analytics_storage": "denied",
+          "functionality_storage": "denied",
+          "personalization_storage": "denied",
+          "security_storage": "granted",
+          "wait_for_update": 500
+        }
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "ads_data_redaction",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "set",
+        "url_passthrough",
+        true
+      ]
+    },
+    {
+      "gtag": [
+        "consent",
+        "update",
+        {
+          "ad_storage": "granted",
+          "ad_user_data": "granted",
+          "ad_personalization": "granted",
+          "analytics_storage": "granted",
+          "functionality_storage": "granted",
+          "personalization_storage": "granted",
+          "security_storage": "granted"
+        }
+      ]
+    },
+    {
+      "gtm.start": 1767268800000,
+      "event": "gtm.js"
+    },
+    {
+      "event": "scm_consent_update",
+      "scm_consent": {
+        "ad_storage": "granted",
+        "ad_user_data": "granted",
+        "ad_personalization": "granted",
+        "analytics_storage": "granted",
+        "functionality_storage": "granted",
+        "personalization_storage": "granted",
+        "security_storage": "granted"
+      }
+    }
+  ]
+}

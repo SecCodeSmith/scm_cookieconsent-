@@ -1,0 +1,98 @@
+{
+  "produced_by": "tests/e2e/tools/purchase-gross-2.3.0.generate.js, run against the unchanged module 2.3.0 on the e2e stack (PrestaShop 8.1, EUR, bank wire, demo product 1)",
+  "note": "purchase = the `purchase` event parameters pushed on the confirmation page; totals = the order row the page was built from",
+  "orders": {
+    "plain": {
+      "totals": {
+        "total_products_tax_excl": 19.12,
+        "total_discounts_tax_excl": 0,
+        "total_shipping_tax_excl": 7,
+        "total_shipping_tax_incl": 7,
+        "total_paid_tax_incl": 26.12,
+        "total_paid_tax_excl": 26.12,
+        "free_shipping_applied": false
+      },
+      "purchase": {
+        "transaction_id": "AVVTCXZIZ",
+        "value": 26.12,
+        "tax": 0,
+        "shipping": 7,
+        "currency": "EUR",
+        "items": [
+          {
+            "item_id": "1",
+            "item_name": "Hummingbird printed t-shirt",
+            "price": 19.12,
+            "quantity": 1,
+            "item_brand": "Studio Design",
+            "item_category": "Men",
+            "item_variant": "Size: S, Color: White",
+            "discount": 4.78
+          }
+        ]
+      }
+    },
+    "voucher": {
+      "totals": {
+        "total_products_tax_excl": 19.12,
+        "total_discounts_tax_excl": 1.91,
+        "total_shipping_tax_excl": 7,
+        "total_shipping_tax_incl": 7,
+        "total_paid_tax_incl": 24.21,
+        "total_paid_tax_excl": 24.21,
+        "free_shipping_applied": false
+      },
+      "purchase": {
+        "transaction_id": "WUXVSGQAG",
+        "value": 24.21,
+        "tax": 0,
+        "shipping": 7,
+        "currency": "EUR",
+        "coupon": "E2E10",
+        "items": [
+          {
+            "item_id": "1",
+            "item_name": "Hummingbird printed t-shirt",
+            "price": 19.12,
+            "quantity": 1,
+            "item_brand": "Studio Design",
+            "item_category": "Men",
+            "item_variant": "Size: S, Color: White",
+            "discount": 4.78
+          }
+        ]
+      }
+    },
+    "free_shipping": {
+      "totals": {
+        "total_products_tax_excl": 19.12,
+        "total_discounts_tax_excl": 7,
+        "total_shipping_tax_excl": 7,
+        "total_shipping_tax_incl": 7,
+        "total_paid_tax_incl": 19.12,
+        "total_paid_tax_excl": 19.12,
+        "free_shipping_applied": true
+      },
+      "purchase": {
+        "transaction_id": "NAOWPSCHI",
+        "value": 19.12,
+        "tax": 0,
+        "shipping": 7,
+        "currency": "EUR",
+        "coupon": "E2EFREESHIP",
+        "items": [
+          {
+            "item_id": "1",
+            "item_name": "Hummingbird printed t-shirt",
+            "price": 19.12,
+            "quantity": 1,
+            "item_brand": "Studio Design",
+            "item_category": "Men",
+            "item_variant": "Size: S, Color: White",
+            "discount": 4.78
+          }
+        ]
+      }
+    }
+  }
+}

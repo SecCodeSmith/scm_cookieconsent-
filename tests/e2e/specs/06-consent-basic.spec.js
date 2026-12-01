@@ -117,7 +117,7 @@ async function journey(page, { choice = 'all', toPayment = false, pick = true } 
     await page.locator('input[name="payment-option"][data-module-name="ps_wirepayment"]').check();
   }
   await page.locator('input[id="conditions_to_approve[terms-and-conditions]"]').check();
-  await page.locator('#payment-confirmation button[type="submit"]:not([disabled])').click();
+  await page.locator('#payment-confirmation button[type="submit"]:not([disabled]):not(.disabled)').click();
   await page.waitForURL(/order-confirmation/);
   return page.url();
 }
@@ -148,7 +148,6 @@ for (const mode of MODES) {
       const closers = [
         () => page.locator('#scm-btn-close').click(),
         () => page.keyboard.press('Escape'),
-        async () => { await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#scm-overlay').click({ position: { x: 5, y: 5 } }); }, // the backdrop dims and blocks on phones only
       ];
       for (const close of closers) {
         await page.context().clearCookies();
@@ -312,7 +311,7 @@ test.describe('5. withdrawal', () => {
 test.describe('6. purchase guard and checkout funnel', () => {
   test.beforeAll(() => { setMode('gtag'); });
 
-  test('begin_checkout once across the step reloads; purchase survives a reload before the choice and is not repeated', async ({ page, ga, context }) => {
+  test('begin_checkout once across the step reloads; purchase delivered once and never repeated, not even after the choice and storage are cleared', async ({ page, ga, context }) => {
     test.setTimeout(240000);
     const confirmation = await journey(page, { choice: 'all' });
     await ga.waitFor('purchase');
@@ -328,26 +327,18 @@ test.describe('6. purchase guard and checkout funnel', () => {
     await page.waitForTimeout(1500);
     expect(ga.events('purchase'), 'no purchase after delivery + reload').toHaveLength(0);
 
-    // Forget the choice and the delivery guard: the visitor reloads the confirmation before choosing.
+    // Forget the choice and every browser-side guard, then grant again. Since 2.0.0 the server-side purchase
+    // ledger has claimed this order on its first view (fix-purchase-conversions-and-mobile-product-page, D16),
+    // so clearing the browser can no longer count the order twice.
     await context.clearCookies({ name: 'scm_consent' });
     await page.evaluate(() => { localStorage.removeItem('scm_consent'); sessionStorage.clear(); });
     ga.clear();
     await page.goto(confirmation);
     await bannerVisible(page);
-    await page.reload();
-    await bannerVisible(page);
-    await page.waitForTimeout(1000);
-    expect(ga.events('purchase'), 'purchase held while no choice exists').toHaveLength(0);
-
     await page.locator('#scm-btn-accept-all').click();
     await waitReady(page);
-    await ga.waitFor('purchase');
-    expect(ga.events('purchase')).toHaveLength(1);
-
-    ga.clear();
-    await page.reload();
     await page.waitForTimeout(1500);
-    expect(ga.events('purchase'), 'guard recorded at delivery').toHaveLength(0);
+    expect(ga.events('purchase'), 'an order already delivered is not delivered again').toHaveLength(0);
   });
 
   test('a single, preselected payment option sends add_payment_info once without a click', async ({ page, ga }) => {

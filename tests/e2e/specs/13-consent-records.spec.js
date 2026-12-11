@@ -331,7 +331,8 @@ test('First choice', async ({ page }) => {
   const consentId = await waitForConsentId(page);
   await expect.poll(() => recordsOf(consentId)).toEqual([['reject_optional', '', version]]);
   const stored = decodeURIComponent((await page.context().cookies()).find((cookie) => cookie.name === 'scm_consent').value);
-  expect(JSON.parse(stored).__id, 'the ID sits in the consent store next to the choice').toBe(consentId);
+  expect(JSON.parse(stored).__id, 'the signed id sits in the consent store next to the choice').toMatch(SIGNED_ID_PATTERN);
+  expect(idPart(JSON.parse(stored).__id), 'its first 32 characters are the id the register stores').toBe(consentId);
 });
 
 test('reject optional stores reject_optional with every optional category denied', async ({ page }) => {

@@ -9,7 +9,7 @@
 
 final class ScmClientAddress
 {
-    /** https://www.cloudflare.com/ips-v4 and /ips-v6, fetched 2026-11-22 */
+    /** https://www.cloudflare.com/ips-v4 and /ips-v6, fetched 2026-12-11 */
     const CLOUDFLARE_RANGES = [
         '173.245.48.0/20',
         '103.21.244.0/22',

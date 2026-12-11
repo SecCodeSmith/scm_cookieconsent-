@@ -1,17 +1,17 @@
 # Graph Report - scm_tracking-proposal  (2026-12-11)
 
 ## Corpus Check
-- 221 files · ~281,623 words
+- 221 files · ~282,008 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: .tpl 6, (none) 5, .css 2)
 
 ## Summary
-- 3526 nodes · 6074 edges · 209 communities (166 shown, 43 thin omitted)
-- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 759 edges (avg confidence: 0.92)
+- 3528 nodes · 6078 edges · 197 communities (160 shown, 37 thin omitted)
+- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 760 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d8d092d3`
+- Built from commit: `dea3dcc7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -82,7 +82,7 @@
 - ADDED Requirements
 - ScmPurchaseValueTest
 - 13-consent-records.spec.js
-- ScmBannerVersionStore
+- ScmSqlExecutor
 - 15-value-basis.spec.js
 - Requirement: Purchase blocked only for failed order states
 - 2. Implementation (until section 1 is green; no test is changed to pass, only the leader can approve a test change)
@@ -100,15 +100,15 @@
 - ADDED Requirements
 - Requirement: Checkout-start conversion event
 - ADDED Requirements
-- closestMatching
+- applyClarityConsent
 - login
 - 14-cookieless-measurement.spec.js
 - Requirement: Consent handling for conversions
 - ads-checkout-conversion.test.js
 - ads-conversion-consent-withdrawal.test.js
 - 17-admin-post-only.spec.js
-- behaviourAllowed
-- emitFriction
+- isGranted
+- product
 - Decisions
 - Requirements
 - Requirement: Tag mode resolution
@@ -125,7 +125,6 @@
 - Requirement: Once-only guards are recorded at delivery
 - add-ads-checkout-conversion/tasks.md
 - ScmConsentCsvTest
-- ScmConsentRecordStore
 - payment-wait.test.js
 - Requirement: Orders-versus-emissions reconciliation
 - renderBannerAndEcommerce
@@ -136,7 +135,6 @@
 - OpenSpec config (spec-driven schema)
 - terser minification build step
 - ScmConsentRecordRequestTest
-- Decisions
 - ScmPurchaseLedgerIntegrationTest
 - add-ads-payment-complete-conversion/proposal.md
 - add-consent-records/proposal.md
@@ -147,7 +145,6 @@
 - consent-record.test.js
 - scm_payment_wait.js
 - ScmPrestaShopSqlExecutor
-- ScmAdminTokenTest
 - ScmPrestaShopSettings
 - .newPaymentStatusSecret
 - gtag-loader-fallback.test.js
@@ -157,16 +154,14 @@
 - Decisions
 - C2. PHP classes (all `final`, PHP 7.1, `classes/`, `require_once` in `scm_cookieconsent.php` next to the others)
 - loadTags
-- Context
+- Decisions
 - .applyTo
 - Scm_Cookieconsent
 - ScmSameOriginPolicy
 - ScmPurchaseLedger
 - Requirement: A record says whether the choice was made on the landing page
 - friction-errors.test.js
-- ScmBannerVersionStoreTest
 - cookieless-stamp.test.js
-- redactMessage
 - ScmModuleConfigTest
 - ScmRedTeamFixesSourcePinsTest
 - clarity-diagnostics.test.js
@@ -183,7 +178,6 @@
 - ScmDocumentationTest
 - Requirement: Payment status endpoint
 - ScmRateLimiter
-- loadFriction
 - upgrade-2.4.0.php
 - ADDED Requirements
 - Requirement: Ads conversion only after advertising consent
@@ -199,18 +193,13 @@
 - Requirement: Cookieless measurement setting
 - Requirement: Queued events live only in the page
 - Requirement: Stored grant on later pages
-- Tasks
 - cookie-policy-cookieless-pl.md
-- Design
 - scm_cookieconsent - end-to-end tests (Playwright)
-- FakeRowsSqlExecutor
-- .countByActionAndPage
+- fix-consent-gaps-and-cookieless-measurement/tasks.md
 - Test contract: purchase ledger slice (team leader, binding)
 - Requirement: Enhanced-conversion user data under consent
 - fix-gtag-loader-fallback/design.md
 - fix-gtag-loader-fallback/tasks.md
-- measureScroll
-- C11. Test map
 - Requirement: Product list view
 - Requirement: Back-office access control
 - Requirement: Funnel events under their own names
@@ -248,7 +237,7 @@
 - **Shared store selection and project check preamble** — _claude_skills_openspec_apply_change_skill_store_selection, _claude_skills_openspec_apply_change_skill_project_check, _claude_skills_openspec_apply_change_skill_openspec_cli [INFERRED 0.85]
 - **OpenSpec change lifecycle workflow** — _claude_skills_openspec_explore_skill, _claude_skills_openspec_propose_skill, _claude_skills_openspec_update_change_skill, _claude_skills_openspec_apply_change_skill, _claude_skills_openspec_sync_specs_skill, _claude_skills_openspec_archive_change_skill [INFERRED 0.95]
 
-## Communities (209 total, 43 thin omitted)
+## Communities (197 total, 37 thin omitted)
 
 ### Community 0 - ".getAllConfig"
 Cohesion: 0.13
@@ -259,16 +248,16 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 2 - "scm_cookieconsent.js"
-Cohesion: 0.10
-Nodes (50): C6. Banner front end, acceptAll(), afterMotion(), applyToggleState(), collapseAll(), consentIdOf(), cookielessMeasurementOn(), deleteCookie() (+42 more)
+Cohesion: 0.06
+Nodes (64): ScmConsentRecordStore, C6. Banner front end, Context, D8: `choice_page` on the consent record, acceptAll(), afterMotion(), applyToggleState(), bannerAttribute() (+56 more)
 
 ### Community 3 - "openspec-apply-change skill"
 Cohesion: 0.16
 Nodes (20): openspec-apply-change skill, openspec CLI, Project check (root null handling), Store selection (--store flag), Task implementation loop, openspec-archive-change skill, Archive move to dated directory, Artifact and task completion checks (+12 more)
 
 ### Community 4 - "scm_cookieconsent.min.js"
-Cohesion: 0.08
-Nodes (43): 0. Test tooling (supersedes design D10 "no npm dependency"), 1. Bootstrap additions (`window.SCM_GCM`), 2. Shared item helper from `scm_ecommerce.js` (added by the leader), 3. `window.SCM_EC` additions (PHP → JS), defaults in brackets, 4. Event payloads (all flat via `SCM_GCM.event`, except `add_to_wishlist` via `SCM_GCM.track`), 5. Test hooks (only when `window.__SCM_TEST__` exists before load), 6. DOM and theme seams, 7. PHP contract (implementer-php) (+35 more)
+Cohesion: 0.07
+Nodes (49): 0. Test tooling (supersedes design D10 "no npm dependency"), 1. Bootstrap additions (`window.SCM_GCM`), 2. Shared item helper from `scm_ecommerce.js` (added by the leader), 3. `window.SCM_EC` additions (PHP → JS), defaults in brackets, 4. Event payloads (all flat via `SCM_GCM.event`, except `add_to_wishlist` via `SCM_GCM.track`), 5. Test hooks (only when `window.__SCM_TEST__` exists before load), 6. DOM and theme seams, 8. Rules added after the first real-shop e2e run (leader, 2026-11-18) (+41 more)
 
 ### Community 5 - "scm_ecommerce.js"
 Cohesion: 0.18
@@ -291,31 +280,31 @@ Cohesion: 1.00
 Nodes (3): Project logo (glowing hammer over Matrix-style binary rain), Hammer motif (smith/forge branding), Green binary code rain (hacker/security aesthetic)
 
 ### Community 11 - "gcm_bootstrap.src.js"
-Cohesion: 0.10
-Nodes (42): D7: Conversion guards split into permission and personal data, D7: Diagnostic mode, adsConversionPermitted(), applyClarityConsent(), applyMetaConsent(), bareConfig(), checkoutConversionValue(), checkoutTransactionId() (+34 more)
+Cohesion: 0.15
+Nodes (28): D7: Conversion guards split into permission and personal data, D7: Diagnostic mode, adsConversionPermitted(), applyMetaConsent(), bareConfig(), checkoutConversionValue(), checkoutTransactionId(), clickParametersOfQuery() (+20 more)
 
 ### Community 13 - "Requirement: Form validation errors"
 Cohesion: 0.40
 Nodes (5): Requirement: Form validation errors, Scenario: Browser blocks an empty required field, Scenario: Failed login, Scenario: Same errors after reload, Scenario: Wrong postcode at checkout
 
 ### Community 15 - "scm_friction.js"
-Cohesion: 0.20
-Nodes (20): cannotBeOrdered(), cartErrorMessage(), cartLineProduct(), classifyCartError(), emitCartError(), flagIsSet(), hasQuantity(), isUnavailable() (+12 more)
+Cohesion: 0.05
+Nodes (94): D4. Shop-flow errors, batchFor(), behaviourAllowed(), cannotBeOrdered(), cartErrorMessage(), cartLineProduct(), classifyCartError(), clicksAroundFirst() (+86 more)
 
 ### Community 16 - "10-purchase-ledger.spec.js"
 Cohesion: 0.05
 Nodes (57): 1. Request log and failing tests first, 5. Tests, Helpers (`specs/helpers.js`), { test, expect, setMode, go }, { test, expect, expectedPurchaseValue, setMode, sql, go, createVoucher, addToCart, fillGuest, fillAddress, chooseCarrier }, journey(), addPlainImages(), arrangeMinimalQuantity() (+49 more)
 
 ### Community 17 - "friction-behaviour.test.js"
-Cohesion: 0.11
-Nodes (14): click(), product(), {
+Cohesion: 0.10
+Nodes (18): click(), loadFriction(), addressPage(), {
   ANALYTICS, MARKETING, fixture, product, productWithoutQuantity, outOfStockWithoutQuantity, productDetailsHtml, loadFriction, eventsOf,
   flushMutations, click, typeInto, pointerDown, focusAndType, submit, handleError,
-}, assert, BURST_CASES, CATEGORY_LIST, combination(), FACET_URLS (+6 more)
+}, assert, BURST_CASES, CATEGORY_LIST, categoryPage() (+10 more)
 
 ### Community 18 - "scm_engagement.js"
 Cohesion: 0.09
-Nodes (52): alreadySent(), bindWishlistBus(), bootstrapOf(), cap(), closestLink(), closestMatching(), contactMethodOf(), contains() (+44 more)
+Nodes (54): D1. Two new front-office files, one shared emitter, 5. Engagement events, alreadySent(), bindWishlistBus(), bootstrapOf(), cap(), closestLink(), closestMatching() (+46 more)
 
 ### Community 19 - "ADDED Requirements"
 Cohesion: 0.05
@@ -350,8 +339,8 @@ Cohesion: 0.09
 Nodes (16): ANALYTICS, ANALYTICS_AND_MARKETING, assert, clarityPage(), { loadStorefront }, MARKETING, test, assert (+8 more)
 
 ### Community 27 - ".buildEcommercePageData"
-Cohesion: 0.09
-Nodes (18): Context, D1 — `SCM_GCM.event(name, params)` for non-ecommerce events, D2 — Item builders: `buildGa4Item()` in PHP, `mapItem()` in JS, same output, D3 — Lists: server payload on load, `updateProductList` on AJAX, delegated click for `select_item`, D4 — `view_item` on combination change, D5 — Checkout: server-detected shipping, client-detected payment, D7 — Search event and safe JSON, D8 — Version and upgrade (+10 more)
+Cohesion: 0.06
+Nodes (30): 1. Unit-test harness and bootstrap consent accessor, 3. Friction events: shop-flow errors, 4. Friction events: behaviour (consent-gated) and empty results, 6. Version, upgrade and integration checks, 7. Red team and fixes, Tasks, Workflow follow-up, Context (+22 more)
 
 ### Community 28 - "e2e/package.json"
 Cohesion: 0.13
@@ -433,6 +422,10 @@ Nodes (16): ScmPaymentStatusToken, ADDED Requirements, Requirement: Module admin
 Cohesion: 0.05
 Nodes (37): ADDED Requirements, Purpose, Requirement: Add to cart without a page reload, Requirement: Field performance budget, Requirement: Key purchase information above the fold on phones, Requirement: Lab performance gate before release, Requirement: Numeric keypad for quantity, Requirement: Sticky purchase bar on narrow viewports (+29 more)
 
+### Community 51 - "ScmRateLimiterTest"
+Cohesion: 0.06
+Nodes (4): ScmBannerVersionStore, ScmBannerVersionStoreTest, ScmRateLimiterTest, FakeRowsSqlExecutor
+
 ### Community 52 - "sql"
 Cohesion: 0.07
 Nodes (46): 7. Automated staging: Docker e2e suite, arrangeStoreAt2_1_0(), arrangeStoreAt2_2_0(), arrangeStoreAt2_3_0(), choicePageColumn(), configDump(), CONSENT_TABLES, consentSettingsDump() (+38 more)
@@ -471,7 +464,7 @@ Nodes (11): 2. Loading, queue and update order (bootstrap), 4. Retention and upg
 
 ### Community 62 - ".renderBannerAndEcommerce"
 Cohesion: 0.12
-Nodes (8): Context, Context, D6 — Account events via the Context cookie, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs, 5. Account and search events
+Nodes (4): 7. PHP contract (implementer-php), Context, D6 — Account events via the Context cookie, 5. Account and search events
 
 ### Community 63 - "external-gtag.test.js"
 Cohesion: 0.07
@@ -489,9 +482,9 @@ Nodes (22): ADDED Requirements, Purpose, Requirement: Ads conversion follows the
 Cohesion: 0.06
 Nodes (43): C10. e2e rules (stack `scmcc-guard`, port 8097), arrangeCounts(), bannerData(), consentIdOf(), count(), COUNT_ACTIONS, currentRows(), DEFAULT_DESCRIPTIONS (+35 more)
 
-### Community 68 - "ScmBannerVersionStore"
-Cohesion: 0.19
-Nodes (3): ScmBannerVersionStore, ScmSqlRowsExecutor, C12. Decisions recorded (one line each)
+### Community 68 - "ScmSqlExecutor"
+Cohesion: 0.20
+Nodes (4): ScmSqlExecutor, ScmSqlRowsExecutor, C12. Decisions recorded (one line each), 7. Amendments (team leader, after the red round)
 
 ### Community 69 - "15-value-basis.spec.js"
 Cohesion: 0.08
@@ -506,8 +499,8 @@ Cohesion: 0.14
 Nodes (9): Context, Goals / Non-Goals, Migration Plan, Open Questions, Red-team decisions (team leader, 2026-11-21), Risks / Trade-offs, D5: Value basis, computed once on the server, 2. Implementation (until section 1 is green; no test is changed to pass, only the leader can approve a test change) (+1 more)
 
 ### Community 72 - "Decisions"
-Cohesion: 0.13
-Nodes (16): D10: Above-the-fold layout at 360×640, D11: Customers who pay at Tpay and never return: measure first, then act by rate, D12: Add to cart without a reload and its error path, D13: Core Web Vitals in the field, gated in the lab, D15: Coordination with the in-flight 1.9.0 change, D16: Integration with the live consent-mode-basic 1.9.0 (team leader, 2026-11-19), D17: Block list instead of allow list (team leader, 2026-11-20, 2.0.1), D3: `value` is net product value after discounts for new installs; upgrades keep gross (+8 more)
+Cohesion: 0.10
+Nodes (21): D10: Above-the-fold layout at 360×640, D11: Customers who pay at Tpay and never return: measure first, then act by rate, D12: Add to cart without a reload and its error path, D13: Core Web Vitals in the field, gated in the lab, D15: Coordination with the in-flight 1.9.0 change, D16: Integration with the live consent-mode-basic 1.9.0 (team leader, 2026-11-19), D17: Block list instead of allow list (team leader, 2026-11-20, 2.0.1), D3: `value` is net product value after discounts for new installs; upgrades keep gross (+13 more)
 
 ### Community 73 - "12-ads-payment-complete-conversion.spec.js"
 Cohesion: 0.08
@@ -557,9 +550,9 @@ Nodes (21): ADDED Requirements, Requirement: Ads conversions check consent at se
 Cohesion: 0.12
 Nodes (15): ADDED Requirements, Purpose, Requirement: No personal data in user events, Requirement: Pending events survive redirects, Requirement: Search event, Requirement: Search term is safely encoded, Requirement: Sign-up event, Scenario: Empty query (+7 more)
 
-### Community 88 - "closestMatching"
-Cohesion: 0.16
-Nodes (20): batchFor(), closestMatching(), collectTypedValues(), dirtyRecordFor(), fieldName(), forgetDirtyForm(), formIdOf(), formOf() (+12 more)
+### Community 88 - "applyClarityConsent"
+Cohesion: 0.29
+Nodes (11): applyClarityConsent(), clarityCookieDomains(), claritySend(), claritySetPageType(), deleteClarityCookies(), injectClarityScript(), installClarityStub(), restartClarity() (+3 more)
 
 ### Community 89 - "login"
 Cohesion: 0.23
@@ -585,13 +578,13 @@ Nodes (20): AD_USER_DATA_WITHDRAWN, ALL_CONSENT, ALL_LABELS_TAGS, ANALYTICS_ONLY
 Cohesion: 0.09
 Nodes (35): restoreConfigRow(), arrangeLookupRecords(), choicePagesOf(), insertRecord(), attacksOn(), backUpCategories(), categoriesAction(), categoriesState() (+27 more)
 
-### Community 95 - "behaviourAllowed"
-Cohesion: 0.18
-Nodes (15): behaviourAllowed(), endBurst(), isDeadClickCandidate(), isElement(), onCartLineChanged(), onClick(), onPointerDown(), onVisibilityChange() (+7 more)
+### Community 95 - "isGranted"
+Cohesion: 0.33
+Nodes (6): adsConversionGranted(), gtagLibraryRefused(), idStillAllowed(), isGranted(), tagGrant(), untriedAllowedConfiguredId()
 
-### Community 96 - "emitFriction"
-Cohesion: 0.17
-Nodes (17): consentBootstrapReady(), currentEc(), currentListId(), cut(), deliver(), emitFormError(), emitFriction(), filterQueryOf() (+9 more)
+### Community 96 - "product"
+Cohesion: 0.50
+Nodes (4): outOfStockWithoutQuantity(), product(), productWithoutQuantity(), combination()
 
 ### Community 97 - "Decisions"
 Cohesion: 0.15
@@ -614,8 +607,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 102 - "ScmPrestaShop9TokenCheckTest"
-Cohesion: 0.10
-Nodes (6): ScmPrestaShop9TokenCheck, ScmPrestaShop9TokenCheckFakeBag, ScmPrestaShop9TokenCheckFakeRequest, ScmPrestaShop9TokenCheckFakeRequestStack, ScmPrestaShop9TokenCheckFakeUserTokenManager, ScmPrestaShop9TokenCheckTest
+Cohesion: 0.06
+Nodes (11): ScmAdminToken, ScmPrestaShop9TokenCheck, Impact, 1. Tests first (red), 3. Verification and release, ScmAdminTokenTest, ScmPrestaShop9TokenCheckFakeBag, ScmPrestaShop9TokenCheckFakeRequest (+3 more)
 
 ### Community 103 - "add-ads-checkout-conversion/proposal.md"
 Cohesion: 0.29
@@ -673,10 +666,6 @@ Nodes (12): ALL_CONSENT, ANALYTICS_ONLY, assert, CONTAINER_TAGS, DIRECT_TAGS, FO
 Cohesion: 0.11
 Nodes (4): ScmClientKey, Scm_CookieconsentConsentrecordModuleFrontController, Scm_CookieconsentPaymentstatusModuleFrontController, ScmClientKeyTest
 
-### Community 130 - "Decisions"
-Cohesion: 0.15
-Nodes (14): D10. Tests, D1. Two new front-office files, one shared emitter, D2. Read-only consent accessor in the bootstrap, D3. Clarity loader in the bootstrap, after the Meta pattern, D4. Shop-flow errors, D5. Behaviour friction (consent-gated, D2), D6. Empty results, D8. Clarity mirroring (+6 more)
-
 ### Community 132 - "add-ads-payment-complete-conversion/proposal.md"
 Cohesion: 0.29
 Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, What Changes, Why
@@ -709,10 +698,6 @@ Nodes (5): ask(), finish(), handleAnswer(), parseAnswer(), tick()
 Cohesion: 0.14
 Nodes (3): ScmDailyRateKey, ScmPrestaShopSqlExecutor, C4. Module wiring (all on `Scm_Cookieconsent`)
 
-### Community 141 - "ScmAdminTokenTest"
-Cohesion: 0.14
-Nodes (5): ScmAdminToken, Impact, 1. Tests first (red), 3. Verification and release, ScmAdminTokenTest
-
 ### Community 142 - "ScmPrestaShopSettings"
 Cohesion: 0.14
 Nodes (3): ScmPrestaShopSettings, ScmSettings, FakeSettings
@@ -734,20 +719,20 @@ Cohesion: 0.18
 Nodes (10): Context, D1: Send from the bootstrap at `begin_checkout` delivery, D2: `transaction_id: checkout-<cart id>`, D3: Value is the `begin_checkout` value, D4: Separate key `SCM_COOKIE_ADS_CHECKOUT_LABEL`, version 2.1.0, D5: Conversion consent is checked at send time, Decisions, Goals / Non-Goals (+2 more)
 
 ### Community 150 - "loadTags"
-Cohesion: 0.10
-Nodes (29): D10: Upgrade 2.4.0 and version, D11: Test contract, D12: Clarity shows where ad visitors drop out, D1: One validity rule in both scripts, one golden fixture, D2: The overlay does nothing; X and Escape stay, D3: Reuse an external `gtag.js`, D4: Remove region mode, D6: Cookieless gate is one predicate (+21 more)
+Cohesion: 0.27
+Nodes (11): D3: Reuse an external `gtag.js`, Capabilities, Impact, Modified Capabilities, New Capabilities, Why, 2. Implementation - implementer, loadScript() (+3 more)
 
-### Community 151 - "Context"
-Cohesion: 0.14
-Nodes (18): Context, D8: `choice_page` on the consent record, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs, bannerAttribute() (+10 more)
+### Community 151 - "Decisions"
+Cohesion: 0.13
+Nodes (16): D10: Upgrade 2.4.0 and version, D11: Test contract, D12: Clarity shows where ad visitors drop out, D1: One validity rule in both scripts, one golden fixture, D2: The overlay does nothing; X and Escape stay, D4: Remove region mode, D6: Cookieless gate is one predicate, D9: Banner sentence, texts and docs (+8 more)
 
 ### Community 153 - "Scm_Cookieconsent"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (3): C7. Admin tab "Rejestr zgód", 4. Admin: Conversions tab, Scm_Cookieconsent
 
 ### Community 155 - "ScmPurchaseLedger"
-Cohesion: 0.20
-Nodes (5): ScmPurchaseLedger, ScmSqlExecutor, Test contract (fixed by the team leader, 2026-11-20), 6. Tests, 7. Amendments (team leader, after the red round)
+Cohesion: 0.14
+Nodes (12): ScmPurchaseLedger, D4: Server-side once and a per-order check cap in the ledger, D6: The wait runs in a small script loaded only on the confirmation page, Test contract (fixed by the team leader, 2026-11-20), Scenario: Already reported, 0. Branch, 1. Tests first (red, committed separately), 2. Implementation (+4 more)
 
 ### Community 156 - "Requirement: A record says whether the choice was made on the landing page"
 Cohesion: 0.11
@@ -755,18 +740,14 @@ Nodes (18): ADDED Requirements, Requirement: A record says whether the choice wa
 
 ### Community 157 - "friction-errors.test.js"
 Cohesion: 0.12
-Nodes (16): markInvalid(), outOfStockWithoutQuantity(), productWithoutQuantity(), {
+Nodes (17): markInvalid(), submit(), {
   ANALYTICS, MODES, fixture, product, productWithoutQuantity, outOfStockWithoutQuantity, productDetailsHtml, loadFriction, eventsOf,
   frictionEventsOf, flushMutations, click, typeInto, pointerDown, markInvalid, submit, handleError,
-}, assert, CLASSIFY_CASES, describe(), DESCRIBE_CASES (+8 more)
+}, assert, CLASSIFY_CASES, describe(), DESCRIBE_CASES, EVASION_CASES (+9 more)
 
 ### Community 159 - "cookieless-stamp.test.js"
 Cohesion: 0.15
 Nodes (12): ACCEPT_ALL, assert, bootstrapWith(), googleScripts(), { loadBanner }, { loadStorefront }, PARTIAL_STORES, REJECT_ALL (+4 more)
-
-### Community 160 - "redactMessage"
-Cohesion: 0.18
-Nodes (12): decodeAtSignEntities(), digitCount(), escapeForRegExp(), normalised(), onVoucherMutation(), redactDigitRuns(), redactEmailTokens(), redactMessage() (+4 more)
 
 ### Community 163 - "clarity-diagnostics.test.js"
 Cohesion: 0.14
@@ -774,19 +755,19 @@ Nodes (12): ANALYTICS_ONLY, assert, clarityPage(), clarityRunning(), DIRECT_TAGS
 
 ### Community 164 - "friction/helpers.js"
 Cohesion: 0.12
-Nodes (17): ANALYTICS, assert, eventsOf(), flushMutations(), focusAndType(), FRICTION_EVENT_NAMES, FRICTION_SCRIPT, frictionEventsOf() (+9 more)
+Nodes (16): ANALYTICS, assert, eventsOf(), flushMutations(), focusAndType(), FRICTION_EVENT_NAMES, FRICTION_SCRIPT, frictionEventsOf() (+8 more)
 
 ### Community 165 - "Decisions"
-Cohesion: 0.18
-Nodes (11): D1. Tag loading moves from "every page" to "on a grant", in one function, D2. Order after a grant: tag, update, then events, D3. The queue stays in memory; the dataLayer sees nothing before a grant, D4. Once-guards at delivery, D5. Ads conversion needs `ad_storage`, D6. GTM mode: what the module can and cannot promise, D7. Banner: equal buttons and a footer link, D8. Retention (+3 more)
+Cohesion: 0.17
+Nodes (12): D1. Tag loading moves from "every page" to "on a grant", in one function, D2. Order after a grant: tag, update, then events, D3. The queue stays in memory; the dataLayer sees nothing before a grant, D4. Once-guards at delivery, D5. Ads conversion needs `ad_storage`, D6. GTM mode: what the module can and cannot promise, D7. Banner: equal buttons and a footer link, D8. Retention (+4 more)
 
 ### Community 166 - "Requirement: Purchase payload completeness"
 Cohesion: 0.18
 Nodes (10): MODIFIED Requirements, Requirement: Event value and currency, Requirement: Purchase payload completeness, Scenario: Add two units, Scenario: Gross basis is unchanged, Scenario: Net basis payload, Scenario: Numbers are numbers, Scenario: Order with two vouchers (+2 more)
 
 ### Community 168 - "Decisions"
-Cohesion: 0.29
-Nodes (7): D1: One path, always through the status endpoint, D2: "Paid" means PrestaShop's paid order history, D3: Signed, expiring token bound to the order, D4: Server-side once and a per-order check cap in the ledger, D5: The status endpoint, D7: Version 2.2.0, Decisions
+Cohesion: 0.33
+Nodes (6): D1: One path, always through the status endpoint, D2: "Paid" means PrestaShop's paid order history, D3: Signed, expiring token bound to the order, D5: The status endpoint, D7: Version 2.2.0, Decisions
 
 ### Community 169 - "Requirement: Shopping steps are marked in Clarity"
 Cohesion: 0.20
@@ -805,12 +786,8 @@ Cohesion: 0.25
 Nodes (8): MODIFIED Requirements, Requirement: Each category loads only the tag it allows in direct mode, Requirement: Withdrawing consent, Scenario: Analytics only, Scenario: Analytics switched off, Scenario: Marketing granted later on the same page, Scenario: Reject with the setting on, Scenario: Withdrawal with the setting on
 
 ### Community 175 - "Requirement: Payment status endpoint"
-Cohesion: 0.12
-Nodes (16): D6: The wait runs in a small script loaded only on the confirmation page, Requirement: Payment status endpoint, Scenario: Already reported, Scenario: Check limit reached, Scenario: Failed order, Scenario: Order predates the emission start, Scenario: Paid order first check, Scenario: Tampered or foreign token (+8 more)
-
-### Community 177 - "loadFriction"
-Cohesion: 0.29
-Nodes (7): loadFriction(), addressPage(), categoryPage(), clarityPage(), scrollablePage(), sixFieldPage(), withoutBootstrap()
+Cohesion: 0.25
+Nodes (8): Requirement: Payment status endpoint, Scenario: Check limit reached, Scenario: Failed order, Scenario: Order predates the emission start, Scenario: Paid order first check, Scenario: Tampered or foreign token, Scenario: Unpaid order, Scenario: Wrong method
 
 ### Community 178 - "upgrade-2.4.0.php"
 Cohesion: 0.62
@@ -872,21 +849,13 @@ Nodes (4): Requirement: Queued events live only in the page, Scenario: Events be
 Cohesion: 0.50
 Nodes (4): Requirement: Stored grant on later pages, Scenario: Returning visitor who rejected, setting off, Scenario: Returning visitor who rejected, setting on, Scenario: Returning visitor with analytics granted
 
-### Community 193 - "Tasks"
-Cohesion: 0.20
-Nodes (8): 1. Unit-test harness and bootstrap consent accessor, 3. Friction events: shop-flow errors, 4. Friction events: behaviour (consent-gated) and empty results, 5. Engagement events, 6. Version, upgrade and integration checks, 7. Red team and fixes, Tasks, Workflow follow-up
-
-### Community 195 - "Design"
-Cohesion: 0.33
-Nodes (5): Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
-
 ### Community 196 - "scm_cookieconsent - end-to-end tests (Playwright)"
 Cohesion: 0.33
 Nodes (5): Notes, Prerequisites, Running, scm_cookieconsent - end-to-end tests (Playwright), What each spec covers
 
-### Community 198 - ".countByActionAndPage"
-Cohesion: 0.33
-Nodes (4): 0. Sequencing, 1. Tests first (red, committed separately by the tester, no production code), 4. Owner tasks (not code, after the 2.4.0 deploy), Workflow follow-up
+### Community 198 - "fix-consent-gaps-and-cookieless-measurement/tasks.md"
+Cohesion: 0.22
+Nodes (8): 0. Sequencing, 1. Tests first (red, committed separately by the tester, no production code), 3. Verification, 4. Owner tasks (not code, after the 2.4.0 deploy), Workflow follow-up, isWithinLifetime(), measurementAllowed(), storeIsValid()
 
 ### Community 199 - "Test contract: purchase ledger slice (team leader, binding)"
 Cohesion: 0.40
@@ -904,10 +873,6 @@ Nodes (6): Context, Decisions, Questions, Risks / Trade-offs, Test contract, lib
 Cohesion: 0.29
 Nodes (6): 1. Tests first (red) - tester, 3. Version and docs, 4. Audit, 5. Verification, 6. Red team, 7. Release
 
-### Community 204 - "measureScroll"
-Cohesion: 0.50
-Nodes (4): measureScroll(), onScroll(), pageHeight(), scrollPercent()
-
 ### Community 206 - "Requirement: Product list view"
 Cohesion: 0.50
 Nodes (4): Requirement: Product list view, Scenario: Category page load, Scenario: Empty list, Scenario: Facet filter applied
@@ -923,22 +888,22 @@ Nodes (4): Requirement: Funnel events under their own names, Scenario: Add-to-ca
 ## Knowledge Gaps
 - **18 isolated node(s):** `terser`, `SCM_E2E_PORT`, `SecCodeSmith Commercial License v1.1 header comment`, `Task implementation loop`, `Archive move to dated directory` (+13 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1530 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **43 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **37 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `dataLayer()` connect `dataLayer` to `.getAllConfig`, `Tasks`, `Decisions`, `Decisions`, `scm_cookieconsent.min.js`, `Proposal`, `ADDED Requirements`, `scm_cookieconsent - end-to-end tests (Playwright)`, `Decisions`, `Tasks`, `fix-gtag-loader-fallback/design.md`, `Requirement: Enhanced-conversion user data under consent`, `10-purchase-ledger.spec.js`, `ADDED Requirements`, `ADDED Requirements`, `loadTags`, `loadStorefront`, `.buildEcommercePageData`?**
-  _High betweenness centrality (0.183) - this node is a cross-community bridge._
+- **Why does `dataLayer()` connect `dataLayer` to `.getAllConfig`, `Decisions`, `Proposal`, `ADDED Requirements`, `scm_cookieconsent.min.js`, `scm_cookieconsent - end-to-end tests (Playwright)`, `Decisions`, `Tasks`, `fix-gtag-loader-fallback/design.md`, `Requirement: Enhanced-conversion user data under consent`, `10-purchase-ledger.spec.js`, `ADDED Requirements`, `ADDED Requirements`, `loadTags`, `loadStorefront`, `.buildEcommercePageData`?**
+  _High betweenness centrality (0.187) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `sql()` (e.g. with `4. Friction events: behaviour (consent-gated) and empty results` and `5. Engagement events`) actually correct?**
   _`sql()` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `terser`, `SCM_E2E_PORT`, `SecCodeSmith Commercial License v1.1 header comment` to the rest of the system?**
   _18 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `.getAllConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
-- **Why does `loadStorefront()` connect `loadStorefront` to `scm_cookieconsent.min.js`, `basic-mode-scenarios.js`, `cookieless-measurement.test.js`, `consent-record.test.js`, `gtag-loader-fallback.test.js`, `engagement.test.js`, `bootstrap-consent.test.js`, `ref_node_assert`, `cookieless-stamp.test.js`, `clarity-diagnostics.test.js`, `friction/helpers.js`, `loadFriction`, `dataLayer`, `overlay-dismiss.test.js`, `external-gtag.test.js`, `ads-checkout-conversion.test.js`, `ads-conversion-consent-withdrawal.test.js`, `payment-wait.test.js`, `ads-paid-conversion.test.js`?**
-  _High betweenness centrality (0.129) - this node is a cross-community bridge._
+- **Why does `loadStorefront()` connect `loadStorefront` to `scm_cookieconsent.min.js`, `basic-mode-scenarios.js`, `cookieless-measurement.test.js`, `consent-record.test.js`, `gtag-loader-fallback.test.js`, `friction-behaviour.test.js`, `engagement.test.js`, `bootstrap-consent.test.js`, `ref_node_assert`, `cookieless-stamp.test.js`, `clarity-diagnostics.test.js`, `friction/helpers.js`, `dataLayer`, `overlay-dismiss.test.js`, `external-gtag.test.js`, `ads-checkout-conversion.test.js`, `ads-conversion-consent-withdrawal.test.js`, `payment-wait.test.js`, `ads-paid-conversion.test.js`?**
+  _High betweenness centrality (0.131) - this node is a cross-community bridge._
 - **Are the 5 inferred relationships involving `loadStorefront()` (e.g. with `0. Test tooling (supersedes design D10 "no npm dependency")` and `Helper (decision: add one, in `tests/unit/support/load.js`)`) actually correct?**
   _`loadStorefront()` has 5 INFERRED edges - model-reasoned connections that need verification._
 - **Should `scm_cookieconsent.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.0962962962962963 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05669050051072523 - nodes in this community are weakly interconnected._

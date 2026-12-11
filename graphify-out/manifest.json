@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "views/js/src/gcm_bootstrap.src.js": {
-    "mtime": 1797021867.4758275,
-    "seen": 1797022850.897144,
-    "ast_hash": "2bdeb4a1a2153e47dadf97af8a236f3e",
+    "mtime": 1797023492.5798533,
+    "seen": 1797023992.798258,
+    "ast_hash": "7217351affe74e5747a036b67fdd258c",
     "semantic_hash": ""
   },
   ".claude/skills/openspec-apply-change/SKILL.md": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "tests/unit/friction-errors.test.js": {
-    "mtime": 1796060391.340618,
-    "seen": 1796079551.0535061,
-    "ast_hash": "2024b4f5dd85555078f7f9f3f16ef589",
+    "mtime": 1797023361.4762914,
+    "seen": 1797023992.798214,
+    "ast_hash": "6b5be6ee3257631dae3f769eff44e87c",
     "semantic_hash": ""
   },
   "tests/unit/package.json": {
@@ -1428,9 +1428,9 @@
     "semantic_hash": ""
   },
   "tests/unit/gtag-loader-fallback.test.js": {
-    "mtime": 1797021084.6435547,
-    "seen": 1797022850.897103,
-    "ast_hash": "d9fac1b72145f6642a680a7a68a0ef6a",
+    "mtime": 1797023438.2747285,
+    "seen": 1797023992.798218,
+    "ast_hash": "bd3a3579f115252fca9dbedbe6742665",
     "semantic_hash": ""
   },
   "openspec/changes/fix-gtag-loader-fallback/contract-tests.md": {
@@ -1440,9 +1440,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/fix-gtag-loader-fallback/design.md": {
-    "mtime": 1797021462.4783604,
-    "seen": 1797022850.897245,
-    "ast_hash": "5f8b8d03b739e4db5eac3bf1345c7a02",
+    "mtime": 1797023487.5050998,
+    "seen": 1797023992.7983587,
+    "ast_hash": "41b9ce799357f4f9c6b9d1ef82f78ff8",
     "semantic_hash": ""
   },
   "openspec/changes/fix-gtag-loader-fallback/proposal.md": {

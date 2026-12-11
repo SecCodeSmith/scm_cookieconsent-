@@ -10,14 +10,14 @@
  *   node tests/unit/check-bootstrap-min.js            exit 0 when identical, 1 on a mismatch
  *   node tests/unit/check-bootstrap-min.js --write    regenerate the template payload from the source
  *
- * Pinned minifier: terser 5.51.2 (tests/e2e/package.json devDependency; also run through `npx`).
+ * Pinned minifier: terser 5.51.4 (tests/e2e/package.json devDependency; also run through `npx`).
  */
 'use strict';
 var fs = require('fs');
 var path = require('path');
 var cp = require('child_process');
 
-var TERSER = 'terser@5.51.2';
+var TERSER = 'terser@5.51.4';
 var ROOT = path.join(__dirname, '..', '..');
 var SRC = path.join(ROOT, 'views', 'js', 'src', 'gcm_bootstrap.src.js');
 var TPL = path.join(ROOT, 'views', 'templates', 'hook', 'gcm_bootstrap.tpl');

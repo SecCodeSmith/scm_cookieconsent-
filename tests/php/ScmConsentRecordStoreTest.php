@@ -646,7 +646,7 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertStringContainsString('FROM `' . self::TABLE . '`', $statement);
         $this->assertStringContainsString('`id_shop` = 2', $statement);
         $this->assertStringContainsString("`consent_id` = '" . self::CONSENT_ID . "'", $statement);
-        $this->assertStringEndsWith('LIMIT 1', $statement);
+        $this->assertDoesNotMatchRegularExpression('/\bLIMIT\s+[0-9]+\s*\z/i', $statement, 'fetchRow() adds LIMIT 1 itself');
     }
 
     /** @dataProvider malformedIdProvider */
@@ -686,7 +686,7 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertStringContainsString("`recorded_at` < '2026-06-01 00:00:00'", $statement);
         $this->assertStringContainsString("`consent_id` = '" . self::CONSENT_ID . "'", $statement);
         $this->assertStringContainsString('`id_shop` = 2', $statement);
-        $this->assertStringEndsWith('LIMIT 1', $statement);
+        $this->assertDoesNotMatchRegularExpression('/\bLIMIT\s+[0-9]+\s*\z/i', $statement, 'fetchRow() adds LIMIT 1 itself');
     }
 
     public function testHasRecordsForWithoutACutoffHasNoTimeCondition()
@@ -743,7 +743,7 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertStringContainsString("`action` = 'save_selection'", $statement);
         $this->assertStringContainsString("`granted` = '3,4'", $statement);
         $this->assertStringContainsString("`banner_version` = '" . self::VERSION . "'", $statement);
-        $this->assertStringEndsWith('LIMIT 1', $statement);
+        $this->assertDoesNotMatchRegularExpression('/\bLIMIT\s+[0-9]+\s*\z/i', $statement, 'fetchRow() adds LIMIT 1 itself');
     }
 
     public function testExistsIdenticalAnswersFromTheRow()

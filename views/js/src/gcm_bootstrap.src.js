@@ -462,9 +462,48 @@
         if (CLARITY_SHOPPING_STEPS.indexOf(name) !== -1) { window.SCM_GCM.clarity(name, false); }
     }
 
-    // entry = [kind, a, b, guardKey]
-    function deliver(q) {
-        if (!once(q[3])) { return; }
+    // Cookieless-only = cookieless measurement on and no analytics grant: nothing a visitor typed
+    // may leave. Events carrying typed text are dropped, the typed or link fields of the others
+    // are stripped. Ads conversions are built elsewhere and keep transaction_id.
+    var COOKIELESS_ONLY_POLICY = {
+        drop: ['search', 'search_no_results', 'shop_error', 'voucher_rejected', 'filter_no_results'],
+        strip: {
+            begin_checkout: ['coupon'], add_shipping_info: ['coupon'], add_payment_info: ['coupon'],
+            purchase: ['coupon'], cart_error: ['error_message'], outbound_click: ['link_url'],
+            document_download: ['file_name', 'link_url']
+        }
+    };
+
+    function inCookielessOnlyMode() {
+        return !!GCM.cookieless && !isGranted(currentPayload, 'analytics_storage');
+    }
+
+    function withoutFields(params, fields) {
+        var kept = {};
+        for (var k in params) {
+            if (Object.prototype.hasOwnProperty.call(params, k) && fields.indexOf(k) === -1) { kept[k] = params[k]; }
+        }
+        return kept;
+    }
+
+    // The entry to deliver in cookieless-only mode (a copy when stripped), or null when it is dropped.
+    function screenedForCookielessOnly(q) {
+        var isPurchase = q[0] === 'purchase';
+        var name = isPurchase ? 'purchase' : q[1];
+        if (COOKIELESS_ONLY_POLICY.drop.indexOf(name) !== -1) { return null; }
+        var fields = Object.prototype.hasOwnProperty.call(COOKIELESS_ONLY_POLICY.strip, name)
+            ? COOKIELESS_ONLY_POLICY.strip[name] : null;
+        var paramsAt = isPurchase ? 1 : 2;
+        if (!fields || !q[paramsAt] || typeof q[paramsAt] !== 'object') { return q; }
+        var screened = q.slice();
+        screened[paramsAt] = withoutFields(q[paramsAt], fields);
+        return screened;
+    }
+
+    // entry = [kind, a, b, guardKey]; the policy runs before the once-guard so a dropped event consumes none.
+    function deliver(entry) {
+        var q = inCookielessOnlyMode() ? screenedForCookielessOnly(entry) : entry;
+        if (!q || !once(q[3])) { return; }
         if (q[0] === 'purchase') { dispatchPurchase(q[1]); reportShoppingStep('purchase'); }
         else if (q[0] === 'event') { dispatchFlat(q[1], q[2]); }
         else {

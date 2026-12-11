@@ -104,7 +104,7 @@ test.describe('Page address privacy', () => {
 
     expect(response.status()).toBe(200);
     expect(page.url(), 'the address was not rewritten').toBe(order.confirmationUrl);
-    await expect(page.locator('#content-hook_order_confirmation, #order-confirmation, .page-order-confirmation, body')).toContainText(order.reference);
+    await expect(page.locator('body')).toContainText(order.reference);
     expect(ga.events('purchase')).toHaveLength(1);
   });
 

@@ -32,6 +32,9 @@ foreach ([
     'ScmCookielessNotice',
     'ScmAdminToken',
     'ScmPrestaShop9TokenCheck',
+    'ScmPrivacyUrl',
+    'ScmPurchaseEmission',
+    'ScmPaymentStatusDecision',
 ] as $scmConsentClass) {
     $scmConsentFile = __DIR__ . '/../../classes/' . $scmConsentClass . '.php';
     if (is_file($scmConsentFile)) {

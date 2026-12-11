@@ -7,11 +7,6 @@
  */
 use PHPUnit\Framework\TestCase;
 
-$scmPrivacyUrlFile = __DIR__ . '/../../classes/ScmPrivacyUrl.php';
-if (is_file($scmPrivacyUrlFile)) {
-    require_once $scmPrivacyUrlFile;
-}
-
 final class ScmPrivacyUrlTest extends TestCase
 {
     public function acceptedProvider()

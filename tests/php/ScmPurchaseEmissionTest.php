@@ -17,11 +17,6 @@
  */
 use PHPUnit\Framework\TestCase;
 
-$scmEmissionFile = __DIR__ . '/../../classes/ScmPurchaseEmission.php';
-if (is_file($scmEmissionFile)) {
-    require_once $scmEmissionFile;
-}
-
 final class ScmPurchaseEmissionTest extends TestCase
 {
     const NOW = '2026-12-11 12:00:00';

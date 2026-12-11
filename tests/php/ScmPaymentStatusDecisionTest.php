@@ -22,13 +22,6 @@
  */
 use PHPUnit\Framework\TestCase;
 
-foreach (['ScmPurchaseEmission', 'ScmPaymentStatusDecision'] as $scmDecisionClass) {
-    $scmDecisionFile = __DIR__ . '/../../classes/' . $scmDecisionClass . '.php';
-    if (is_file($scmDecisionFile)) {
-        require_once $scmDecisionFile;
-    }
-}
-
 final class ScmPaymentStatusDecisionTest extends TestCase
 {
     /** @var int */

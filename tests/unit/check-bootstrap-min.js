@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Drift check for the minified head bootstrap (task 2.4 of consent-mode-basic).
+ * Drift check for the two minified storefront files (task 2.4 of consent-mode-basic, D21 of
+ * harden-privacy-and-consent-register).
  *
- * views/js/src/gcm_bootstrap.src.js is the readable source; its minified copy is pasted into the
- * {literal} block of views/templates/hook/gcm_bootstrap.tpl. This script re-minifies the source with
- * the pinned terser (same flags as the documented command, `-c -m`) and compares the result with the
- * payload of the template.
+ *  1. views/js/src/gcm_bootstrap.src.js is the readable source; its minified copy is pasted into the
+ *     {literal} block of views/templates/hook/gcm_bootstrap.tpl. Re-minified with the pinned terser
+ *     (`-c -m`) it must equal the payload of the template.
+ *  2. views/js/scm_cookieconsent.js is the banner source; views/js/scm_cookieconsent.min.js is the
+ *     distributed file. Re-minified with the pinned terser (`-c -m --comments /^!/`, which keeps the
+ *     licence banner) it must equal the committed file byte for byte.
  *
- *   node tests/unit/check-bootstrap-min.js            exit 0 when identical, 1 on a mismatch
- *   node tests/unit/check-bootstrap-min.js --write    regenerate the template payload from the source
+ *   node tests/unit/check-bootstrap-min.js            exit 0 when both are identical, 1 on a mismatch
+ *   node tests/unit/check-bootstrap-min.js --write    regenerate both from their sources
  *
  * Pinned minifier: terser 5.51.4 (tests/e2e/package.json devDependency; also run through `npx`).
  */
@@ -19,13 +22,19 @@ var cp = require('child_process');
 
 var TERSER = 'terser@5.51.4';
 var ROOT = path.join(__dirname, '..', '..');
-var SRC = path.join(ROOT, 'views', 'js', 'src', 'gcm_bootstrap.src.js');
+var BOOTSTRAP_SRC = path.join(ROOT, 'views', 'js', 'src', 'gcm_bootstrap.src.js');
 var TPL = path.join(ROOT, 'views', 'templates', 'hook', 'gcm_bootstrap.tpl');
+var BANNER_SRC = path.join(ROOT, 'views', 'js', 'scm_cookieconsent.js');
+var BANNER_MIN = path.join(ROOT, 'views', 'js', 'scm_cookieconsent.min.js');
+var BOOTSTRAP_FLAGS = ['-c', '-m'];
+var BANNER_FLAGS = ['-c', '-m', '--comments', '/^!/'];
 
 function norm(s) { return s.replace(/\r\n/g, '\n').replace(/\s+$/, ''); }
 
-function minify() {
-    var r = cp.spawnSync('npx', ['--yes', TERSER, SRC, '-c', '-m'], { encoding: 'utf8', shell: true, maxBuffer: 16 * 1024 * 1024 });
+function minify(source, flags) {
+    var r = cp.spawnSync('npx', ['--yes', TERSER, JSON.stringify(source)].concat(flags.map(function (flag) {
+        return flag === '/^!/' ? '"/^!/"' : flag;
+    })), { encoding: 'utf8', shell: true, maxBuffer: 16 * 1024 * 1024 });
     if (r.status !== 0) {
         console.error('terser failed:\n' + (r.stderr || r.error));
         process.exit(2);
@@ -45,18 +54,31 @@ if (start < 0 || end < 0) {
     process.exit(2);
 }
 var payload = tpl.slice(start + OPEN.length, end);
-var min = minify();
+var bootstrapMin = minify(BOOTSTRAP_SRC, BOOTSTRAP_FLAGS);
+var bannerMin = minify(BANNER_SRC, BANNER_FLAGS);
 
 if (process.argv.indexOf('--write') !== -1) {
-    fs.writeFileSync(TPL, tpl.slice(0, start + OPEN.length) + min + tpl.slice(end), 'utf8');
-    console.log('Wrote ' + min.length + ' bytes of minified bootstrap (' + TERSER + ') into ' + path.relative(ROOT, TPL));
+    fs.writeFileSync(TPL, tpl.slice(0, start + OPEN.length) + bootstrapMin + tpl.slice(end), 'utf8');
+    fs.writeFileSync(BANNER_MIN, bannerMin, 'utf8');
+    console.log('Wrote ' + bootstrapMin.length + ' bytes of minified bootstrap (' + TERSER + ') into ' + path.relative(ROOT, TPL));
+    console.log('Wrote ' + bannerMin.length + ' bytes of minified banner (' + TERSER + ') into ' + path.relative(ROOT, BANNER_MIN));
     process.exit(0);
 }
 
-if (norm(payload) === min) {
-    console.log('IDENTICAL: gcm_bootstrap.tpl payload equals ' + TERSER + ' output of gcm_bootstrap.src.js (' + min.length + ' bytes)');
-    process.exit(0);
+var failed = false;
+if (norm(payload) === bootstrapMin) {
+    console.log('IDENTICAL: gcm_bootstrap.tpl payload equals ' + TERSER + ' output of gcm_bootstrap.src.js (' + bootstrapMin.length + ' bytes)');
+} else {
+    console.error('MISMATCH: gcm_bootstrap.tpl payload differs from the re-minified source (' + TERSER + ').');
+    failed = true;
 }
-console.error('MISMATCH: gcm_bootstrap.tpl payload differs from the re-minified source (' + TERSER + ').');
-console.error('Run: node tests/unit/check-bootstrap-min.js --write');
-process.exit(1);
+if (norm(fs.readFileSync(BANNER_MIN, 'utf8')) === bannerMin) {
+    console.log('IDENTICAL: scm_cookieconsent.min.js equals ' + TERSER + ' output of scm_cookieconsent.js (' + bannerMin.length + ' bytes)');
+} else {
+    console.error('MISMATCH: scm_cookieconsent.min.js differs from the re-minified banner source (' + TERSER + ').');
+    failed = true;
+}
+if (failed) {
+    console.error('Run: node tests/unit/check-bootstrap-min.js --write');
+    process.exit(1);
+}

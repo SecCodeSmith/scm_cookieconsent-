@@ -490,12 +490,48 @@
         flushCheckoutsAwaitingAds();
     }
 
-    function loadScript(src) {
+    function loadScript(src, onError) {
         var s = document.createElement('script');
         s.async = true;
         s.src = src;
+        if (onError) { s.onerror = function () { s.onerror = null; onError(); }; }
         var first = document.getElementsByTagName('script')[0];
         first.parentNode.insertBefore(s, first);
+    }
+
+    // The module's own gtag.js request. Google answers 404 for an id it does not serve as a
+    // loader (for example a GA4 id combined into an Ads tag), and the commands queued for the
+    // other ids would never run. So a refused id is followed by the next configured id, each id
+    // at most once per page, and the dataLayer queue is replayed by the library that loads.
+    var GTAG_LIBRARY_URL = 'https://www.googletagmanager.com/gtag/js?id=';
+    var gtagLibrary = { configuredIds: [], triedIds: [], failed: false };
+
+    function untriedConfiguredId() {
+        for (var i = 0; i < gtagLibrary.configuredIds.length; i++) {
+            if (gtagLibrary.triedIds.indexOf(gtagLibrary.configuredIds[i]) === -1) { return gtagLibrary.configuredIds[i]; }
+        }
+        return '';
+    }
+
+    function requestGtagLibrary(id) {
+        gtagLibrary.triedIds.push(id);
+        gtagLibrary.failed = false;
+        loadScript(GTAG_LIBRARY_URL + encodeURIComponent(id), function () { gtagLibraryRefused(id); });
+    }
+
+    // After a withdrawal the failure is only logged: no new request without a grant.
+    function gtagLibraryRefused(id) {
+        gtagLibrary.failed = true;
+        if (window.console && window.console.warn) {
+            window.console.warn('scm_cookieconsent: gtag.js failed for ' + id);
+        }
+        var next = measurementAllowed(currentPayload) ? untriedConfiguredId() : '';
+        if (next) { requestGtagLibrary(next); }
+    }
+
+    // A later grant can configure an id after the library failed: that id gets its own try.
+    function retryFailedGtagLibraryWith(id) {
+        if (gtagLibrary.failed && gtagLibrary.triedIds.indexOf(id) === -1) { requestGtagLibrary(id); }
     }
 
     // A config that runs only because of cookieless measurement must not carry the page address
@@ -573,12 +609,15 @@
             }
 
             var directTag = function (id, ownSignal) {
+                if (!externalGtag) { gtagLibrary.configuredIds.push(id); }
                 if (!loaded.gtagjs) {
                     loaded.gtagjs = true;
                     if (!externalGtag) {
-                        loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id));
+                        requestGtagLibrary(id);
                         cmds.push(function () { gtag('js', new Date()); });
                     }
+                } else if (!externalGtag) {
+                    retryFailedGtagLibraryWith(id);
                 }
                 cmds.push(isGranted(payload, ownSignal) ? bareConfig(id) : cookielessConfig(id));
             };

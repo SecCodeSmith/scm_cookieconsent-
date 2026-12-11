@@ -125,4 +125,22 @@ test.describe('Page address privacy', () => {
     expect(seen).not.toContain(TYPED_TERM);
     expect(seen).not.toContain(encodeURIComponent(TYPED_TERM));
   });
+
+  test('E-A5 the page after a URL-secret page sees a referrer without a query (strict-origin policy)', async ({ page }) => {
+    configure({ cookieless: false });
+    await installGoogleStub(page);
+    await goRaw(page, PASSWORD_PAGE);
+    await page.locator('#scm-btn-accept-all').click();
+    await page.waitForFunction(() => window.SCM_GCM && window.SCM_GCM.ready === true);
+
+    await Promise.all([
+      page.waitForNavigation(),
+      page.locator('#_desktop_logo a, header a.logo, a.logo').first().click(),
+    ]);
+
+    const referrer = await page.evaluate(() => document.referrer);
+    expect(referrer, 'control: the next page has a referrer').toContain(new URL(page.url()).host);
+    expect(new URL(referrer).search).toBe('');
+    expect(referrer).not.toContain('TOKSECRET1');
+  });
 });

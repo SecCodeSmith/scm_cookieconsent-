@@ -63,6 +63,7 @@ function grantedConfig(bootstrap, url, options = {}) {
   return { page, config: found[0] };
 }
 
+const referrerPolicies = (page) => Array.from(page.document.head.querySelectorAll('meta[name="referrer"]')).map((m) => m.getAttribute('content'));
 const hostsOf = (page) => page.injectedScripts().join(' ');
 
 for (const bootstrap of ['source', 'minified']) {
@@ -225,5 +226,24 @@ for (const bootstrap of ['source', 'minified']) {
     const { config } = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: ORIGIN + '/category?x=1#combination-secret' });
 
     assert.equal(config.page_referrer, ORIGIN + '/category?x=1');
+  });
+  for (const [name, url, pageType] of [
+    ['password page', ORIGIN + '/password-recovery?token=TKN-SECRET-1', 'password'],
+    ['order confirmation', ORIGIN + '/order-confirmation?id_order=8&key=KEY-SECRET-1', 'order-confirmation'],
+    ['page with a denylisted query name', ORIGIN + '/p?id_product=1&email=jan%40example.com', 'product'],
+  ]) {
+    test('7.2 ' + name + ': one strict-origin referrer policy is added' + label, () => {
+      const page = pageAt(bootstrap, url, { tags: { pageType } });
+      page.ready();
+
+      assert.deepEqual(referrerPolicies(page), ['strict-origin']);
+    });
+  }
+
+  test('7.2 plain product page: no referrer policy is added (guard)' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/p?id_product=1', { tags: { pageType: 'product' } });
+    page.ready();
+
+    assert.deepEqual(referrerPolicies(page), []);
   });
 }

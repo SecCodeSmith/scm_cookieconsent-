@@ -84,30 +84,18 @@ $BuildLabel = "$Version-$Branch"
 
 Write-Host "Building $ModuleName v$Version ($BuildLabel)"
 
-# --- Stale-build guard ------------------------------------------------------
-# The front end loads scm_cookieconsent.min.js, not the .js source — if the
-# source was edited more recently than the minified build, the fix never
-# actually reaches the browser. Warn loudly rather than silently ship stale JS.
-$jsSrc = Join-Path $ModuleRoot 'views\js\scm_cookieconsent.js'
-$jsMin = Join-Path $ModuleRoot 'views\js\scm_cookieconsent.min.js'
-if ((Test-Path $jsSrc) -and (Test-Path $jsMin)) {
-    if ((Get-Item $jsSrc).LastWriteTimeUtc -gt (Get-Item $jsMin).LastWriteTimeUtc) {
-        Write-Warning "scm_cookieconsent.js is newer than scm_cookieconsent.min.js — rebuild it first:`n  npx terser@5.51.4 views/js/scm_cookieconsent.js -c -m --comments false -o views/js/scm_cookieconsent.min.js"
-    }
-}
-
-# --- Minified bootstrap drift check ----------------------------------------
-# The head bootstrap is printed from a minified copy inside gcm_bootstrap.tpl. Re-minify the
-# readable source (pinned terser, -c -m) and fail the build when the template payload differs,
-# so an edit of views/js/src/gcm_bootstrap.src.js can never ship without its minified copy.
-# Fix a mismatch with: node tests/unit/check-bootstrap-min.js --write
+# --- Minified files drift check --------------------------------------------
+# The front end loads scm_cookieconsent.min.js, not the .js source, and the head bootstrap is printed
+# from a minified copy inside gcm_bootstrap.tpl. Re-minify both sources with the pinned terser and fail
+# the build when either committed file differs byte for byte, so a source edit can never ship without
+# its minified copy. Fix a mismatch with: node tests/unit/check-bootstrap-min.js --write
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) {
-    throw "node is required to verify the minified bootstrap (tests/unit/check-bootstrap-min.js)."
+    throw "node is required to verify the minified files (tests/unit/check-bootstrap-min.js)."
 }
 & node (Join-Path $ModuleRoot 'tests/unit/check-bootstrap-min.js')
 if ($LASTEXITCODE -ne 0) {
-    throw "views/templates/hook/gcm_bootstrap.tpl is out of date with views/js/src/gcm_bootstrap.src.js - run: node tests/unit/check-bootstrap-min.js --write"
+    throw "A minified file is out of date with its source (gcm_bootstrap.tpl or scm_cookieconsent.min.js) - run: node tests/unit/check-bootstrap-min.js --write"
 }
 
 # --- Stage a clean copy ------------------------------------------------------

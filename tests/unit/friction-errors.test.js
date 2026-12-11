@@ -847,8 +847,20 @@ function assertOnlyBootstrapPushedSince(page, before) {
   assert.ok(added.every((entry) => entry.event === 'gtm.js'), JSON.stringify(added));
 }
 
+// Production never removes SCM_GCM, but the bootstrap's own DOMContentLoaded listener (startFromStored) throws without it
+// and jsdom prints the TypeError. So the bootstrap is removed whole: its listener is never registered (the first
+// DOMContentLoaded registration while it loads is dropped), then SCM_GCM is deleted.
+function skipBootstrapStartListener(window) {
+  const addListener = window.document.addEventListener.bind(window.document);
+  let dropped = false;
+  window.document.addEventListener = (type, listener, options) => {
+    if (type === 'DOMContentLoaded' && !dropped) { dropped = true; return undefined; }
+    return addListener(type, listener, options);
+  };
+}
+
 function withoutBootstrap(opts) {
-  const page = loadFriction(opts);
+  const page = loadFriction(Object.assign({}, opts, { beforeLoad: skipBootstrapStartListener }));
   delete page.window.SCM_GCM;
   assert.equal(page.window.SCM_GCM, undefined, 'the bootstrap is gone');
   return page;

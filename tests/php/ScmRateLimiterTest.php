@@ -332,4 +332,60 @@ final class ScmRateLimiterTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->limiter($sql)->purgeStale();
     }
+
+    // ---- D28 (S2 H1): the global ceiling of known visitors ----
+
+    public function testTheKnownVisitorGlobalCeilingIsThreeThousandAMinute()
+    {
+        $this->assertSame(3000, ScmRateLimiter::KNOWN_GLOBAL_LIMIT_PER_MINUTE);
+    }
+
+    public function testTheKnownVisitorCeilingAllows3000AndRefuses3001()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '3000']];
+        $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '3001']];
+        $this->assertFalse($this->limiter($sql)->allowKnownVisitor(self::CLIENT), 'the next known record meets the ceiling');
+    }
+
+    public function testAClientOverItsLimitDoesNotTouchTheKnownVisitorCeiling()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '11']];
+
+        $this->assertFalse($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+        $this->assertCount(2, $sql->statements, 'only the client bucket was touched');
+    }
+
+    public function testTheKnownCeilingAndTheNewVisitorGlobalAreIndependentBuckets()
+    {
+        $known = new FakeRowsSqlExecutor();
+        $known->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $this->limiter($known)->allowKnownVisitor(self::CLIENT);
+        $new = new FakeRowsSqlExecutor();
+        $new->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $this->limiter($new)->allowNewVisitor(self::CLIENT);
+
+        preg_match("/VALUES \('([^']+)'/", self::oneLine($known->statements[2]), $knownKey);
+        preg_match("/VALUES \('([^']+)'/", self::oneLine($new->statements[2]), $newKey);
+        $this->assertSame('*', $newKey[1]);
+        $this->assertNotSame($newKey[1], $knownKey[1]);
+        $this->assertLessThanOrEqual(32, strlen($knownKey[1]), 'bucket_key is VARCHAR(32)');
+    }
+
+    public function testAnExhaustedNewVisitorGlobalDoesNotRefuseAKnownVisitorAndTheOtherWayRound()
+    {
+        // The new-visitor global is full (601), the known ceiling has room: a known visitor passes.
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '2']];
+        $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+
+        // The known ceiling is full (3001): a new visitor is decided by '*' only, so it still passes with 1 hit there.
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
+    }
 }

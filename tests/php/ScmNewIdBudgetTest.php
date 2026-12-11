@@ -62,8 +62,8 @@ final class CountingBudgetSqlExecutor implements ScmSqlExecutor
 
     private function keyIn($sql)
     {
-        if (preg_match('/VALUES\s*\(\s*\'(day:[^\']*)\'/', $sql, $parts) === 1
-            || preg_match('/`bucket_key`\s*=\s*\'(day:[^\']*)\'/', $sql, $parts) === 1
+        if (preg_match('/VALUES\s*\(\s*\'([^\']*)\'/', $sql, $parts) === 1
+            || preg_match('/`bucket_key`\s*=\s*\'([^\']*)\'/', $sql, $parts) === 1
         ) {
             return $parts[1];
         }
@@ -192,5 +192,112 @@ final class ScmNewIdBudgetTest extends TestCase
         (new ScmNewIdBudget($failing, self::TABLE, function () {
             return self::NOON;
         }))->take();
+    }
+
+    // ---- harden-privacy-and-consent-register D28 (S2 H1): a daily cap of stored records for ONE signed id ----
+    //
+    // Contract assumed (D28 names the constant and the bucket, not the method): ScmNewIdBudget::takeForConsentId($id32): bool,
+    // PER_ID_DAILY_LIMIT = 10 units a day, bucket key 'cid:...' with window_start 0 and the date inside the key (Q-9 style).
+    // NOTE for the implementer: 'cid:' + 32 hex is already 36 characters and `bucket_key` is VARCHAR(32); the key must be
+    // shortened (a prefix of the id, or a hash) or the column widened. The test below pins the key length to the column.
+
+    const SIGNED_ID = '0123456789abcdef0123456789abcdef';
+    const OTHER_ID  = 'fedcba9876543210fedcba9876543210';
+
+    public function testThePerIdDailyLimitIsTen()
+    {
+        $this->assertSame(10, ScmNewIdBudget::PER_ID_DAILY_LIMIT);
+    }
+
+    public function testThe10thStoredRecordOfOneIdSucceedsAndThe11thIsRefused()
+    {
+        $sql    = new CountingBudgetSqlExecutor();
+        $budget = $this->budget($sql);
+
+        for ($record = 1; $record <= 10; $record++) {
+            $this->assertTrue($budget->takeForConsentId(self::SIGNED_ID), 'record #' . $record);
+        }
+
+        $this->assertFalse($budget->takeForConsentId(self::SIGNED_ID), 'the 11th record of one id in a day');
+        $this->assertFalse($budget->takeForConsentId(self::SIGNED_ID));
+    }
+
+    public function testADifferentIdIsUnaffectedByAnExhaustedOne()
+    {
+        $sql    = new CountingBudgetSqlExecutor();
+        $budget = $this->budget($sql);
+        for ($record = 1; $record <= 15; $record++) {
+            $budget->takeForConsentId(self::SIGNED_ID);
+        }
+
+        $this->assertTrue($budget->takeForConsentId(self::OTHER_ID), 'a different id starts at zero');
+    }
+
+    public function testThePerIdBudgetStartsAgainTheNextDay()
+    {
+        $sql    = new CountingBudgetSqlExecutor();
+        $budget = $this->budget($sql);
+        for ($record = 1; $record <= 11; $record++) {
+            $budget->takeForConsentId(self::SIGNED_ID);
+        }
+        $this->assertFalse($budget->takeForConsentId(self::SIGNED_ID));
+
+        $this->now += 86400;
+
+        $this->assertTrue($budget->takeForConsentId(self::SIGNED_ID));
+    }
+
+    public function testThePerIdBucketKeyFitsTheColumnAndSeparatesIdsAndDays()
+    {
+        $sql = new CountingBudgetSqlExecutor();
+        $this->budget($sql)->takeForConsentId(self::SIGNED_ID);
+        $this->budget($sql)->takeForConsentId(self::OTHER_ID);
+        $this->now += 86400;
+        $this->budget($sql)->takeForConsentId(self::SIGNED_ID);
+
+        $keys = array_keys($sql->hits);
+        $this->assertCount(3, $keys, 'one counter per id and per day');
+        foreach ($keys as $key) {
+            $this->assertStringStartsWith('cid:', $key);
+            $this->assertLessThanOrEqual(32, strlen($key), 'bucket_key is VARCHAR(32)');
+            $this->assertSame(0, $sql->windowStarts[$key]);
+        }
+    }
+
+    public function testRefusedPerIdAttemptsDoNotGrowTheStoredCountBeyondOneRequest()
+    {
+        $sql    = new CountingBudgetSqlExecutor();
+        $budget = $this->budget($sql);
+        for ($attempt = 1; $attempt <= 60; $attempt++) {
+            $budget->takeForConsentId(self::SIGNED_ID);
+        }
+
+        $this->assertLessThanOrEqual(ScmNewIdBudget::PER_ID_DAILY_LIMIT + 1, max($sql->hits));
+    }
+
+    public function testThePerIdBudgetNeverTouchesTheShopWideDayBucket()
+    {
+        $sql = new CountingBudgetSqlExecutor();
+        $this->budget($sql)->takeForConsentId(self::SIGNED_ID);
+
+        $this->assertArrayNotHasKey($this->today(), $sql->hits);
+    }
+
+    /** @dataProvider malformedConsentIdProvider */
+    public function testAMalformedConsentIdIsRejectedBeforeAnySql($consentId)
+    {
+        $sql = new CountingBudgetSqlExecutor();
+
+        try {
+            $this->budget($sql)->takeForConsentId($consentId);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function malformedConsentIdProvider()
+    {
+        return [['' ], [strtoupper(self::SIGNED_ID)], [self::SIGNED_ID . '.' . self::OTHER_ID], ["' OR '1'='1"], [null]];
     }
 }

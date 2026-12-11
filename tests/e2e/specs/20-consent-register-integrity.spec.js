@@ -77,7 +77,8 @@ const fillGlobalBucket = () => sql(
   + `ON DUPLICATE KEY UPDATE hits = ${GLOBAL_LIMIT}`
 );
 
-const forgetEveryClient = () => sql(`DELETE FROM ${RATE_TABLE} WHERE bucket_key <> '*' AND bucket_key NOT LIKE 'day:%'`);
+// Per-client minute rows go; the shop-wide day row, the new-visitor global and the per-id day rows (cid:) stay.
+const forgetEveryClient = () => sql(`DELETE FROM ${RATE_TABLE} WHERE bucket_key <> '*' AND bucket_key NOT LIKE 'day:%' AND bucket_key NOT LIKE 'cid:%'`);
 
 const setConfig = (name, value) => {
   if (configValue(name) === null) {
@@ -355,6 +356,48 @@ test.describe('Consent register integrity', () => {
     await issuedId(page, { action: 'reject_optional', granted: [] });
     const [[afterSecond]] = sql(`SELECT hits FROM ${RATE_TABLE} WHERE bucket_key='${key}'`);
     expect(Number(afterSecond)).toBe(2);
+  });
+
+  // harden-privacy-and-consent-register D28 (S2 H1): a valid signed id is not a free pass. One id, rotated over many networks, used to
+  // store records without any volume limit. The test forgets the per-client minute rows before every request, so only the per-id
+  // daily cap can refuse. Assumption: the first record, which issues the id, counts as the first stored record of that id.
+  const OPTIONAL_SUBSETS = [[3], [4], [5], [2], [3, 4], [3, 5], [4, 5], [2, 3], [2, 4], [2, 5], [2, 3, 4], [2, 3, 5], [2, 4, 5], [3, 4, 5]];
+
+  test('E-R9 the 11th stored record of one signed id in a day is refused 429, a different id is unaffected', async ({ page }) => {
+    const signed = await issuedId(page, { granted: OPTIONAL_SUBSETS[0] });
+    for (let record = 1; record < 10; record += 1) {
+      forgetEveryClient();
+      const stored = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: OPTIONAL_SUBSETS[record] }));
+      expect(stored.status(), 'stored record #' + (record + 1)).toBe(200);
+    }
+    expect(countOf(idPart(signed))).toBe(10);
+
+    forgetEveryClient();
+    const eleventh = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: OPTIONAL_SUBSETS[10] }));
+
+    expect(eleventh.status(), 'one id may store ten records a day').toBe(429);
+    expect(await eleventh.json()).toEqual(GENERIC_ERROR);
+    expect(countOf(idPart(signed)), 'the refused record stored nothing').toBe(10);
+
+    forgetEveryClient();
+    const other = await issuedId(page, { granted: [4] });
+    forgetEveryClient();
+    const otherRecord = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: other, granted: [5] }));
+    expect(otherRecord.status(), 'another id has its own budget').toBe(200);
+  });
+
+  test('E-R9 an identical record that is only a duplicate does not use up the per-id budget', async ({ page }) => {
+    const signed = await issuedId(page, { granted: OPTIONAL_SUBSETS[0] });
+    for (let repeat = 0; repeat < 12; repeat += 1) {
+      forgetEveryClient();
+      const duplicate = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: OPTIONAL_SUBSETS[0] }));
+      expect(duplicate.status(), 'duplicate #' + (repeat + 1)).toBe(200);
+    }
+    expect(countOf(idPart(signed))).toBe(1);
+
+    forgetEveryClient();
+    const changed = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: OPTIONAL_SUBSETS[1] }));
+    expect(changed.status(), 'a real change is still stored').toBe(200);
   });
 
   test('E-R8 one storefront request deletes at most two batches of expired rows', async ({ page }) => {

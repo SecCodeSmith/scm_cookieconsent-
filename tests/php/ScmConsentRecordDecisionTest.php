@@ -88,6 +88,41 @@ final class ScmConsentRecordDecisionTest extends TestCase
         ];
     }
 
+    /**
+     * harden-privacy-and-consent-register D28 (S2 H1) and D30 (S2 M3). New facts, all "true" when never asked:
+     *  - knownGlobalAllowed: the global per-minute ceiling of known visitors (asked for known visitors only, with the client limit);
+     *  - perIdAllowed: the daily cap of stored records of one id (asked for known visitors only, after the 400 checks);
+     *  - clientNewIdAllowed: the per-client daily cap of new ids (asked for new visitors only, before the shop-wide budget).
+     * A refusal of any of them is 429.
+     *
+     * @dataProvider volumeCapTable
+     */
+    public function testVolumeCaps($expected, array $overrides)
+    {
+        $this->assertSame($expected, ScmConsentRecordDecision::refusalStatus(self::facts($overrides)));
+    }
+
+    public function volumeCapTable()
+    {
+        $known = ['knownVisitor' => true];
+
+        return [
+            'known, the 11th record of one id in a day' => [429, $known + ['perIdAllowed' => false]],
+            'known, a different id still has room' => [null, $known + ['perIdAllowed' => true]],
+            'known, the global ceiling of known visitors is full' => [429, $known + ['knownGlobalAllowed' => false]],
+            'known, ceiling full AND per-id fine' => [429, $known + ['knownGlobalAllowed' => false, 'perIdAllowed' => true]],
+            'known, both caps fine' => [null, $known + ['knownGlobalAllowed' => true, 'perIdAllowed' => true]],
+            'a bad request beats the per-id cap' => [400, $known + ['perIdAllowed' => false, 'bannerVersionKnown' => false]],
+            'the client limit beats everything for a known visitor' => [429, $known + ['clientAllowed' => false, 'knownGlobalAllowed' => true]],
+            'new, the known ceiling is irrelevant' => [null, ['knownGlobalAllowed' => false]],
+            'new, the per-id cap is irrelevant' => [null, ['perIdAllowed' => false]],
+            'new, the per-client new-id cap is spent' => [429, ['clientNewIdAllowed' => false]],
+            'known, the per-client new-id cap is irrelevant' => [null, $known + ['clientNewIdAllowed' => false]],
+            'new, the per-client cap is spent and the shop budget too' => [429, ['clientNewIdAllowed' => false, 'dailyBudgetAllowed' => false]],
+            'a bad request beats the per-client new-id cap' => [400, ['clientNewIdAllowed' => false, 'bannerVersionKnown' => false]],
+        ];
+    }
+
     /** Each guard removed must flip a row: every refusal row above is the only thing that stops this request. */
     public function testEachGuardIsTheOnlyReasonOfItsRefusal()
     {

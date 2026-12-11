@@ -48,6 +48,7 @@ const PER_CLIENT_LIMIT = 10;
 const GLOBAL_LIMIT = 600;
 const LATEST_SAFE_SECOND = 50;
 const PURGE_BATCH = 1000;
+const MAX_PURGE_BATCHES_PER_RUN = 2;
 const OLD_ROWS = 2500;
 const NEW_ROWS = 5;
 const ID_LABEL = 'Identyfikator zgody:';
@@ -1067,7 +1068,8 @@ test('Old record purged', async ({ page }) => {
   expect(currentRows(), 'the newer record is kept').toBe(1);
 });
 
-test('the purge removes expired records in batches and keeps newer ones', async ({ page }) => {
+// harden-privacy-and-consent-register D11: one run deletes at most 2 batches of 1000; a later run drains the rest.
+test('the purge removes expired records in bounded batches over later runs and keeps newer ones', async ({ page }) => {
   setConfig(RETENTION_KEY, '24');
   insertManyRecords(0, OLD_ROWS, OLD_AT);
   insertManyRecords(OLD_ROWS, NEW_ROWS, 'NOW()');
@@ -1078,7 +1080,7 @@ test('the purge removes expired records in batches and keeps newer ones', async 
 
   await page.goto('/');
 
-  await expect.poll(expiredRows, { message: 'every expired record is gone', timeout: 30_000 }).toBe(0);
+  await expect.poll(expiredRows, { message: 'the first run deletes two batches', timeout: 30_000 }).toBe(OLD_ROWS - MAX_PURGE_BATCHES_PER_RUN * PURGE_BATCH);
   expect(currentRows(), 'the new records stay').toBe(NEW_ROWS);
   // The module writes the purge time with PHP date() in the shop time zone (PS_TIMEZONE); the database
   // clock may run in another zone (UTC on the stack), so "now" is taken in the shop zone here.
@@ -1088,6 +1090,11 @@ test('the purge removes expired records in batches and keeps newer ones', async 
   const asUtcMs = (dateTime) => Date.parse(`${dateTime.replace(' ', 'T')}Z`);
   const secondsSincePurge = (asUtcMs(shopNow) - asUtcMs(lastPurge)) / 1000;
   expect(Math.abs(secondsSincePurge), 'the purge time is within a minute of now in the shop time zone').toBeLessThanOrEqual(60);
+
+  setConfig(LAST_PURGE_KEY, LONG_AGO);
+  await page.goto('/');
+  await expect.poll(expiredRows, { message: 'a later run drains the rest', timeout: 30_000 }).toBe(0);
+  expect(currentRows(), 'the new records still stay').toBe(NEW_ROWS);
 });
 
 test('the purge runs at most once an hour', async ({ page }) => {

@@ -25,6 +25,8 @@ final class ScmPrestaShopSqlExecutor implements ScmSqlRowsExecutor
 
     public function fetchRow($sql)
     {
+        // Db::getRow() appends " LIMIT 1" itself (PrestaShop 8 and 9), so a statement that already ends so would end in a syntax error.
+        $sql = preg_replace('/\s+LIMIT\s+1\s*;?\s*\z/i', '', $sql);
         // Without the query cache: it stores "no row" as an empty array, which must not read as a row.
         $row = Db::getInstance()->getRow($sql, false);
 

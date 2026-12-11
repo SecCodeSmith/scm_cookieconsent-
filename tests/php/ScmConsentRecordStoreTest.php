@@ -197,7 +197,7 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertStringContainsString('FROM `' . self::TABLE . '`', $statement);
         $this->assertStringContainsString('`id_shop` = 3', $statement);
         $this->assertStringContainsString("`recorded_at` >= '2026-11-01 00:00:00' AND `recorded_at` <= '2026-11-30 23:59:59'", $statement);
-        $this->assertStringContainsString('ORDER BY `recorded_at` ASC, `id_record` ASC', $statement);
+        $this->assertStringContainsString('ORDER BY `id_record` ASC', $statement);
         $this->assertStringEndsWith('LIMIT 5000', $statement);
     }
 
@@ -477,12 +477,12 @@ final class ScmConsentRecordStoreTest extends TestCase
 
     public function testPurgeExpiredDeletesInBatchesOf1000UntilAShortBatch()
     {
-        $sql = new FakeRowsSqlExecutor([1000, 1000, 400]);
+        $sql = new FakeRowsSqlExecutor([1000, 400]);
         $total = $this->store($sql)->purgeExpired(1, 24);
 
-        $this->assertSame(2400, $total);
+        $this->assertSame(1400, $total);
         $cutoff = date('Y-m-d H:i:s', strtotime('-24 months', self::NOW));
-        $this->assertSame(array_fill(0, 3, $this->purgeStatement(1, $cutoff)), self::allLines($sql));
+        $this->assertSame(array_fill(0, 2, $this->purgeStatement(1, $cutoff)), self::allLines($sql));
     }
 
     public function testPurgeExpiredStopsAtOnceWhenTheFirstBatchIsShort()

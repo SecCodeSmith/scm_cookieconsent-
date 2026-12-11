@@ -189,7 +189,9 @@ test.describe('Hardening lows', () => {
       const [customer] = sql(`SELECT c.id_customer, c.email FROM ps_orders o JOIN ps_customer c ON c.id_customer=o.id_customer WHERE o.id_order=${order.idOrder}`);
       sql(`INSERT IGNORE INTO ${LEDGER} (id_order, order_reference, first_view_at, first_view_state, last_view_at) VALUES (${order.idOrder}, '${esc(order.reference)}', NOW(), ${order.state}, NOW())`);
       customers.push({ idOrder: order.idOrder, idCustomer: Number(customer[0]), email: customer[1] });
+      // The banner choice is mirrored in localStorage, so cookies alone leave the banner hidden for the next customer.
       await page.context().clearCookies();
+      await page.evaluate(() => { window.localStorage.clear(); window.sessionStorage.clear(); });
     }
     expect(ledgerIds(), 'precondition: both orders are in the ledger').toEqual(expect.arrayContaining(customers.map((c) => c.idOrder)));
     expect(customers[0].idCustomer, 'precondition: two different customers').not.toBe(customers[1].idCustomer);

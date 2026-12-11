@@ -76,20 +76,20 @@ for (const bootstrap of ['source', 'minified']) {
   }
 
   test('U-A2 password page: the query keeps only campaign tags, the fragment is gone' + label, () => {
-    const url = ORIGIN + '/password-recovery?token=T1&id_customer=7&reset_token=R1&utm_source=mail#x';
+    const url = ORIGIN + '/password-recovery?token=TKN-SECRET-1&id_customer=7&reset_token=RST-SECRET-1&utm_source=mail#x';
     const { page, config } = grantedConfig(bootstrap, url, { tags: { pageType: 'password' } });
 
     assert.equal(config.page_location, ORIGIN + '/password-recovery?utm_source=mail');
     const serialised = JSON.stringify(page.dataLayer());
-    for (const secret of ['T1', 'R1', 'id_customer']) { assert.equal(serialised.includes(secret), false, secret); }
+    for (const secret of ['TKN-SECRET-1', 'RST-SECRET-1', 'id_customer']) { assert.equal(serialised.includes(secret), false, secret); }
   });
 
   test('U-A3 order confirmation: only the click parameter stays' + label, () => {
-    const url = ORIGIN + '/index.php?controller=order-confirmation&id_cart=5&id_module=9&id_order=8&key=K1&gclid=G1';
+    const url = ORIGIN + '/index.php?controller=order-confirmation&id_cart=5&id_module=9&id_order=8&key=KEY-SECRET-1&gclid=G1';
     const { page, config } = grantedConfig(bootstrap, url, { tags: { pageType: 'order-confirmation' } });
 
     assert.equal(config.page_location, ORIGIN + '/index.php?gclid=G1');
-    assert.equal(JSON.stringify(page.dataLayer()).includes('K1'), false);
+    assert.equal(JSON.stringify(page.dataLayer()).includes('KEY-SECRET-1'), false);
   });
 
   test('U-A3 guest tracking: no query at all' + label, () => {
@@ -101,7 +101,7 @@ for (const bootstrap of ['source', 'minified']) {
   });
 
   test('U-A4 unknown page type with a denylisted parameter: no query' + label, () => {
-    const { config } = grantedConfig(bootstrap, ORIGIN + '/module/pay/back?key=K2&status=ok', { tags: { pageType: 'module-pay-return' } });
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/module/pay/back?key=KEY-SECRET-2&status=ok', { tags: { pageType: 'module-pay-return' } });
 
     assert.equal(config.page_location, ORIGIN + '/module/pay/back');
   });
@@ -114,7 +114,7 @@ for (const bootstrap of ['source', 'minified']) {
   });
 
   test('U-A6 referrer: a denylisted parameter is removed, the rest stays' + label, () => {
-    const { config } = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: ORIGIN + '/password-recovery?token=T1&x=1' });
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: ORIGIN + '/password-recovery?token=TKN-SECRET-1&x=1' });
 
     assert.equal(config.page_referrer, ORIGIN + '/password-recovery?x=1');
   });
@@ -129,7 +129,7 @@ for (const bootstrap of ['source', 'minified']) {
 
   for (const pageType of ['password', 'order-confirmation', 'guest-tracking']) {
     test('U-A7 ' + pageType + ': Meta and Clarity do not start with every category granted' + label, () => {
-      const page = pageAt(bootstrap, ORIGIN + '/' + pageType + '?key=K1', { tags: Object.assign({ pageType }, THIRD_PARTY_TAGS) });
+      const page = pageAt(bootstrap, ORIGIN + '/' + pageType + '?key=KEY-SECRET-1', { tags: Object.assign({ pageType }, THIRD_PARTY_TAGS) });
       page.ready();
 
       page.grant(ALL_CONSENT);

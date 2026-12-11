@@ -65,6 +65,7 @@ Reserved for findings that arrive after this plan; each gets a stream, a test an
 - [ ] 7.1 (open placeholder) items from `auditor-*` still arriving.
 - [ ] 7.2 S1: `strict-origin` referrer policy on URL-secret pages (reviewer F1 follow-up, GTM tags read the raw referrer). Tester: unit test that the bootstrap adds the meta tag on a URL-secret page and not on a product page; e2e assertion in spec 19 that the next page's `document.referrer` has no query. Implementer: add the meta element from the bootstrap on those pages. Verify: unit + spec 19 green.
 - [ ] 7.3 S4: `tests/e2e/stack.sh` stops at once with a clear message when `git` inside WSL cannot resolve the checkout (Windows worktree gitdir), before any test runs. Verify: from a worktree, `./stack.sh sync HEAD` exits non-zero with the message; from a clone, unchanged.
+- [ ] 7.4 S2: D28-D31. Tester: red tests for the per-id day cap and the known-visitor ceiling (ScmConsentRecordDecisionTest facts, limiter/budget tests), legacy id accepted only with a pre-cutoff row, the per-client new-id cap, signer tag with id_shop (test change), source pin for getValue(..., false); e2e 20 cases for H1 and M1. Implementer: make them green; reviewer re-check of H1. Verify: PHPUnit S2 filter green on 7.4 and 8.3; reviewer verdict H1 fixed.
 
 ## 8. Release
 

@@ -2,7 +2,7 @@
 
 /**
  * gtag.js loader fallback (change fix-gtag-loader-fallback, spec google-tag-integration, contract-tests.md U1-U9 and the
- * review and red-team regressions U10-U12). The module requests gtag.js for the first configured id only. When that request
+ * review and red-team regressions U10-U14). The module requests gtag.js for the first configured id only. When that request
  * fails, the other configured id (queued on the same page) never gets a library, so its config and conversions die. The
  * fix: on the "error" event of the library script, request gtag.js again with the next configured id, each id at most once,
  * only while that id's own consent holds (analytics_storage for GA4, ad_storage for Ads, or cookieless measurement after
@@ -13,7 +13,8 @@
  *
  * Behaviour, red before the fix: U1, U3, U4, U9 (a second request), U2, U8 (a warning).
  * Guards, green before the fix: U5 (healthy load), U6 (external gtag.js), U7 (GTM configured).
- * Regressions of the fix itself: U10 (full withdrawal, review L1), U11 and U12 (one signal withdrawn, red team R-1).
+ * Regressions of the fix itself: U10 (full withdrawal, review L1), U11 and U12 (one signal withdrawn, red team R-1),
+ * U13 and U14 (cookieless measurement after a reject or before a choice, owner decision 2026-11-29).
  */
 
 const test = require('node:test');
@@ -208,5 +209,23 @@ for (const bootstrap of ['source', 'minified']) {
     page.failScript('id=' + GA4_ID);
 
     assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID, ADS_ID]);
+  });
+  test('U13 Cookieless on, reject-all made, GA4 library fails: the Ads library is requested once with denied signals' + label, () => {
+    const page = pageWith(bootstrap, { tags: DIRECT_TAGS, config: { cookieless: true } });
+    page.ready();
+    page.grant({});
+    assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID], 'control: the GA4 library is requested after the choice');
+
+    page.failScript('id=' + GA4_ID);
+
+    assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID, ADS_ID]);
+  });
+
+  test('U14 Cookieless on, no choice made: no gtag.js is requested at all (guard)' + label, () => {
+    const page = pageWith(bootstrap, { tags: DIRECT_TAGS, config: { cookieless: true } });
+    page.ready();
+
+    assert.deepEqual(gtagRequests(page), []);
+    assert.deepEqual(page.warnings(), []);
   });
 }

@@ -1,0 +1,174 @@
+'use strict';
+
+/**
+ * The page address the module hands to Google, Meta and Clarity carries no secret (change harden-privacy-and-consent-register,
+ * design D1 and D2, tasks 1.1; test contract U-A1..U-A9).
+ *
+ * D1: every Google `config` the module pushes carries page_location and page_referrer. Granted: a denylist of parameter names
+ * (case-insensitive, URL-decoded) is removed; on a URL-secret page (pageType password, order-confirmation or guest-tracking, or a
+ * query that holds a denylisted name) the whole query is dropped except the click parameters, and the fragment too.
+ * D2: Meta and Clarity do not start on a URL-secret page.
+ *
+ * Contract reading recorded here (QUESTION to the leader, see the report): U-A1 writes the expected address as
+ * `/p?a=1` for `/p?<name>=SECRET&a=1`, but design D1.2 and U-A4 make any page with a denylisted name a URL-secret page, which
+ * drops the whole query. These tests follow D1.2: the expected address is `/p`, and the table keeps `a=1` in the input so a
+ * sanitiser that only removes the named parameter fails.
+ * A granted config always carries page_location (U-A5: an ordinary address is passed on unchanged).
+ *
+ * Red now: the granted config has no page_location (U-A1..U-A6) and Meta/Clarity start on every page (U-A7, U-A8 second part).
+ * Green now (guards): U-A8 product page, U-A9 cookieless allowlist.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadStorefront } = require('./support/load');
+const { recordScriptRequestsInDataLayer } = require('./support/script-requests');
+
+const GA4_ID = 'G-DEAD000';
+const ANALYTICS_ONLY = { 3: true };
+const ALL_CONSENT = { 2: true, 3: true, 4: true, 5: true };
+const REJECT_ALL = { 2: false, 3: false, 4: false, 5: false };
+const ORIGIN = 'https://shop.test';
+const GOOGLE_TAGS = { gtmId: '', ga4Id: GA4_ID, adsId: '' };
+const THIRD_PARTY_TAGS = { gtmId: '', ga4Id: GA4_ID, adsId: '', metaPixelId: '1234567890', clarityId: 'abc12345xy' };
+
+const SENSITIVE_NAMES = [
+  'token', 'reset_token', 'key', 'secure_key', 'id_customer', 'id_cart', 'id_order', 'id_order_return', 'id_module',
+  'order_reference', 'email', 'passwd', 'password', 'back', 'discount_name', 'TOKEN', 't%6Fken',
+];
+
+function pageAt(bootstrap, url, options = {}) {
+  return loadStorefront({
+    bootstrap,
+    url,
+    referrer: options.referrer,
+    tags: Object.assign({}, GOOGLE_TAGS, options.tags),
+    config: { cookieless: !!options.cookieless },
+    beforeLoad: recordScriptRequestsInDataLayer,
+  });
+}
+
+const ga4Config = (page) => page.dataLayer()
+  .filter((e) => e.gtag && e.gtag[0] === 'config' && e.gtag[1] === GA4_ID)
+  .map((e) => e.gtag[2] || {});
+
+function grantedConfig(bootstrap, url, options = {}) {
+  const page = pageAt(bootstrap, url, options);
+  page.ready();
+  page.grant(ANALYTICS_ONLY);
+  const found = ga4Config(page);
+  assert.equal(found.length, 1, 'precondition: the GA4 config runs once');
+  return { page, config: found[0] };
+}
+
+const hostsOf = (page) => page.injectedScripts().join(' ');
+
+for (const bootstrap of ['source', 'minified']) {
+  const label = ' [' + bootstrap + ']';
+
+  for (const name of SENSITIVE_NAMES) {
+    test('U-A1 granted: the parameter ' + name + ' never reaches page_location' + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + '/p?' + name + '=SECRET&a=1');
+
+      assert.equal(config.page_location, ORIGIN + '/p');
+      assert.equal(JSON.stringify(page.dataLayer()).includes('SECRET'), false, 'the value is nowhere in the dataLayer');
+    });
+  }
+
+  test('U-A2 password page: the query keeps only campaign tags, the fragment is gone' + label, () => {
+    const url = ORIGIN + '/password-recovery?token=T1&id_customer=7&reset_token=R1&utm_source=mail#x';
+    const { page, config } = grantedConfig(bootstrap, url, { tags: { pageType: 'password' } });
+
+    assert.equal(config.page_location, ORIGIN + '/password-recovery?utm_source=mail');
+    const serialised = JSON.stringify(page.dataLayer());
+    for (const secret of ['T1', 'R1', 'id_customer']) { assert.equal(serialised.includes(secret), false, secret); }
+  });
+
+  test('U-A3 order confirmation: only the click parameter stays' + label, () => {
+    const url = ORIGIN + '/index.php?controller=order-confirmation&id_cart=5&id_module=9&id_order=8&key=K1&gclid=G1';
+    const { page, config } = grantedConfig(bootstrap, url, { tags: { pageType: 'order-confirmation' } });
+
+    assert.equal(config.page_location, ORIGIN + '/index.php?gclid=G1');
+    assert.equal(JSON.stringify(page.dataLayer()).includes('K1'), false);
+  });
+
+  test('U-A3 guest tracking: no query at all' + label, () => {
+    const url = ORIGIN + '/guest-tracking?order_reference=ABCDEFGHI&email=jan%40example.com';
+    const { page, config } = grantedConfig(bootstrap, url, { tags: { pageType: 'guest-tracking' } });
+
+    assert.equal(config.page_location, ORIGIN + '/guest-tracking');
+    assert.equal(JSON.stringify(page.dataLayer()).includes('ABCDEFGHI'), false);
+  });
+
+  test('U-A4 unknown page type with a denylisted parameter: no query' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/module/pay/back?key=K2&status=ok', { tags: { pageType: 'module-pay-return' } });
+
+    assert.equal(config.page_location, ORIGIN + '/module/pay/back');
+  });
+
+  test('U-A5 ordinary page: the address is passed on unchanged (guard)' + label, () => {
+    const url = ORIGIN + '/search?controller=search&s=boots&page=2#top';
+    const { config } = grantedConfig(bootstrap, url);
+
+    assert.equal(config.page_location, url);
+  });
+
+  test('U-A6 referrer: a denylisted parameter is removed, the rest stays' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: ORIGIN + '/password-recovery?token=T1&x=1' });
+
+    assert.equal(config.page_referrer, ORIGIN + '/password-recovery?x=1');
+  });
+
+  test('U-A6 referrer without a query and a cross-origin referrer are unchanged' + label, () => {
+    const plain = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: ORIGIN + '/category' });
+    const foreign = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: 'https://other.example/' });
+
+    assert.equal(plain.config.page_referrer, ORIGIN + '/category');
+    assert.equal(foreign.config.page_referrer, 'https://other.example/');
+  });
+
+  for (const pageType of ['password', 'order-confirmation', 'guest-tracking']) {
+    test('U-A7 ' + pageType + ': Meta and Clarity do not start with every category granted' + label, () => {
+      const page = pageAt(bootstrap, ORIGIN + '/' + pageType + '?key=K1', { tags: Object.assign({ pageType }, THIRD_PARTY_TAGS) });
+      page.ready();
+
+      page.grant(ALL_CONSENT);
+
+      assert.equal(hostsOf(page).includes('connect.facebook.net'), false, 'no Meta script');
+      assert.equal(hostsOf(page).includes('clarity.ms'), false, 'no Clarity script');
+      assert.equal(typeof page.window.fbq, 'undefined');
+      assert.equal(typeof page.window.clarity, 'undefined');
+    });
+  }
+
+  test('U-A8 product page: Meta and Clarity start (guard)' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/p?id_product=1', { tags: Object.assign({ pageType: 'product' }, THIRD_PARTY_TAGS) });
+    page.ready();
+
+    page.grant(ALL_CONSENT);
+
+    assert.equal(hostsOf(page).includes('connect.facebook.net'), true);
+    assert.equal(hostsOf(page).includes('clarity.ms'), true);
+  });
+
+  test('U-A8 ordinary page with a denylisted parameter: Meta and Clarity do not start' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/p?token=T', { tags: Object.assign({ pageType: 'product' }, THIRD_PARTY_TAGS) });
+    page.ready();
+
+    page.grant(ALL_CONSENT);
+
+    assert.equal(hostsOf(page).includes('connect.facebook.net'), false);
+    assert.equal(hostsOf(page).includes('clarity.ms'), false);
+  });
+
+  test('U-A9 cookieless allowlist is unchanged after a reject (guard)' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/p?x=1&gclid=G1&email=a@b.c', { cookieless: true });
+    page.ready();
+
+    page.grant(REJECT_ALL);
+
+    const configs = ga4Config(page);
+    assert.equal(configs.length, 1);
+    assert.equal(configs[0].page_location, ORIGIN + '/p?gclid=G1');
+  });
+}

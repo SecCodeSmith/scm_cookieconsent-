@@ -181,4 +181,27 @@ for (const bootstrap of ['source', 'minified']) {
     assert.equal(warningsFor(page, GA4_ID).length, 1);
     assert.equal(page.warnings().length, 1);
   });
+  test('U11 Advertising withdrawn, analytics kept, GA4 library fails: the Ads library is not requested (R-1)' + label, () => {
+    const page = pageWith(bootstrap, { tags: DIRECT_TAGS });
+    page.ready();
+    page.grant(ALL_CONSENT);
+    page.grant(ANALYTICS_ONLY);
+
+    page.failScript('id=' + GA4_ID);
+
+    assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID], 'no request for the Ads id without advertising consent');
+    assert.equal(warningsFor(page, GA4_ID).length, 1);
+    assert.equal(page.warnings().length, 1);
+  });
+
+  test('U12 Analytics withdrawn, advertising kept, GA4 library fails: the Ads library is requested once (guard)' + label, () => {
+    const page = pageWith(bootstrap, { tags: DIRECT_TAGS });
+    page.ready();
+    page.grant(ALL_CONSENT);
+    page.grant({ 4: true });
+
+    page.failScript('id=' + GA4_ID);
+
+    assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID, ADS_ID]);
+  });
 }

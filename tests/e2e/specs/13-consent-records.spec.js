@@ -600,7 +600,8 @@ test.describe('Consent record endpoint', () => {
   test('the client key changes after the daily rotation', async ({ page }) => {
     await waitForSafeSecond();
     expect((await send(page, endpoint.url, { body: validBody(endpoint.version) })).status()).toBe(200);
-    const clientKeys = () => sql(`SELECT bucket_key FROM ${RATE_TABLE} WHERE bucket_key <> '*' ORDER BY bucket_key`).map((row) => row[0]);
+    // Only the per-client minute keys (32 hex): the new-visitor global '*', the known ceiling and the day counters (day:, cid:, nid:) are not client keys.
+    const clientKeys = () => sql(`SELECT bucket_key FROM ${RATE_TABLE} WHERE bucket_key REGEXP '^[0-9a-f]{32}$' ORDER BY bucket_key`).map((row) => row[0]);
     const [firstClientKey] = clientKeys();
     expect(firstClientKey).toMatch(CONSENT_ID_PATTERN);
     const firstDailyKey = configValue(DAILY_KEY);

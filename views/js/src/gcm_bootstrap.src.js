@@ -141,13 +141,49 @@
         if (stored) { gtag('consent', 'update', initial); }
     }
 
+    // === 4b. Page address privacy (D1, D2) ===
+    // Names (lower case, URL-decoded, array brackets cut) that carry a secret or an identity in a
+    // PrestaShop front URL: password reset, order confirmation, guest tracking, order detail,
+    // newsletter verification, login redirect, voucher by link.
+    var SENSITIVE_PARAMETERS = [
+        'token', 'reset_token', 'key', 'secure_key', 'id_customer', 'id_cart', 'id_order',
+        'id_order_return', 'id_module', 'order_reference', 'email', 'passwd', 'password', 'back',
+        'discount_name'
+    ];
+    // Pages whose address is a secret by type, whatever its query holds.
+    var URL_SECRET_PAGE_TYPES = ['password', 'order-confirmation', 'guest-tracking'];
+
+    function parameterNameOf(pair) {
+        var raw = pair.split('=')[0];
+        try { raw = decodeURIComponent(raw); } catch (e) { /* undecodable: the raw name is compared */ }
+        return raw.split('[')[0].toLowerCase();
+    }
+
+    function isSensitiveParameter(pair) {
+        return SENSITIVE_PARAMETERS.indexOf(parameterNameOf(pair)) !== -1;
+    }
+
+    function pairsOfQuery(query) {
+        var bare = query.replace(/^\?/, '');
+        return bare === '' ? [] : bare.split('&');
+    }
+
+    function queryHoldsSecret(query) {
+        return pairsOfQuery(query).some(isSensitiveParameter);
+    }
+
+    // True when the page's own address may not leave the shop: Meta and Clarity cannot rewrite it.
+    function onUrlSecretPage() {
+        return URL_SECRET_PAGE_TYPES.indexOf(TAGS.pageType) !== -1 || queryHoldsSecret(window.location.search);
+    }
+
     // === 5. Meta Pixel — script is NOT loaded until ad consent is granted ===
     // (Stricter than fbq('consent','revoke') alone: no request leaves the
     //  browser before consent — UODO/EROD 5/2020 compliant.)
     var metaLoaded = false;
 
     function loadMetaPixel() {
-        if (metaLoaded || !TAGS.metaPixelId) { return; }
+        if (metaLoaded || !TAGS.metaPixelId || onUrlSecretPage()) { return; }
         metaLoaded = true;
         !function (f, b, e, v, n, t, s) {
             if (f.fbq) { return; }
@@ -258,6 +294,7 @@
     function applyClarityConsent(payload) {
         if (!TAGS.clarityId) { return; }
         if (payload.analytics_storage === 'granted') {
+            if (onUrlSecretPage()) { return; }
             if (clarityState === CLARITY_OFF) { startClarity(payload); }
             else if (clarityState === CLARITY_STOPPED) { restartClarity(payload); }
             else if (payload.ad_storage !== clarityAdStorage) { sendClarityConsent(payload); }
@@ -572,7 +609,28 @@
         return params;
     }
 
-    function bareConfig(id) { return function () { gtag('config', id); }; }
+    // Granted configs: the page address is the shop's own unless it is a secret (D1). A URL-secret
+    // page keeps only the click parameters and loses the fragment; the referrer loses sensitive names.
+    function grantedPageParams() {
+        var where = window.location;
+        var base = where.origin + where.pathname;
+        var params = { page_location: onUrlSecretPage()
+            ? base + (clickParametersOfQuery(where.search) ? '?' + clickParametersOfQuery(where.search) : '')
+            : base + where.search + where.hash };
+        var referrer = document.referrer ? referrerWithoutSecrets(document.referrer) : '';
+        if (referrer) { params.page_referrer = referrer; }
+        return params;
+    }
+
+    function referrerWithoutSecrets(referrer) {
+        var link = document.createElement('a');
+        link.href = referrer;
+        if (!/^https?:$/.test(link.protocol)) { return ''; }
+        var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair); }).join('&');
+        return link.protocol + '//' + link.host + link.pathname + (kept ? '?' + kept : '');
+    }
+
+    function bareConfig(id) { return function () { gtag('config', id, grantedPageParams()); }; }
 
     function cookielessConfig(id) { return function () { gtag('config', id, cookielessPageParams()); }; }
 

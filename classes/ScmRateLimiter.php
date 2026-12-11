@@ -16,6 +16,7 @@ final class ScmRateLimiter
 
     const MINUTE_BUCKET_RETENTION_SECONDS = 3600;
     const DAY_BUCKET_RETENTION_SECONDS    = 172800;
+    const PURGE_STALE_BATCH_SIZE          = 2000;
 
     const CLIENT_KEY_PATTERN = '/^[0-9a-f]{32}\z/';
 
@@ -81,12 +82,14 @@ final class ScmRateLimiter
         $this->run(
             'DELETE FROM `' . $this->table . '` WHERE `window_start` < ' . ($now - self::MINUTE_BUCKET_RETENTION_SECONDS)
             . ' AND `bucket_key` NOT LIKE ' . $this->sql->quote(ScmNewIdBudget::KEY_PREFIX . '%')
+            . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );
         $this->run(
             'DELETE FROM `' . $this->table . '` WHERE `bucket_key` LIKE ' . $this->sql->quote(ScmNewIdBudget::KEY_PREFIX . '%')
             . ' AND `bucket_key` < ' . $this->sql->quote(
                 ScmNewIdBudget::KEY_PREFIX . date(ScmNewIdBudget::DAY_FORMAT, $now - self::DAY_BUCKET_RETENTION_SECONDS)
             )
+            . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );
     }
 

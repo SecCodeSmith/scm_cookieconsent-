@@ -2032,7 +2032,7 @@ class Scm_Cookieconsent extends Module
             if (!ScmConsentRecordStore::purgeIsDue($lastPurge, time())) {
                 return;
             }
-            $lockTaken = (int) Db::getInstance()->getValue("SELECT GET_LOCK('scm_cookie_purge', 0)") === 1;
+            $lockTaken = (int) Db::getInstance()->getValue("SELECT GET_LOCK('scm_cookie_purge', 0)", false) === 1;
             if (!$lockTaken) {
                 return;
             }
@@ -2051,7 +2051,7 @@ class Scm_Cookieconsent extends Module
             PrestaShopLogger::addLog('scm_cookieconsent: consent purge failed (' . get_class($e) . ')', 3);
         } finally {
             if ($lockTaken) {
-                Db::getInstance()->getValue("SELECT RELEASE_LOCK('scm_cookie_purge')");
+                Db::getInstance()->getValue("SELECT RELEASE_LOCK('scm_cookie_purge')", false);
             }
         }
     }

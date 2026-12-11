@@ -25,6 +25,10 @@ require_once dirname(__FILE__) . '/classes/ScmClientKey.php';
 require_once dirname(__FILE__) . '/classes/ScmClientAddress.php';
 require_once dirname(__FILE__) . '/classes/ScmDailyRateKey.php';
 require_once dirname(__FILE__) . '/classes/ScmRateLimiter.php';
+require_once dirname(__FILE__) . '/classes/ScmNewIdBudget.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentIdSigner.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordDecision.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordExportTooLarge.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentCsv.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentRecordRequest.php';
 require_once dirname(__FILE__) . '/classes/ScmSameOriginPolicy.php';
@@ -59,6 +63,7 @@ class Scm_Cookieconsent extends Module
     /** Never rendered or exported: it keys the per-client rate buckets for one day. */
     const RATE_DAILY_KEY = 'SCM_COOKIE_RATE_KEY';
     const RATE_DAILY_KEY_DAY = 'SCM_COOKIE_RATE_KEY_DAY';
+    const CONSENT_ID_SECRET_KEY = ScmConsentIdSigner::SECRET_SETTING;
 
     /**
      * Guards renderBannerAndEcommerce() so the banner is emitted exactly once
@@ -705,6 +710,7 @@ class Scm_Cookieconsent extends Module
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
         Configuration::updateGlobalValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
+        Configuration::updateGlobalValue(self::CONSENT_ID_SECRET_KEY, ScmConsentIdSigner::newSecret());
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -732,7 +738,7 @@ class Scm_Cookieconsent extends Module
         foreach ($keys as $key) {
             Configuration::deleteByName(self::CONFIG_PREFIX . $key);
         }
-        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
+        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_ID_SECRET_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
             Configuration::deleteByName($name);
         }
 
@@ -1196,6 +1202,11 @@ class Scm_Cookieconsent extends Module
             $csv = ScmConsentCsv::render($this->consentRecordStore()->listBetween((int) $this->context->shop->id, $from, $to));
         } catch (InvalidArgumentException $e) {
             return $this->displayError($this->l('Zakres eksportu musi mieć format RRRR-MM-DD i obejmować najwyżej 366 dni.'));
+        } catch (ScmConsentRecordExportTooLarge $e) {
+            return $this->displayError(sprintf(
+                $this->l('Zakres zawiera zbyt wiele rekordów na jeden plik. Pierwszy dzień, który się nie zmieścił: %s. Wybierz krótszy zakres.'),
+                $e->firstDateNotFitting()
+            ));
         }
 
         while (ob_get_level() > 0) {
@@ -2008,12 +2019,21 @@ class Scm_Cookieconsent extends Module
         }
     }
 
-    /** At most once an hour: the write comes first so a parallel request skips; never breaks the page. */
+    /**
+     * At most once an hour, or a minute after a run that left a backlog; the write comes first so a parallel request skips,
+     * and GET_LOCK makes a parallel run impossible. Bounded: two consent batches and the stale rate rows per run.
+     * Never breaks the page.
+     */
     private function purgeConsentRecordsWhenDue()
     {
+        $lockTaken = false;
         try {
             $lastPurge = (string) Configuration::get(self::CONSENT_LAST_PURGE_KEY);
             if (!ScmConsentRecordStore::purgeIsDue($lastPurge, time())) {
+                return;
+            }
+            $lockTaken = (int) Db::getInstance()->getValue("SELECT GET_LOCK('scm_cookie_purge', 0)") === 1;
+            if (!$lockTaken) {
                 return;
             }
             if (!Configuration::updateValue(self::CONSENT_LAST_PURGE_KEY, date(self::DATE_TIME_FORMAT))) {
@@ -2022,10 +2042,28 @@ class Scm_Cookieconsent extends Module
 
             $retention = Configuration::get(self::CONSENT_RETENTION_MONTHS_KEY);
             $months    = ScmConsentRecordStore::isValidRetention($retention) ? (int) $retention : ScmConsentRecordStore::DEFAULT_RETENTION_MONTHS;
-            $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
-        } catch (Exception $e) {
+            $deleted   = $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
+            $this->consentRateLimiter()->purgeStale();
+            if (ScmConsentRecordStore::purgeBacklogRemains($deleted)) {
+                $this->scheduleEarlyPurgeContinuation();
+            }
+        } catch (Throwable $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: consent purge failed (' . get_class($e) . ')', 3);
+        } finally {
+            if ($lockTaken) {
+                Db::getInstance()->getValue("SELECT RELEASE_LOCK('scm_cookie_purge')");
+            }
         }
+    }
+
+    /** Back-dates the last purge so the next run is due after PURGE_CONTINUE_INTERVAL_SECONDS instead of an hour. */
+    private function scheduleEarlyPurgeContinuation()
+    {
+        $dueIn = ScmConsentRecordStore::PURGE_CONTINUE_INTERVAL_SECONDS;
+        Configuration::updateValue(
+            self::CONSENT_LAST_PURGE_KEY,
+            date(self::DATE_TIME_FORMAT, time() - ScmConsentRecordStore::PURGE_INTERVAL_SECONDS + $dueIn)
+        );
     }
 
     public function consentRecordStore()
@@ -2041,6 +2079,16 @@ class Scm_Cookieconsent extends Module
     public function consentRateLimiter()
     {
         return new ScmRateLimiter(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_RATE, 'time');
+    }
+
+    public function newIdBudget()
+    {
+        return new ScmNewIdBudget(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_RATE, 'time');
+    }
+
+    public function consentIdSigner()
+    {
+        return ScmConsentIdSigner::fromSettings(new ScmPrestaShopSettings());
     }
 
     public function dailyRateKey()

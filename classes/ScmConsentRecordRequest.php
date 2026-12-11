@@ -13,6 +13,9 @@ final class ScmConsentRecordRequest
     const MAX_GRANTED    = 20;
     const MAX_JSON_DEPTH = 8;
 
+    /** The signed form "<id32>.<tag32>" or the legacy 32 hex id; the tag is checked later, by ScmConsentIdSigner. */
+    const CONSENT_ID_WIRE_PATTERN = '/^[0-9a-f]{32}(?:\.[0-9a-f]{32})?\z/';
+
     const JSON_CONTENT_TYPE_PATTERN = '/^application\/json(?:\s*;\s*charset=utf-8)?\z/i';
 
     const FIELD_CONSENT_ID     = 'consent_id';
@@ -68,8 +71,8 @@ final class ScmConsentRecordRequest
         }
 
         $consentId = array_key_exists(self::FIELD_CONSENT_ID, $data) ? $data[self::FIELD_CONSENT_ID] : null;
-        if (array_key_exists(self::FIELD_CONSENT_ID, $data) && !self::matches(ScmConsentRecordStore::CONSENT_ID_PATTERN, $consentId)) {
-            throw new InvalidArgumentException('The consent ID must be 32 lowercase hex characters.');
+        if (array_key_exists(self::FIELD_CONSENT_ID, $data) && !self::matches(self::CONSENT_ID_WIRE_PATTERN, $consentId)) {
+            throw new InvalidArgumentException('The consent ID must be 32 lowercase hex characters, optionally followed by a dot and a 32 hex tag.');
         }
         if (!in_array($data[self::FIELD_ACTION], ScmConsentRecordStore::ACTIONS, true)) {
             throw new InvalidArgumentException('Unknown consent action.');

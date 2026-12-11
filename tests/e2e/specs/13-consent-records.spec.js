@@ -1091,7 +1091,11 @@ test('the purge removes expired records in bounded batches over later runs and k
   const [[lastPurge]] = sql(`SELECT value FROM ps_configuration WHERE name='${LAST_PURGE_KEY}'`);
   const asUtcMs = (dateTime) => Date.parse(`${dateTime.replace(' ', 'T')}Z`);
   const secondsSincePurge = (asUtcMs(shopNow) - asUtcMs(lastPurge)) / 1000;
-  expect(Math.abs(secondsSincePurge), 'the purge time is within a minute of now in the shop time zone').toBeLessThanOrEqual(60);
+  // D11: the run left a backlog, so the stored purge time is back-dated to now - 3600 + 60 and the next run is due after
+  // PURGE_CONTINUE_INTERVAL_SECONDS (60 s) instead of an hour.
+  const PURGE_INTERVAL = 3600;
+  const CONTINUE_INTERVAL = 60;
+  expect(Math.abs(secondsSincePurge - (PURGE_INTERVAL - CONTINUE_INTERVAL)), 'the next run is due within about 60 s').toBeLessThanOrEqual(60);
 
   setConfig(LAST_PURGE_KEY, LONG_AGO);
   await page.goto('/');

@@ -144,11 +144,12 @@
     // === 4b. Page address privacy (D1, D2) ===
     // Names (lower case, URL-decoded, array brackets cut) that carry a secret or an identity in a
     // PrestaShop front URL: password reset, order confirmation, guest tracking, order detail,
-    // newsletter verification, login redirect, voucher by link.
+    // newsletter verification, login redirect, voucher by link, cart recovery, admin preview,
+    // order detail by reference (checked against the front controllers of 8.1.7, 9.1.5 and 9.2.1).
     var SENSITIVE_PARAMETERS = [
         'token', 'reset_token', 'key', 'secure_key', 'id_customer', 'id_cart', 'id_order',
         'id_order_return', 'id_module', 'order_reference', 'email', 'passwd', 'password', 'back',
-        'discount_name'
+        'discount_name', 'token_cart', 'recover_cart', 'adtoken', 'id_employee', 'reference'
     ];
     // Pages whose address is a secret by type, whatever its query holds.
     var URL_SECRET_PAGE_TYPES = ['password', 'order-confirmation', 'guest-tracking'];

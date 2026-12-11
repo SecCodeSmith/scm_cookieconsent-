@@ -35,6 +35,7 @@ const THIRD_PARTY_TAGS = { gtmId: '', ga4Id: GA4_ID, adsId: '', metaPixelId: '12
 const SENSITIVE_NAMES = [
   'token', 'reset_token', 'key', 'secure_key', 'id_customer', 'id_cart', 'id_order', 'id_order_return', 'id_module',
   'order_reference', 'email', 'passwd', 'password', 'back', 'discount_name', 'TOKEN', 't%6Fken',
+  'token_cart', 'recover_cart', 'adtoken', 'id_employee', 'reference',
 ];
 
 function pageAt(bootstrap, url, options = {}) {
@@ -42,6 +43,7 @@ function pageAt(bootstrap, url, options = {}) {
     bootstrap,
     url,
     referrer: options.referrer,
+    consent: options.consent,
     tags: Object.assign({}, GOOGLE_TAGS, options.tags),
     config: { cookieless: !!options.cookieless },
     beforeLoad: recordScriptRequestsInDataLayer,
@@ -197,5 +199,26 @@ for (const bootstrap of ['source', 'minified']) {
 
     assert.equal(hostsOf(page).includes('connect.facebook.net'), true);
     assert.equal(hostsOf(page).includes('clarity.ms'), true);
+  });
+  test('F3 bare guest-tracking page: Meta and Clarity stay off because of the page type alone' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/guest-tracking', { tags: Object.assign({ pageType: 'guest-tracking' }, THIRD_PARTY_TAGS) });
+    page.ready();
+
+    page.grant(ALL_CONSENT);
+
+    assert.equal(hostsOf(page).includes('connect.facebook.net'), false);
+    assert.equal(hostsOf(page).includes('clarity.ms'), false);
+  });
+
+  test('F3 returning visitor on a free-order confirmation: Meta and Clarity stay off because of the page type alone' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/order-confirmation?free_order=1', {
+      tags: Object.assign({ pageType: 'order-confirmation' }, THIRD_PARTY_TAGS),
+      consent: ALL_CONSENT,
+    });
+    page.ready();
+
+    assert.equal(page.window.SCM_GCM.granted('ad_storage'), true, 'precondition: the stored choice is applied');
+    assert.equal(hostsOf(page).includes('connect.facebook.net'), false);
+    assert.equal(hostsOf(page).includes('clarity.ms'), false);
   });
 }

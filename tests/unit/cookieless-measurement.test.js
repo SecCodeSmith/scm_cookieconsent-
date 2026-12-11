@@ -237,7 +237,7 @@ for (const bootstrap of ['source', 'minified']) {
   test('Pending events after a reject: delivered once, in order, after the update that denies everything' + label, () => {
     const page = cookielessPage(bootstrap);
     page.window.SCM_GCM.track('view_item', { items: [{ item_id: '1' }] });
-    page.window.SCM_GCM.event('search', { search_term: 'x' });
+    page.window.SCM_GCM.event('select_content', { content_type: 'banner', content_id: 'b1' });
     page.ready();
     assert.equal(commandsNamed(page, 'event').length, 0, 'precondition: nothing is delivered before the choice');
 
@@ -246,11 +246,11 @@ for (const bootstrap of ['source', 'minified']) {
     const at = {
       update: indexOfEntry(page, isConsentUpdate),
       view: indexOfEntry(page, isEventCommand('view_item')),
-      search: indexOfEntry(page, isEventCommand('search')),
+      selectContent: indexOfEntry(page, isEventCommand('select_content')),
     };
-    assert.ok(at.update > -1 && at.update < at.view && at.view < at.search, JSON.stringify(at));
+    assert.ok(at.update > -1 && at.update < at.view && at.view < at.selectContent, JSON.stringify(at));
     assert.equal(commandsNamed(page, 'event', 'view_item').length, 1);
-    assert.equal(commandsNamed(page, 'event', 'search').length, 1);
+    assert.equal(commandsNamed(page, 'event', 'select_content').length, 1);
     assert.equal(page.window.SCM_GCM.ready, true);
   });
 
@@ -271,15 +271,15 @@ for (const bootstrap of ['source', 'minified']) {
     page.grant(ACCEPT_ALL);
 
     page.grant(REJECT_ALL);
-    page.window.SCM_GCM.event('search', { search_term: 'after' });
+    page.window.SCM_GCM.event('select_content', { content_type: 'banner', content_id: 'after' });
 
     const updates = commandsNamed(page, 'consent', 'update');
     assert.equal(updates.length, 2);
     assertEverySignalDenied(updates[1].gtag[2]);
     const lastUpdateAt = page.dataLayer().map(isConsentUpdate).lastIndexOf(true);
-    const searchAt = indexOfEntry(page, isEventCommand('search'));
-    assert.ok(searchAt > lastUpdateAt, 'the event comes after the denying update');
-    assert.equal(commandsNamed(page, 'event', 'search').length, 1);
+    const eventAt = indexOfEntry(page, isEventCommand('select_content'));
+    assert.ok(eventAt > lastUpdateAt, 'the event comes after the denying update');
+    assert.equal(commandsNamed(page, 'event', 'select_content').length, 1);
     const googleRequests = requestedScripts(page).filter((src) => GOOGLE_HOSTS.some((host) => src.includes(host)));
     assert.deepEqual(googleRequests, [GTAG_SRC], 'no second Google request');
   });

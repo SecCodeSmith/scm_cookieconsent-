@@ -178,13 +178,26 @@
         return URL_SECRET_PAGE_TYPES.indexOf(TAGS.pageType) !== -1 || queryHoldsSecret(window.location.search);
     }
 
+    function referrerHoldsSecret() {
+        if (!document.referrer) { return false; }
+        var link = document.createElement('a');
+        link.href = document.referrer;
+        return queryHoldsSecret(link.search);
+    }
+
+    // Meta and Clarity also send document.referrer unscrubbed, so the page after a secret page
+    // (the referrer still carries its query) must not start them either.
+    function thirdPartySeesSecretAddress() {
+        return onUrlSecretPage() || referrerHoldsSecret();
+    }
+
     // === 5. Meta Pixel — script is NOT loaded until ad consent is granted ===
     // (Stricter than fbq('consent','revoke') alone: no request leaves the
     //  browser before consent — UODO/EROD 5/2020 compliant.)
     var metaLoaded = false;
 
     function loadMetaPixel() {
-        if (metaLoaded || !TAGS.metaPixelId || onUrlSecretPage()) { return; }
+        if (metaLoaded || !TAGS.metaPixelId || thirdPartySeesSecretAddress()) { return; }
         metaLoaded = true;
         !function (f, b, e, v, n, t, s) {
             if (f.fbq) { return; }
@@ -297,7 +310,7 @@
     function applyClarityConsent(payload) {
         if (!TAGS.clarityId) { return; }
         if (payload.analytics_storage === 'granted') {
-            if (onUrlSecretPage()) { return; }
+            if (thirdPartySeesSecretAddress()) { return; }
             if (clarityState === CLARITY_OFF) { startClarity(payload); }
             else if (clarityState === CLARITY_STOPPED) { restartClarity(payload); }
             else if (payload.ad_storage !== clarityAdStorage) { sendClarityConsent(payload); }

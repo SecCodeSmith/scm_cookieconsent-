@@ -40,21 +40,22 @@ final class ScmConsentIdSigner
      */
     public static function fromSettings(ScmSettings $settings)
     {
-        self::markSignedIdsStartedWhenUnset($settings);
         $stored = $settings->get(self::SECRET_SETTING);
         if (preg_match(self::SECRET_PATTERN, $stored) === 1) {
             return new self($stored);
         }
 
         $fresh = self::newSecret();
+        self::markSignedIdsStartedWhenUnset($settings);
         $settings->set(self::SECRET_SETTING, $fresh);
 
         return new self($fresh);
     }
 
     /**
-     * The cutoff of the bare-id upgrade (D29) is the first moment this code runs, so ids issued before the upgrade script
-     * ran are never writable with their 32 hex alone. The installer and the upgrade script write it too, only when missing.
+     * The cutoff of the bare-id upgrade (D29) is the moment the secret is created on first use, so ids issued before the
+     * upgrade script ran are never writable with their 32 hex alone. The installer and the upgrade script write both too,
+     * only when missing; a cutoff deleted next to an existing secret stays missing and then no bare id is trusted.
      */
     private static function markSignedIdsStartedWhenUnset(ScmSettings $settings)
     {

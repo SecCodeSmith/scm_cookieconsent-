@@ -115,3 +115,4 @@ See `contract-tests.md`.
 
 Test-change pre-approval (leader, 2026-12-11): the 13 existing tests listed in contract-tests.md may change for the stated reasons only, each in its own `test-change:` commit whose body says why the expectation changed; a change counts once the leader approves its hash here.
 Approved test changes: ad1ba7a (cookieless-page-location granted guards carry the sanitised address, D1), d94c4dc (cookieless order tests use select_content because search is dropped in cookieless-only mode, D3) - leader 2026-12-11.
+Leader decision 2026-12-11 (from S4A): `scm_cookieconsent.min.js` is built with `npx terser@5.51.4 views/js/scm_cookieconsent.js -c -m --comments /^!/` so the `/*! scm_cookieconsent | (c) ... */` licence banner stays; tasks 2.6 and 4.3 use this command. Approved test change: e8ef9ab (check-bootstrap-min pins terser 5.51.4).

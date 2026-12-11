@@ -12,6 +12,7 @@ final class ScmConsentIdSigner
     const SECRET_SETTING = 'SCM_COOKIE_CONSENT_ID_SECRET';
     /** Install time (Y-m-d H:i:s): a bare legacy id is trusted only when its rows are older than this (D29). */
     const SIGNED_SINCE_SETTING = 'SCM_COOKIE_CONSENT_ID_SIGNED_SINCE';
+    const SIGNED_SINCE_FORMAT = 'Y-m-d H:i:s';
     const SECRET_PATTERN = '/^[0-9a-f]{64}\z/';
     const SECRET_BYTES   = 32;
     const ID_BYTES       = 16;
@@ -39,6 +40,7 @@ final class ScmConsentIdSigner
      */
     public static function fromSettings(ScmSettings $settings)
     {
+        self::markSignedIdsStartedWhenUnset($settings);
         $stored = $settings->get(self::SECRET_SETTING);
         if (preg_match(self::SECRET_PATTERN, $stored) === 1) {
             return new self($stored);
@@ -48,6 +50,17 @@ final class ScmConsentIdSigner
         $settings->set(self::SECRET_SETTING, $fresh);
 
         return new self($fresh);
+    }
+
+    /**
+     * The cutoff of the bare-id upgrade (D29) is the first moment this code runs, so ids issued before the upgrade script
+     * ran are never writable with their 32 hex alone. The installer and the upgrade script write it too, only when missing.
+     */
+    private static function markSignedIdsStartedWhenUnset(ScmSettings $settings)
+    {
+        if ($settings->get(self::SIGNED_SINCE_SETTING) === '') {
+            $settings->set(self::SIGNED_SINCE_SETTING, date(self::SIGNED_SINCE_FORMAT));
+        }
     }
 
     /** @return string 64 lowercase hex characters */

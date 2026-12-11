@@ -1,3 +1,4 @@
+/*! scm_cookieconsent | (c) 2026 SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl> | SecCodeSmith Commercial License v1.1 - free for SMB, paid license required for Enterprise. See the LICENSE file. */
 /**
  * scm_cookieconsent — banner UI logic
  * Consent Mode v2 bootstrap runs inline in <head> (see gcm_bootstrap.tpl).
@@ -15,7 +16,10 @@
 
     var COOKIE_NAME = 'scm_consent';
     var CONSENT_ID_KEY = '__id';
-    var ID_PATTERN = /^[0-9a-f]{32}$/;
+    /* The server answers "<id32>.<tag32>"; the bare 32 hex form of an older cookie is still accepted. */
+    var ID_PATTERN = /^[0-9a-f]{32}(?:\.[0-9a-f]{32})?$/;
+    var ID_DISPLAY_LENGTH = 32;
+    var RETRY_DELAYS_MS = [5000, 65000];
     var VERSION_PATTERN = /^[0-9a-f]{16}$/;
     var MAX_QUEUED_RECORDS = 10;
     var JSON_TYPE = 'application/json';
@@ -88,11 +92,11 @@
     }
 
     function lsSet(value) {
-        try { window.localStorage.setItem(COOKIE_NAME, value); } catch (e) {}
+        try { window.localStorage.setItem(COOKIE_NAME, value); } catch (e) { /* storage blocked: the cookie alone carries the choice */ }
     }
 
     function lsRemove() {
-        try { window.localStorage.removeItem(COOKIE_NAME); } catch (e) {}
+        try { window.localStorage.removeItem(COOKIE_NAME); } catch (e) { /* storage blocked: nothing to remove */ }
     }
 
     function readConsentStore() {
@@ -169,6 +173,21 @@
         return typeof id === 'string' && ID_PATTERN.test(id) ? id : null;
     }
 
+    /** The part a visitor may quote to the shop (the 32 hex the admin looks up); the tag is a write capability and is never shown. */
+    function consentIdDisplayOf(store) {
+        var id = consentIdOf(store);
+        return id ? id.slice(0, ID_DISPLAY_LENGTH) : null;
+    }
+
+    /** The store as the public status shows it: the id is cut to its displayable part, so the tag never leaves the cookie. */
+    function publicCopyOf(store) {
+        if (!store) { return store; }
+        var copy = {};
+        Object.keys(store).forEach(function (key) { copy[key] = store[key]; });
+        if (copy[CONSENT_ID_KEY]) { copy[CONSENT_ID_KEY] = consentIdDisplayOf(store); }
+        return copy;
+    }
+
     /**
      * Keep the ID the server issued. Unlike writeConsentStore this leaves __ts alone:
      * it is the time of the choice, not of the answer.
@@ -226,12 +245,31 @@
     }
 
     function finishRecord(answer) {
-        try { handleRecordAnswer(answer); } catch (e) {}
+        try { handleRecordAnswer(answer); } catch (e) { /* a bad answer must not stop the queue */ }
         recordInFlight = false;
         sendNextRecord();
     }
 
-    function sendWithFetch(url, body) {
+    /** 429, 5xx and a network error are worth another try; any other status is final. */
+    function statusIsRetryable(status) {
+        return status === 429 || status >= 500;
+    }
+
+    /**
+     * The record stays in flight while it waits, so the queue keeps its order. At most RETRY_DELAYS_MS.length retries
+     * (3 sends in all); each record has its own counter and there is no timer loop.
+     */
+    function settleRecord(item, answer, retryable) {
+        if (retryable && item.retries < RETRY_DELAYS_MS.length) {
+            var delay = RETRY_DELAYS_MS[item.retries];
+            item.retries += 1;
+            window.setTimeout(function () { transmitRecord(item); }, delay);
+            return;
+        }
+        finishRecord(answer);
+    }
+
+    function sendWithFetch(item, url, body) {
         window.fetch(url, {
             method: 'POST',
             keepalive: true,
@@ -239,28 +277,34 @@
             headers: { 'Content-Type': JSON_TYPE },
             body: body
         }).then(function (response) {
-            return response.status === 200 ? response.json() : null;
-        }).then(finishRecord, function () { finishRecord(null); });
+            if (response.status !== 200) { return { answer: null, retryable: statusIsRetryable(response.status) }; }
+            return response.json().then(
+                function (answer) { return { answer: answer, retryable: false }; },
+                function () { return { answer: null, retryable: false }; }
+            );
+        }, function () {
+            return { answer: null, retryable: true };
+        }).then(function (outcome) { settleRecord(item, outcome.answer, outcome.retryable); });
     }
 
-    function sendWithXhr(url, body) {
+    function sendWithXhr(item, url, body) {
         var xhr = new XMLHttpRequest();
         var done = false;
-        function finish(answer) {
+        function finish(answer, retryable) {
             if (done) { return; }
             done = true;
-            finishRecord(answer);
+            settleRecord(item, answer, retryable);
         }
         xhr.open('POST', url, true);
         xhr.setRequestHeader('Content-Type', JSON_TYPE);
         xhr.onload = function () {
             var answer = null;
             if (xhr.status === 200) {
-                try { answer = JSON.parse(xhr.responseText); } catch (e) {}
+                try { answer = JSON.parse(xhr.responseText); } catch (e) { /* not JSON: no id to keep, and not worth a retry */ }
             }
-            finish(answer);
+            finish(answer, xhr.status !== 200 && statusIsRetryable(xhr.status));
         };
-        xhr.onerror = function () { finish(null); };
+        xhr.onerror = function () { finish(null, true); };
         xhr.send(body);
     }
 
@@ -268,10 +312,15 @@
         if (recordInFlight || !recordQueue.length) { return; }
         var item = recordQueue.shift();
         recordInFlight = true;
+        transmitRecord(item);
+    }
+
+    /** One send of a record; the id is read now, so a retry carries the id an earlier answer brought. */
+    function transmitRecord(item) {
         try {
             var url = bannerAttribute('data-record-url');
             var body = recordBody(item);
-            if (typeof window.fetch === 'function') { sendWithFetch(url, body); } else { sendWithXhr(url, body); }
+            if (typeof window.fetch === 'function') { sendWithFetch(item, url, body); } else { sendWithXhr(item, url, body); }
         } catch (e) {
             finishRecord(null);
         }
@@ -285,10 +334,10 @@
     function queueRecord(action, store) {
         try {
             if (!recordIsConfigured()) { return; }
-            recordQueue.push({ action: action, granted: grantedIds(store), choicePage: choicePage() });
+            recordQueue.push({ action: action, granted: grantedIds(store), choicePage: choicePage(), retries: 0 });
             if (recordQueue.length > MAX_QUEUED_RECORDS) { recordQueue.shift(); }
             sendNextRecord();
-        } catch (e) {}
+        } catch (e) { /* a failed record is no error for the visitor */ }
     }
 
     /* ===== Google Consent Mode v2 — delegate to bootstrap ===== */
@@ -412,7 +461,7 @@
         var block = document.getElementById('scm-consent-id-block');
         var line  = document.getElementById('scm-consent-id');
         if (!block || !line) { return; }
-        var id = consentIdOf(readConsentStore());
+        var id = consentIdDisplayOf(readConsentStore());
         line.textContent = id ? (line.getAttribute('data-label') || '') + ' ' + id : '';
         setHidden(block, !id);
     }
@@ -711,10 +760,10 @@
         return {
             hasConsent: !!stored,
             timestamp:  stored ? (stored.__ts || null) : null,
-            consentId:  consentIdOf(stored),
+            consentId:  consentIdDisplayOf(stored),
             categories: perCategory,
             signals:    perSignal,
-            raw:        stored
+            raw:        publicCopyOf(stored)
         };
     }
 

@@ -13,10 +13,6 @@
  */
 use PHPUnit\Framework\TestCase;
 
-if (!class_exists('ScmNewIdBudget', false) && is_file(__DIR__ . '/../../classes/ScmNewIdBudget.php')) {
-    require_once __DIR__ . '/../../classes/ScmNewIdBudget.php';
-}
-
 /** Tiny in-memory stand-in for the rate table: understands the upsert (+1), a compensating decrement and the hits SELECT. */
 final class CountingBudgetSqlExecutor implements ScmSqlExecutor
 {

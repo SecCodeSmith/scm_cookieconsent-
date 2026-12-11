@@ -16,10 +16,6 @@
  */
 use PHPUnit\Framework\TestCase;
 
-if (!class_exists('ScmConsentRecordDecision', false) && is_file(__DIR__ . '/../../classes/ScmConsentRecordDecision.php')) {
-    require_once __DIR__ . '/../../classes/ScmConsentRecordDecision.php';
-}
-
 final class ScmConsentRecordDecisionTest extends TestCase
 {
     private static function facts(array $overrides = [])

@@ -10,10 +10,6 @@
  */
 use PHPUnit\Framework\TestCase;
 
-if (!class_exists('ScmConsentIdSigner', false) && is_file(__DIR__ . '/../../classes/ScmConsentIdSigner.php')) {
-    require_once __DIR__ . '/../../classes/ScmConsentIdSigner.php';
-}
-
 final class ScmConsentIdSignerTest extends TestCase
 {
     const SECRET = 'test-secret-0123456789abcdef0123456789abcdef0123456789abcdef0123456789';

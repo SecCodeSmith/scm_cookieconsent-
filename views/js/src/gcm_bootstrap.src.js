@@ -521,7 +521,6 @@
 
     function requestGtagLibrary(id) {
         gtagLibrary.triedIds.push(id);
-        gtagLibrary.failed = false;
         loadScript(GTAG_LIBRARY_URL + encodeURIComponent(id), function () { gtagLibraryRefused(id); });
     }
 
@@ -537,7 +536,7 @@
 
     // A later grant can configure an id after the library failed: that id gets its own try.
     function retryFailedGtagLibraryWith(id) {
-        if (gtagLibrary.failed && gtagLibrary.triedIds.indexOf(id) === -1) { requestGtagLibrary(id); }
+        if (gtagLibrary.failed) { requestGtagLibrary(id); }
     }
 
     // A config that runs only because of cookieless measurement must not carry the page address
@@ -615,14 +614,14 @@
             }
 
             var directTag = function (id, ownSignal) {
-                if (!externalGtag) { gtagLibrary.configuredIds.push({ id: id, signal: ownSignal }); }
+                gtagLibrary.configuredIds.push({ id: id, signal: ownSignal });
                 if (!loaded.gtagjs) {
                     loaded.gtagjs = true;
                     if (!externalGtag) {
                         requestGtagLibrary(id);
                         cmds.push(function () { gtag('js', new Date()); });
                     }
-                } else if (!externalGtag) {
+                } else {
                     retryFailedGtagLibraryWith(id);
                 }
                 cmds.push(isGranted(payload, ownSignal) ? bareConfig(id) : cookielessConfig(id));

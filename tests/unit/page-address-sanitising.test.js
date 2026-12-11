@@ -171,4 +171,31 @@ for (const bootstrap of ['source', 'minified']) {
     assert.equal(configs.length, 1);
     assert.equal(configs[0].page_location, ORIGIN + '/p?gclid=G1');
   });
+  test('U-A8 referrer carrying an order key: Meta and Clarity do not start (S1 F1)' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/p?id_product=1', {
+      tags: Object.assign({ pageType: 'product' }, THIRD_PARTY_TAGS),
+      referrer: ORIGIN + '/order-confirmation?id_order=8&key=KEY-SECRET-9',
+    });
+    page.ready();
+
+    page.grant(ALL_CONSENT);
+
+    assert.equal(hostsOf(page).includes('connect.facebook.net'), false, 'no Meta script');
+    assert.equal(hostsOf(page).includes('clarity.ms'), false, 'no Clarity script');
+    assert.equal(typeof page.window.fbq, 'undefined');
+    assert.equal(typeof page.window.clarity, 'undefined');
+  });
+
+  test('U-A8 referrer with only a campaign tag: Meta and Clarity start (guard, S1 F1)' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/p?id_product=1', {
+      tags: Object.assign({ pageType: 'product' }, THIRD_PARTY_TAGS),
+      referrer: ORIGIN + '/category?utm_source=mail',
+    });
+    page.ready();
+
+    page.grant(ALL_CONSENT);
+
+    assert.equal(hostsOf(page).includes('connect.facebook.net'), true);
+    assert.equal(hostsOf(page).includes('clarity.ms'), true);
+  });
 }

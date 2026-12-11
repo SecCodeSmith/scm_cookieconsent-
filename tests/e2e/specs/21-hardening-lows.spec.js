@@ -14,7 +14,7 @@
 // Assumptions where the design does not spell the interface out:
 //  - the privacy field is named SCM_COOKIE_PRIVACY_URL and its error text starts with "Nieprawidłowy adres URL";
 //  - the consent-id secret is the configuration row SCM_COOKIE_CONSENT_ID_SECRET (design D5);
-//  - the GDPR hook accepts an e-mail string or an array with `id` (design D12) and answers JSON true;
+//  - the GDPR hook is fired as psgdpr does (D33): data ['email' => ...] or a customer id string, answers JSON true;
 //  - the hook shim runs PHP inside the shop container through docker compose, like stack.sh does (no stack.sh change).
 const { execFileSync } = require('child_process');
 const path = require('path');
@@ -70,21 +70,24 @@ function shopPhp(body) {
   }).replace(/\0/g, '').trim();
 }
 
-/** The GDPR hook handler called with an e-mail string, the form the design names (a direct call: Hook::exec takes an array). */
-function fireGdprHookWithEmail(email) {
-  if (!SAFE_ARGUMENT.test(email)) { throw new Error('unsafe hook argument'); }
+/** The GDPR hook as psgdpr fires it: Hook::exec('actionDeleteGDPRCustomer', [$data], $id_module), so the hook_module row matters (design D33). */
+function fireGdprHook(phpData) {
   return shopPhp(
-    `$module = Module::getInstanceByName('scm_cookieconsent');\n` +
-    `echo json_encode($module->hookActionDeleteGDPRCustomer('${email}'));`
+    `$module = Module::getInstanceByName('scm_cookieconsent');
+` +
+    `echo json_encode(Hook::exec('actionDeleteGDPRCustomer', [${phpData}], (int) $module->id));`
   );
 }
 
-/** The GDPR hook through PrestaShop's hook registry with an array argument, so the hook_module row matters. */
+/** BackResponderByEmail: the data is ['email' => ...]. */
+function fireGdprHookWithEmail(email) {
+  if (!SAFE_ARGUMENT.test(email)) { throw new Error('unsafe hook argument'); }
+  return fireGdprHook(`['email' => '${email}']`);
+}
+
+/** BackResponderByCustomerId: the data is the customer id as a string. */
 function fireGdprHookWithId(idCustomer) {
-  return shopPhp(
-    `$module = Module::getInstanceByName('scm_cookieconsent');\n` +
-    `echo json_encode(Hook::exec('actionDeleteGDPRCustomer', ['id' => ${Number(idCustomer)}], (int) $module->id));`
-  );
+  return fireGdprHook(`'${Number(idCustomer)}'`);
 }
 
 const ledgerIds = () => sql(`SELECT id_order FROM ${LEDGER} ORDER BY id_order`).map((r) => Number(r[0]));
@@ -197,9 +200,14 @@ test.describe('Hardening lows', () => {
     expect(ledgerIds(), "the customer's ledger row is gone").not.toContain(customers[0].idOrder);
     expect(ledgerIds(), "another customer's row stays").toContain(customers[1].idOrder);
 
+    fireGdprHook(`['phone' => '+48000000000']`);
+    fireGdprHook(`'${customers[1].email}'`);
+    fireGdprHook(`['id' => ${customers[1].idCustomer}]`);
+    expect(ledgerIds(), 'a phone lookup, a bare e-mail string and an id array delete nothing').toContain(customers[1].idOrder);
+
     const secondAnswer = fireGdprHookWithId(customers[1].idCustomer);
     expect(secondAnswer).toContain('true');
-    expect(ledgerIds(), 'the array form with an id deletes the second customer').not.toContain(customers[1].idOrder);
+    expect(ledgerIds(), 'the customer id string deletes the second customer').not.toContain(customers[1].idOrder);
   });
 
   test('E-H3 deleting a customer through the core fires the second hook and removes the ledger rows', async ({ page }) => {

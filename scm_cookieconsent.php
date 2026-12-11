@@ -2960,15 +2960,14 @@ class Scm_Cookieconsent extends Module
 
     /**
      * Official GDPR module (psgdpr, CustomerService::deleteCustomerDataFromModules): Hook::exec('actionDeleteGDPRCustomer',
-     * [$data], $idModule) with $data a customer id as a string, ['email' => ...] or ['phone' => ...], so $params[0]. A direct
-     * call with the data itself (an e-mail, an id, or an array with id / id_customer / email) is accepted too.
+     * [$data], $idModule) with $data a customer id as a string, ['email' => ...] or ['phone' => ...], so $params[0].
      * The module holds no personal data of its own, only the ledger rows of the customer's orders; the answer is a JSON
      * string, true or an error text, as the GDPR module expects.
      */
     public function hookActionDeleteGDPRCustomer($params)
     {
         try {
-            $request     = is_array($params) && array_key_exists(0, $params) ? $params[0] : $params;
+            $request     = is_array($params) && array_key_exists(0, $params) ? $params[0] : null;
             $customerIds = $this->customerIdsOfGdprRequest($request);
             if ($this->purchaseLedger()->deleteForOrders($this->orderIdsOfCustomers($customerIds))) {
                 return json_encode(true);
@@ -3001,35 +3000,17 @@ class Scm_Cookieconsent extends Module
         }
     }
 
-    /** @return int[] ids of the customers (guest accounts included) a GDPR deletion request names */
+    /**
+     * @return int[] ids of the customers (guest accounts included) a GDPR deletion request names: a customer id string or
+     *               ['email' => ...]. A phone request names no order (the module stores no phone number), so it deletes nothing.
+     */
     private function customerIdsOfGdprRequest($request)
     {
         if (is_array($request) && isset($request['email']) && is_string($request['email'])) {
             return $this->customerIdsWithEmail(trim($request['email']));
         }
-        if (is_array($request) && isset($request['phone']) && is_string($request['phone'])) {
-            return $this->customerIdsWithPhone(trim($request['phone']));
-        }
-        if (is_array($request)) {
-            return self::customerIdFrom($request, ['id_customer', 'id']);
-        }
-        if ((is_string($request) || is_int($request)) && ctype_digit((string) $request)) {
+        if (is_string($request) && ctype_digit($request)) {
             return [(int) $request];
-        }
-        if (is_string($request)) {
-            return $this->customerIdsWithEmail(trim($request));
-        }
-
-        return [];
-    }
-
-    /** @return int[] the first of $keys that holds a positive integer, as a one-element list */
-    private static function customerIdFrom(array $request, array $keys)
-    {
-        foreach ($keys as $key) {
-            if (isset($request[$key]) && (is_string($request[$key]) || is_int($request[$key])) && ctype_digit((string) $request[$key])) {
-                return [(int) $request[$key]];
-            }
         }
 
         return [];
@@ -3042,18 +3023,6 @@ class Scm_Cookieconsent extends Module
         }
 
         return array_map('intval', array_column((array) Customer::getCustomersByEmail($email), 'id_customer'));
-    }
-
-    private function customerIdsWithPhone($phone)
-    {
-        if ($phone === '') {
-            return [];
-        }
-        $rows = (array) Db::getInstance()->executeS(
-            'SELECT DISTINCT `id_customer` FROM `' . _DB_PREFIX_ . 'address` WHERE `id_customer` > 0 AND (`phone` = \'' . pSQL($phone) . '\' OR `phone_mobile` = \'' . pSQL($phone) . '\')'
-        );
-
-        return array_map('intval', array_column($rows, 'id_customer'));
     }
 
     /** @return int[] */

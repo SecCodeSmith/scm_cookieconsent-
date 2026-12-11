@@ -196,13 +196,15 @@
             s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
         }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
         window.fbq('consent', 'grant');
+        // Without it the pixel reads form fields and page text on its own.
+        window.fbq('set', 'autoConfig', false, TAGS.metaPixelId);
         window.fbq('init', TAGS.metaPixelId);
         window.fbq('track', 'PageView');
     }
 
     function applyMetaConsent(payload) {
         if (!TAGS.metaPixelId) { return; }
-        if (payload.ad_storage === 'granted') {
+        if (payload.ad_storage === 'granted' && payload.ad_user_data === 'granted') {
             if (metaLoaded && window.fbq) { window.fbq('consent', 'grant'); }
             else { loadMetaPixel(); }
         } else if (metaLoaded && window.fbq) {

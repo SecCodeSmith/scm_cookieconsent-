@@ -88,11 +88,26 @@ const setConfig = (name, value) => {
   sql(`UPDATE ps_configuration SET value='${esc(value)}', date_upd=NOW() WHERE name='${esc(name)}'`);
 };
 
-function insertRecord(consentId, { action = 'save_selection', granted = '3', version = ARRANGED_VERSION } = {}) {
+function insertRecord(consentId, { action = 'save_selection', granted = '3', version = ARRANGED_VERSION, at = null } = {}) {
+  const recordedAt = at === null ? 'NOW()' : `'${esc(at)}'`;
   sql(
     `INSERT INTO ${RECORD_TABLE} (id_shop, consent_id, recorded_at, action, granted, banner_version) `
-    + `VALUES (1, '${esc(consentId)}', NOW(), '${action}', '${esc(granted)}', '${esc(version)}')`
+    + `VALUES (1, '${esc(consentId)}', ${recordedAt}, '${action}', '${esc(granted)}', '${esc(version)}')`
   );
+}
+
+// harden-privacy-and-consent-register D29: a bare 32-hex id is accepted only for a row recorded before this install-time cutoff.
+// The default of this file is a far-future cutoff, so every arranged bare-id row counts as "recorded before the signed ids existed".
+const SIGNED_SINCE_KEY = 'SCM_COOKIE_CONSENT_ID_SIGNED_SINCE';
+const FAR_FUTURE_CUTOFF = '2100-01-01 00:00:00';
+let savedSignedSince = null;
+
+function setSignedSince(value) {
+  if (value === null) {
+    sql(`DELETE FROM ps_configuration WHERE name='${SIGNED_SINCE_KEY}'`);
+    return;
+  }
+  setConfig(SIGNED_SINCE_KEY, value);
 }
 
 /* ---------- raw endpoint helpers ---------- */
@@ -118,9 +133,13 @@ async function bannerData(page) {
 }
 
 test.describe('Consent register integrity', () => {
+  test.beforeAll(() => { savedSignedSince = configValue(SIGNED_SINCE_KEY); });
+  test.afterAll(() => { setSignedSince(savedSignedSince); });
+
   let endpoint;
 
   test.beforeEach(async ({ page }) => {
+    setSignedSince(FAR_FUTURE_CUTOFF);
     clearConsentRateLimits();
     clearConsentRecords();
     await goRaw(page, '/');

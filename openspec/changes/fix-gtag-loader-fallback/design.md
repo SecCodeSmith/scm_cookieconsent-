@@ -48,3 +48,5 @@ See `contract-tests.md` (unit scenarios U1-U9 in `tests/unit/gtag-loader-fallbac
 | Id | Question | Asked by | Status | Answer | Date |
 |---|---|---|---|---|---|
 | Q-1 | E2E: exact gtag.js request list vs de-duplicated ids over a multi-page checkout | tester-gtag-fallback | answered (leader) | De-duplicate; the Ads conversion ping is the proof (D10) | 2026-12-11 |
+
+Test-change approvals: 004e671 (friction-errors F8 setup drops the bootstrap's DOMContentLoaded registration before deleting SCM_GCM, so jsdom prints no TypeError; assertions unchanged) approved by the leader 2026-12-11.

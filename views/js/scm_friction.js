@@ -90,7 +90,7 @@
             if (window.prestashop && prestashop.page && prestashop.page.page_name) {
                 return String(prestashop.page.page_name);
             }
-        } catch (e) {}
+        } catch (e) { /* no prestashop page object: server-side page type below */ }
         return String(currentEc().pageType || '');
     }
 

@@ -22,9 +22,9 @@
     // === 2. Read previously stored consent (cookie, then localStorage mirror) ===
     var stored = null;
     var m = document.cookie.match(/(?:^|;)\s*scm_consent=([^;]*)/);
-    if (m) { try { stored = JSON.parse(decodeURIComponent(m[1])); } catch (e) {} }
+    if (m) { try { stored = JSON.parse(decodeURIComponent(m[1])); } catch (e) { /* malformed consent cookie: no stored choice */ } }
     if (!m || !m[1]) {
-        try { stored = JSON.parse(window.localStorage.getItem('scm_consent')); } catch (e) {}
+        try { stored = JSON.parse(window.localStorage.getItem('scm_consent')); } catch (e) { /* storage blocked or malformed mirror: no stored choice */ }
     }
 
     // A stored choice counts only while it is a complete object within its lifetime (same rule
@@ -348,7 +348,7 @@
                 window.sessionStorage.setItem(key, '1');
                 return true;
             }
-        } catch (e) {}
+        } catch (e) { /* sessionStorage blocked: in-memory once-guard below */ }
         if (onceMem[key]) { return false; }
         onceMem[key] = true;
         return true;

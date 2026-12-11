@@ -2,8 +2,10 @@
 /**
  * OpenSpec change add-consent-records, design.md C2 "ScmRateLimiter" and C11.
  *
- * Statement order of allow(): (1) DELETE of ended windows; (2) upsert of the client row (hits + 1) and a SELECT of its hits
- * through fetchRow(); more than 10 stops there; (3) the same for the global row '*' with the limit 600.
+ * harden-privacy-and-consent-register D6, D9: allow() is split into allowKnownVisitor() (client bucket only) and
+ * allowNewVisitor() (client bucket, then the global bucket); neither runs a DELETE (the cleanup is purgeStale()).
+ * Statement order of allowNewVisitor(): (1) upsert of the client row (hits + 1) and a SELECT of its hits through
+ * fetchRow(); more than 10 stops there; (2) the same for the global row '*' with the limit 600.
  *
  * The base time is aligned to a minute so that +59 s stays in the window and +60 s starts the next one.
  */
@@ -58,49 +60,48 @@ final class ScmRateLimiterTest extends TestCase
     {
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '10'], ['hits' => '10']];
-        $this->assertTrue($this->limiter($sql)->allow(self::CLIENT));
+        $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
 
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '11']];
-        $this->assertFalse($this->limiter($sql)->allow(self::CLIENT));
+        $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
     }
 
     public function testAllowRunsTheContractedStatementsInOrder()
     {
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
-        $this->limiter($sql)->allow(self::CLIENT);
+        $this->limiter($sql)->allowNewVisitor(self::CLIENT);
 
         $lines = self::lines($sql);
-        $this->assertCount(5, $lines);
-        $this->assertSame('DELETE FROM `' . self::TABLE . '` WHERE `window_start` < ' . self::WINDOW_START, $lines[0]);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[1]);
-        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[2]);
-        $this->assertStringContainsString("`bucket_key` = '" . self::CLIENT . "'", $lines[2]);
-        $this->assertStringContainsString('`window_start` = ' . self::WINDOW_START, $lines[2]);
-        $this->assertSame(self::upsert('*', self::WINDOW_START), $lines[3]);
-        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[4]);
-        $this->assertStringContainsString("`bucket_key` = '*'", $lines[4]);
+        $this->assertCount(4, $lines);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[0]);
+        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[1]);
+        $this->assertStringContainsString("`bucket_key` = '" . self::CLIENT . "'", $lines[1]);
+        $this->assertStringContainsString('`window_start` = ' . self::WINDOW_START, $lines[1]);
+        $this->assertSame(self::upsert('*', self::WINDOW_START), $lines[2]);
+        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[3]);
+        $this->assertStringContainsString("`bucket_key` = '*'", $lines[3]);
     }
 
     public function testTheGlobalRowAllows600AndRefuses601()
     {
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '1'], ['hits' => '600']];
-        $this->assertTrue($this->limiter($sql)->allow(self::CLIENT));
+        $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
 
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '1'], ['hits' => '601']];
-        $this->assertFalse($this->limiter($sql)->allow(self::CLIENT));
+        $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
     }
 
     public function testAClientOverTheLimitDoesNotTouchTheGlobalRow()
     {
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '11']];
-        $this->limiter($sql)->allow(self::CLIENT);
+        $this->limiter($sql)->allowNewVisitor(self::CLIENT);
 
-        $this->assertCount(3, $sql->statements);
+        $this->assertCount(2, $sql->statements);
         foreach ($sql->statements as $statement) {
             $this->assertStringNotContainsString("'*'", $statement);
         }
@@ -112,17 +113,16 @@ final class ScmRateLimiterTest extends TestCase
         $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '2'], ['hits' => '2'], ['hits' => '1'], ['hits' => '1']];
         $limiter = $this->limiter($sql);
 
-        $limiter->allow(self::CLIENT);
+        $limiter->allowNewVisitor(self::CLIENT);
         $this->now = self::WINDOW_START + 59;
-        $limiter->allow(self::CLIENT);
+        $limiter->allowNewVisitor(self::CLIENT);
         $this->now = self::WINDOW_START + 60;
-        $limiter->allow(self::CLIENT);
+        $limiter->allowNewVisitor(self::CLIENT);
 
         $lines = self::lines($sql);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[1]);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[6]);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START + 60), $lines[11]);
-        $this->assertSame('DELETE FROM `' . self::TABLE . '` WHERE `window_start` < ' . (self::WINDOW_START + 60), $lines[10]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[0]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[4]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START + 60), $lines[8]);
     }
 
     public function testEveryAttemptCountsSoARefusedClientStaysRefused()
@@ -131,25 +131,24 @@ final class ScmRateLimiterTest extends TestCase
         $sql->fetchRowScript = [['hits' => '11'], ['hits' => '12']];
         $limiter = $this->limiter($sql);
 
-        $this->assertFalse($limiter->allow(self::CLIENT));
-        $this->assertFalse($limiter->allow(self::CLIENT));
+        $this->assertFalse($limiter->allowNewVisitor(self::CLIENT));
+        $this->assertFalse($limiter->allowNewVisitor(self::CLIENT));
         $upserts = array_filter(self::lines($sql), function ($line) {
             return strpos($line, 'ON DUPLICATE KEY UPDATE `hits` = `hits` + 1') !== false;
         });
         $this->assertCount(2, $upserts);
     }
 
-    public function testDeletesRowsOfEndedWindowsFirst()
+    public function testAllowNewVisitorRunsNoDeleteOnTheRequestPath()
     {
         $this->now = self::WINDOW_START + 37;
         $sql = new FakeRowsSqlExecutor();
         $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
-        $this->limiter($sql)->allow(self::CLIENT);
+        $this->limiter($sql)->allowNewVisitor(self::CLIENT);
 
-        $this->assertSame(
-            'DELETE FROM `' . self::TABLE . '` WHERE `window_start` < ' . self::WINDOW_START,
-            self::oneLine($sql->statements[0])
-        );
+        foreach (self::lines($sql) as $line) {
+            $this->assertStringNotContainsString('DELETE', $line);
+        }
     }
 
     /** @dataProvider malformedKeyProvider */
@@ -158,7 +157,7 @@ final class ScmRateLimiterTest extends TestCase
         $sql = new FakeRowsSqlExecutor();
 
         try {
-            $this->limiter($sql)->allow($key);
+            $this->limiter($sql)->allowNewVisitor($key);
             $this->fail('InvalidArgumentException expected');
         } catch (InvalidArgumentException $e) {
             $this->assertSame([], $sql->statements);
@@ -187,15 +186,14 @@ final class ScmRateLimiterTest extends TestCase
         $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
 
         $this->expectException(RuntimeException::class);
-        $this->limiter($sql)->allow(self::CLIENT);
+        $this->limiter($sql)->allowNewVisitor(self::CLIENT);
     }
 
     public function failingStatementProvider()
     {
         return [
-            'the delete fails' => [[false]],
-            'the client upsert fails' => [[true, false]],
-            'the global upsert fails' => [[true, true, false]],
+            'the client upsert fails' => [[false]],
+            'the global upsert fails' => [[true, false]],
         ];
     }
 }

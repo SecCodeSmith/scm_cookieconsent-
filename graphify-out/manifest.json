@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "views/js/src/gcm_bootstrap.src.js": {
-    "mtime": 1797023492.5798533,
-    "seen": 1797023992.798258,
-    "ast_hash": "7217351affe74e5747a036b67fdd258c",
+    "mtime": 1797024213.0564024,
+    "seen": 1797024243.3207705,
+    "ast_hash": "c8b5f867bbd86541d4499e0683e9e7b7",
     "semantic_hash": ""
   },
   ".claude/skills/openspec-apply-change/SKILL.md": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "tests/unit/friction-errors.test.js": {
-    "mtime": 1797023361.4762914,
-    "seen": 1797023992.798214,
-    "ast_hash": "6b5be6ee3257631dae3f769eff44e87c",
+    "mtime": 1797024219.2069962,
+    "seen": 1797024243.3207278,
+    "ast_hash": "2b4698fc3ce8f11b0a7505c9bc20fe28",
     "semantic_hash": ""
   },
   "tests/unit/package.json": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "tests/unit/support/load.js": {
-    "mtime": 1797021053.9417963,
-    "seen": 1797022850.897115,
-    "ast_hash": "f09332fe20f52394fe857928e0aa0d34",
+    "mtime": 1797024210.3966277,
+    "seen": 1797024243.3207428,
+    "ast_hash": "5e0105db408096c580a465c4340ec8ff",
     "semantic_hash": ""
   },
   "upgrade/upgrade-1.9.0.php": {
@@ -1428,9 +1428,9 @@
     "semantic_hash": ""
   },
   "tests/unit/gtag-loader-fallback.test.js": {
-    "mtime": 1797023438.2747285,
-    "seen": 1797023992.798218,
-    "ast_hash": "bd3a3579f115252fca9dbedbe6742665",
+    "mtime": 1797024241.9685016,
+    "seen": 1797024243.3207314,
+    "ast_hash": "51b43c266c8557e60f72115cac79cd28",
     "semantic_hash": ""
   },
   "openspec/changes/fix-gtag-loader-fallback/contract-tests.md": {

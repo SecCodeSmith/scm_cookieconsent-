@@ -191,6 +191,19 @@
         return onUrlSecretPage() || referrerHoldsSecret();
     }
 
+    // A URL-secret page leaves only its origin in the next page's referrer, which also covers
+    // tags inside a GTM container that read document.referrer themselves. Inserted once, at the
+    // top of the head, so the policy is in force for the page's own navigations.
+    function restrictReferrerOnUrlSecretPage() {
+        if (!onUrlSecretPage() || !document.head) { return; }
+        var policy = document.createElement('meta');
+        policy.name = 'referrer';
+        policy.content = 'strict-origin';
+        document.head.insertBefore(policy, document.head.firstChild);
+    }
+
+    restrictReferrerOnUrlSecretPage();
+
     // === 5. Meta Pixel — script is NOT loaded until ad consent is granted ===
     // (Stricter than fbq('consent','revoke') alone: no request leaves the
     //  browser before consent — UODO/EROD 5/2020 compliant.)

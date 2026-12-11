@@ -57,39 +57,41 @@ final class ScmConsentIdSigner
     }
 
     /** @return string a fresh id with its tag */
-    public function issue()
+    public function issue($idShop)
     {
-        return $this->sign(bin2hex(random_bytes(self::ID_BYTES)));
+        return $this->sign(bin2hex(random_bytes(self::ID_BYTES)), $idShop);
     }
 
     /**
      * @param string $consentId 32 lowercase hex characters
      *
+     * @param int    $idShop    the tag covers the shop, so an id of one shop is unknown to another of the same install
+     *
      * @return string "<id32>.<tag32>"
      *
      * @throws InvalidArgumentException on a malformed id
      */
-    public function sign($consentId)
+    public function sign($consentId, $idShop)
     {
         if (!is_string($consentId) || preg_match(self::ID_PATTERN, $consentId) !== 1) {
             throw new InvalidArgumentException('The consent ID must be 32 lowercase hex characters.');
         }
 
-        return $consentId . '.' . $this->tagOf($consentId);
+        return $consentId . '.' . $this->tagOf($consentId, $idShop);
     }
 
     /** @return string|null the 32 hex id when the tag is ours, null for anything else */
-    public function verify($wire)
+    public function verify($wire, $idShop)
     {
         if (!is_string($wire) || preg_match(self::WIRE_PATTERN, $wire, $parts) !== 1) {
             return null;
         }
 
-        return hash_equals($this->tagOf($parts[1]), $parts[2]) ? $parts[1] : null;
+        return hash_equals($this->tagOf($parts[1], $idShop), $parts[2]) ? $parts[1] : null;
     }
 
-    private function tagOf($consentId)
+    private function tagOf($consentId, $idShop)
     {
-        return substr(hash_hmac('sha256', self::SIGNED_CONTEXT . $consentId, $this->secret), 0, self::TAG_LENGTH);
+        return substr(hash_hmac('sha256', self::SIGNED_CONTEXT . (int) $idShop . '|' . $consentId, $this->secret), 0, self::TAG_LENGTH);
     }
 }

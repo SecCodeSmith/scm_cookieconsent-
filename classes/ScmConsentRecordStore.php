@@ -207,14 +207,23 @@ final class ScmConsentRecordStore
             . ' LIMIT ' . self::EXPORT_BATCH_SIZE;
     }
 
-    /** @return bool true when the register already holds a record of this id in this shop */
-    public function hasRecordsFor($consentId, $idShop)
+    /**
+     * @param string|null $recordedBefore Y-m-d H:i:s; only rows recorded strictly before it count (the signed-id cutoff, D29)
+     *
+     * @return bool true when the register already holds a record of this id in this shop
+     */
+    public function hasRecordsFor($consentId, $idShop, $recordedBefore = null)
     {
         $this->assertConsentId($consentId);
+        if ($recordedBefore !== null) {
+            $this->assertDateTime($recordedBefore);
+        }
 
         return $this->sql->fetchRow(
             'SELECT 1 FROM `' . $this->table . '` WHERE `id_shop` = ' . (int) $idShop
-            . ' AND `consent_id` = ' . $this->sql->quote($consentId) . ' LIMIT 1'
+            . ' AND `consent_id` = ' . $this->sql->quote($consentId)
+            . ($recordedBefore === null ? '' : ' AND `recorded_at` < ' . $this->sql->quote($recordedBefore))
+            . ' LIMIT 1'
         ) !== null;
     }
 
@@ -308,6 +317,13 @@ final class ScmConsentRecordStore
     {
         if (!is_string($consentId) || !preg_match(self::CONSENT_ID_PATTERN, $consentId)) {
             throw new InvalidArgumentException('The consent ID must be 32 lowercase hex characters.');
+        }
+    }
+
+    private function assertDateTime($dateTime)
+    {
+        if (!is_string($dateTime) || !preg_match(self::DATE_TIME_PATTERN, $dateTime)) {
+            throw new InvalidArgumentException('The cutoff must be written Y-m-d H:i:s.');
         }
     }
 

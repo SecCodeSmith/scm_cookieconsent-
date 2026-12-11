@@ -13,6 +13,8 @@ final class ScmRateLimiter
     const GLOBAL_LIMIT     = 600;
     const WINDOW_SECONDS   = 60;
     const GLOBAL_KEY       = '*';
+    const KNOWN_GLOBAL_KEY = 'known';
+    const KNOWN_GLOBAL_LIMIT_PER_MINUTE = 3000;
 
     const MINUTE_BUCKET_RETENTION_SECONDS = 3600;
     const DAY_BUCKET_RETENTION_SECONDS    = 172800;
@@ -35,7 +37,8 @@ final class ScmRateLimiter
     }
 
     /**
-     * A visitor holding a valid signed id: only the per-client bucket counts, so a full global bucket never refuses it.
+     * A visitor holding a valid signed id: the per-client bucket, then the ceiling of known visitors (a bucket of its own),
+     * so a full new-visitor bucket never refuses it. A refused client does not touch the ceiling.
      * Every attempt counts, so a client over the limit stays refused for the rest of the window.
      *
      * @param string $clientKey 32 lowercase hex characters from ScmClientKey
@@ -47,7 +50,10 @@ final class ScmRateLimiter
      */
     public function allowKnownVisitor($clientKey)
     {
-        return $this->clientWithinLimit($clientKey, $this->windowStart());
+        $windowStart = $this->windowStart();
+
+        return $this->clientWithinLimit($clientKey, $windowStart)
+            && $this->hitsIn(self::KNOWN_GLOBAL_KEY, $windowStart) <= self::KNOWN_GLOBAL_LIMIT_PER_MINUTE;
     }
 
     /**
@@ -81,16 +87,40 @@ final class ScmRateLimiter
 
         $this->run(
             'DELETE FROM `' . $this->table . '` WHERE `window_start` < ' . ($now - self::MINUTE_BUCKET_RETENTION_SECONDS)
-            . ' AND `bucket_key` NOT LIKE ' . $this->sql->quote(ScmNewIdBudget::KEY_PREFIX . '%')
+            . ' AND ' . $this->keyIsNotADayCounter()
             . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );
         $this->run(
-            'DELETE FROM `' . $this->table . '` WHERE `bucket_key` LIKE ' . $this->sql->quote(ScmNewIdBudget::KEY_PREFIX . '%')
-            . ' AND `bucket_key` < ' . $this->sql->quote(
-                ScmNewIdBudget::KEY_PREFIX . date(ScmNewIdBudget::DAY_FORMAT, $now - self::DAY_BUCKET_RETENTION_SECONDS)
-            )
+            'DELETE FROM `' . $this->table . '` WHERE ' . $this->dayCounterOlderThan($now - self::DAY_BUCKET_RETENTION_SECONDS)
             . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );
+    }
+
+    /** The counters that carry their date in the key (window_start 0): shop budget, per id, per client. */
+    private function keyIsNotADayCounter()
+    {
+        $conditions = [];
+        foreach ([ScmNewIdBudget::KEY_PREFIX, ScmNewIdBudget::CONSENT_ID_KEY_PREFIX, ScmNewIdBudget::CLIENT_KEY_PREFIX] as $prefix) {
+            $conditions[] = '`bucket_key` NOT LIKE ' . $this->sql->quote($prefix . '%');
+        }
+
+        return implode(' AND ', $conditions);
+    }
+
+    private function dayCounterOlderThan($cutoffTime)
+    {
+        $cutoffs = [
+            ScmNewIdBudget::KEY_PREFIX . date(ScmNewIdBudget::DAY_FORMAT, $cutoffTime),
+            ScmNewIdBudget::CONSENT_ID_KEY_PREFIX . date(ScmNewIdBudget::SHORT_DAY_FORMAT, $cutoffTime),
+            ScmNewIdBudget::CLIENT_KEY_PREFIX . date(ScmNewIdBudget::SHORT_DAY_FORMAT, $cutoffTime),
+        ];
+        $conditions = [];
+        foreach ($cutoffs as $cutoffKey) {
+            $prefix       = substr($cutoffKey, 0, 4);
+            $conditions[] = '(`bucket_key` LIKE ' . $this->sql->quote($prefix . '%') . ' AND `bucket_key` < ' . $this->sql->quote($cutoffKey) . ')';
+        }
+
+        return '(' . implode(' OR ', $conditions) . ')';
     }
 
     private function clientWithinLimit($clientKey, $windowStart)

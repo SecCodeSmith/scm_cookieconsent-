@@ -2,8 +2,9 @@
 /**
  * scm_cookieconsent — which refusal a consent record request earns, from the facts the controller gathered
  *
- * Order: client limit, global limit (new visitors only), whitelist / banner version / action-granted agreement,
- * then the daily budget (new visitors only). A known visitor is never refused by the global bucket or the daily budget.
+ * Order: client limit, global limit (the ceiling of known visitors, or the new-visitor bucket), whitelist / banner version / action-granted agreement,
+ * then the daily caps (per id for a known visitor; per client, then shop-wide, for a new one). A known visitor is never
+ * refused by the new-visitor global bucket or the shop-wide budget.
  *
  * @author    SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl>
  * @copyright 2026 SCM Jakub Berechowski
@@ -25,6 +26,9 @@ final class ScmConsentRecordDecision
         'action'                 => ScmConsentRecordStore::ACTION_SAVE_SELECTION,
         'grantedKeys'            => [],
         'dailyBudgetAllowed'     => true,
+        'knownGlobalAllowed'     => true,
+        'perIdAllowed'           => true,
+        'clientNewIdAllowed'     => true,
     ];
 
     private function __construct()
@@ -41,7 +45,8 @@ final class ScmConsentRecordDecision
         $facts        = $facts + self::UNASKED_FACTS;
         $knownVisitor = $facts['knownVisitor'] === true;
 
-        if ($facts['clientAllowed'] !== true || (!$knownVisitor && $facts['globalAllowed'] !== true)) {
+        $globalFact = $knownVisitor ? 'knownGlobalAllowed' : 'globalAllowed';
+        if ($facts['clientAllowed'] !== true || $facts[$globalFact] !== true) {
             return self::STATUS_TOO_MANY_REQUESTS;
         }
         if ($facts['grantedKeysWhitelisted'] !== true
@@ -50,8 +55,18 @@ final class ScmConsentRecordDecision
         ) {
             return self::STATUS_BAD_REQUEST;
         }
-        if (!$knownVisitor && $facts['dailyBudgetAllowed'] !== true) {
-            return self::STATUS_TOO_MANY_REQUESTS;
+
+        return self::volumeCapRefusal($facts, $knownVisitor);
+    }
+
+    /** The daily caps: a known visitor meets the per-id cap, a new one the per-client cap and then the shop-wide budget. */
+    private static function volumeCapRefusal(array $facts, $knownVisitor)
+    {
+        $capFacts = $knownVisitor ? ['perIdAllowed'] : ['clientNewIdAllowed', 'dailyBudgetAllowed'];
+        foreach ($capFacts as $capFact) {
+            if ($facts[$capFact] !== true) {
+                return self::STATUS_TOO_MANY_REQUESTS;
+            }
         }
 
         return null;

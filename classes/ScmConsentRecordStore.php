@@ -223,7 +223,6 @@ final class ScmConsentRecordStore
             'SELECT 1 FROM `' . $this->table . '` WHERE `id_shop` = ' . (int) $idShop
             . ' AND `consent_id` = ' . $this->sql->quote($consentId)
             . ($recordedBefore === null ? '' : ' AND `recorded_at` < ' . $this->sql->quote($recordedBefore))
-            . ' LIMIT 1'
         ) !== null;
     }
 
@@ -248,7 +247,6 @@ final class ScmConsentRecordStore
             . ' AND `granted` = ' . $this->sql->quote($granted)
             . ' AND `banner_version` = ' . $this->sql->quote($bannerVersion)
             . ' AND `recorded_at` >= ' . $this->sql->quote($this->formatTime($this->now() - self::DUPLICATE_WINDOW_SECONDS))
-            . ' LIMIT 1'
         ) !== null;
     }
 

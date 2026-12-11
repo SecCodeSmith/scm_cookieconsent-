@@ -377,6 +377,73 @@ test.describe('Consent register integrity', () => {
     expect(Number(afterSecond)).toBe(2);
   });
 
+  // harden-privacy-and-consent-register D29 (S2 M1): a bare 32-hex id is only accepted when the register holds a row for it that was
+  // recorded BEFORE SCM_COOKIE_CONSENT_ID_SIGNED_SINCE. Otherwise anyone who learned (or guessed) a bare id after the upgrade could
+  // obtain its signed form and then write under it.
+  const CUTOFF = '2026-06-01 00:00:00';
+  const BEFORE_CUTOFF = '2026-01-01 00:00:00';
+  const AFTER_CUTOFF = '2026-12-01 00:00:00';
+  const reject = { action: 'reject_optional', granted: [] };
+
+  test('E-R10 a bare id with a row recorded before the cutoff is accepted and answered with its signed form', async ({ page }) => {
+    setSignedSince(CUTOFF);
+    insertRecord(LEGACY_ID, { at: BEFORE_CUTOFF });
+
+    const response = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: LEGACY_ID, ...reject }));
+
+    expect(response.status()).toBe(200);
+    const answered = (await response.json()).consent_id;
+    expect(answered).toMatch(SIGNED_ID_PATTERN);
+    expect(idPart(answered)).toBe(LEGACY_ID);
+    expect(countOf(LEGACY_ID)).toBe(2);
+  });
+
+  test('E-R10 a bare id whose only row was recorded after the cutoff is treated as new: a fresh id, no row under it', async ({ page }) => {
+    setSignedSince(CUTOFF);
+    insertRecord(LEGACY_ID, { at: AFTER_CUTOFF });
+
+    const response = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: LEGACY_ID, ...reject }));
+
+    expect(response.status()).toBe(200);
+    const answered = (await response.json()).consent_id;
+    expect(answered).toMatch(SIGNED_ID_PATTERN);
+    expect(idPart(answered), 'a fresh id is issued').not.toBe(LEGACY_ID);
+    expect(countOf(LEGACY_ID), 'nothing is written under the bare id').toBe(1);
+    expect(countOf(idPart(answered))).toBe(1);
+  });
+
+  test('E-R10 a bare id with rows on both sides of the cutoff is accepted (the old row counts)', async ({ page }) => {
+    setSignedSince(CUTOFF);
+    insertRecord(LEGACY_ID, { at: BEFORE_CUTOFF });
+    insertRecord(LEGACY_ID, { at: AFTER_CUTOFF, action: 'accept_all', granted: '2,3,4,5' });
+
+    const response = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: LEGACY_ID, ...reject }));
+
+    expect(idPart((await response.json()).consent_id)).toBe(LEGACY_ID);
+  });
+
+  test('E-R10 without the cutoff key no bare id is accepted, even one with an old row', async ({ page }) => {
+    setSignedSince(null);
+    insertRecord(LEGACY_ID, { at: BEFORE_CUTOFF });
+
+    const response = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: LEGACY_ID, ...reject }));
+
+    expect(response.status()).toBe(200);
+    const answered = (await response.json()).consent_id;
+    expect(idPart(answered)).not.toBe(LEGACY_ID);
+    expect(countOf(LEGACY_ID)).toBe(1);
+  });
+
+  test('E-R10 a signed id never depends on the cutoff', async ({ page }) => {
+    const signed = await issuedId(page);
+    setSignedSince(null);
+
+    const response = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, ...reject }));
+
+    expect(response.status()).toBe(200);
+    expect((await response.json()).consent_id).toBe(signed);
+  });
+
   // harden-privacy-and-consent-register D28 (S2 H1): a valid signed id is not a free pass. One id, rotated over many networks, used to
   // store records without any volume limit. The test forgets the per-client minute rows before every request, so only the per-id
   // daily cap can refuse. Assumption: the first record, which issues the id, counts as the first stored record of that id.

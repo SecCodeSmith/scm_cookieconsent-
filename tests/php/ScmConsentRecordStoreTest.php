@@ -673,6 +673,56 @@ final class ScmConsentRecordStoreTest extends TestCase
         ];
     }
 
+    // harden-privacy-and-consent-register D29 (S2 M1): hasRecordsFor($consentId, $idShop, $recordedBefore = null) with a cutoff
+    // ('Y-m-d H:i:s', the SCM_COOKIE_CONSENT_ID_SIGNED_SINCE value) only counts rows recorded strictly before it.
+
+    public function testHasRecordsForWithACutoffOnlyLooksAtRowsRecordedBeforeIt()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null];
+        $this->store($sql)->hasRecordsFor(self::CONSENT_ID, 2, '2026-06-01 00:00:00');
+
+        $statement = self::oneLine($sql->statements[0]);
+        $this->assertStringContainsString("`recorded_at` < '2026-06-01 00:00:00'", $statement);
+        $this->assertStringContainsString("`consent_id` = '" . self::CONSENT_ID . "'", $statement);
+        $this->assertStringContainsString('`id_shop` = 2', $statement);
+        $this->assertStringEndsWith('LIMIT 1', $statement);
+    }
+
+    public function testHasRecordsForWithoutACutoffHasNoTimeCondition()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null];
+        $this->store($sql)->hasRecordsFor(self::CONSENT_ID, 2);
+
+        $this->assertStringNotContainsString('recorded_at', $sql->statements[0]);
+    }
+
+    /** @dataProvider badCutoffProvider */
+    public function testHasRecordsForRejectsAMalformedCutoffBeforeAnySql($cutoff)
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->store($sql)->hasRecordsFor(self::CONSENT_ID, 1, $cutoff);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function badCutoffProvider()
+    {
+        return [
+            'empty' => [''],
+            'a date only' => ['2026-06-01'],
+            'sql' => ["2026-06-01 00:00:00' OR '1'='1"],
+            'trailing line feed' => ["2026-06-01 00:00:00
+"],
+            'text' => ['yesterday'],
+        ];
+    }
+
     public function testTheDuplicateWindowIsTenMinutes()
     {
         $this->assertSame(600, ScmConsentRecordStore::DUPLICATE_WINDOW_SECONDS);

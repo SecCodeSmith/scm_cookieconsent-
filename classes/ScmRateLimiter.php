@@ -37,8 +37,7 @@ final class ScmRateLimiter
     }
 
     /**
-     * A visitor holding a valid signed id: the per-client bucket, then the ceiling of known visitors (a bucket of its own),
-     * so a full new-visitor bucket never refuses it. A refused client does not touch the ceiling.
+     * A visitor holding a valid signed id: only the per-client bucket counts, so a full new-visitor bucket never refuses it.
      * Every attempt counts, so a client over the limit stays refused for the rest of the window.
      *
      * @param string $clientKey 32 lowercase hex characters from ScmClientKey
@@ -50,10 +49,20 @@ final class ScmRateLimiter
      */
     public function allowKnownVisitor($clientKey)
     {
-        $windowStart = $this->windowStart();
+        return $this->clientWithinLimit($clientKey, $this->windowStart());
+    }
 
-        return $this->clientWithinLimit($clientKey, $windowStart)
-            && $this->hitsIn(self::KNOWN_GLOBAL_KEY, $windowStart) <= self::KNOWN_GLOBAL_LIMIT_PER_MINUTE;
+    /**
+     * The ceiling of known visitors, one unit per record that will really be stored (asked right before the insert, so junk
+     * and duplicate bodies never fill it). A bucket of its own, apart from the new-visitor one.
+     *
+     * @return bool true when the record may be stored
+     *
+     * @throws RuntimeException when a statement fails
+     */
+    public function allowKnownRecord()
+    {
+        return $this->hitsIn(self::KNOWN_GLOBAL_KEY, $this->windowStart()) <= self::KNOWN_GLOBAL_LIMIT_PER_MINUTE;
     }
 
     /**

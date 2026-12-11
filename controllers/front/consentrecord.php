@@ -113,10 +113,13 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
             $budget->takeForConsentId($consentId);
         } else {
             $consentId = $knownId;
-            if ($store->existsIdentical($idShop, $consentId, $this->record->action(), $this->record->grantedKeys(), $this->record->bannerVersion())) {
+            $facts['duplicateRecord'] = $store->existsIdentical($idShop, $consentId, $this->record->action(), $this->record->grantedKeys(), $this->record->bannerVersion());
+            if ($facts['duplicateRecord']) {
                 $this->answerStored($signer->sign($consentId, $idShop));
             }
             $facts['perIdAllowed'] = $budget->takeForConsentId($consentId);
+            $this->refuseWhenDecided($facts);
+            $facts['knownGlobalAllowed'] = $module->consentRateLimiter()->allowKnownRecord();
             $this->refuseWhenDecided($facts);
         }
 
@@ -146,15 +149,13 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
         return $clientKey->of($module->clientAddress()->resolve($this->serverValue('REMOTE_ADDR'), $this->serverValue('HTTP_CF_CONNECTING_IP')));
     }
 
-    /** @return array the answers of the limiter: a signed id meets the client bucket and the known ceiling, everyone else the new-visitor global */
+    /** @return array the answers of the limiter: a signed id meets the client bucket only, everyone else the new-visitor global too */
     private function rateFacts($clientId, $signedIdIsValid)
     {
         $limiter = $this->module->consentRateLimiter();
 
         if ($signedIdIsValid) {
-            $allowed = $limiter->allowKnownVisitor($clientId);
-
-            return ['knownVisitor' => true, 'clientAllowed' => $allowed, 'knownGlobalAllowed' => $allowed];
+            return ['knownVisitor' => true, 'clientAllowed' => $limiter->allowKnownVisitor($clientId)];
         }
         $allowed = $limiter->allowNewVisitor($clientId);
 

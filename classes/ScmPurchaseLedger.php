@@ -20,6 +20,12 @@ final class ScmPurchaseLedger
     /** One full 3-minute wait is 36 checks; the rest covers a reload. */
     const MAX_PAID_CHECKS = 60;
 
+    /** Rows deleted per purge run, so one request never runs a long DELETE. */
+    const PURGE_BATCH_SIZE = 1000;
+
+    /** The payment-status token lifetime: a view after this much quiet starts a fresh cap. */
+    const PAID_CHECK_REARM_SECONDS = 900;
+
     /** @var ScmSqlExecutor */
     private $sql;
     /** @var string */
@@ -46,14 +52,51 @@ final class ScmPurchaseLedger
             (int) $stateId,
             $quotedNow
         ));
+        // `paid_checks` is assigned before `last_view_at`: MySQL evaluates SET left to right, so the old last view is compared.
         $updated = $this->sql->execute(sprintf(
-            'UPDATE `%s` SET `last_view_at` = %s WHERE `id_order` = %d',
+            'UPDATE `%s` SET `paid_checks` = IF(`last_view_at` < %s, 0, `paid_checks`), `last_view_at` = %s WHERE `id_order` = %d',
             $this->table,
+            $this->sql->quote(self::secondsBefore($now, self::PAID_CHECK_REARM_SECONDS)),
             $quotedNow,
             $idOrder
         ));
 
         return $inserted && $updated;
+    }
+
+    /** @return int|false rows deleted (at most PURGE_BATCH_SIZE), false when the statement failed */
+    public function purgeOlderThan($cutoff)
+    {
+        $deleted = $this->sql->execute(sprintf(
+            'DELETE FROM `%s` WHERE `first_view_at` < %s LIMIT %d',
+            $this->table,
+            $this->sql->quote($cutoff),
+            self::PURGE_BATCH_SIZE
+        ));
+
+        return $deleted ? $this->sql->affectedRows() : false;
+    }
+
+    /** @param array $orderIds ids of the orders whose rows go; anything that is not a positive integer is ignored */
+    public function deleteForOrders(array $orderIds)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $orderIds), function ($id) {
+            return $id > 0;
+        })));
+        if ($ids === []) {
+            return true;
+        }
+
+        return (bool) $this->sql->execute(sprintf(
+            'DELETE FROM `%s` WHERE `id_order` IN (%s)',
+            $this->table,
+            implode(', ', $ids)
+        ));
+    }
+
+    private static function secondsBefore($dateTime, $seconds)
+    {
+        return date('Y-m-d H:i:s', strtotime($dateTime) - $seconds);
     }
 
     /** Atomic: of any number of concurrent callers exactly one gets true. */

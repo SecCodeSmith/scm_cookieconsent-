@@ -31,10 +31,13 @@ var BANNER_FLAGS = ['-c', '-m', '--comments', '/^!/'];
 
 function norm(s) { return s.replace(/\r\n/g, '\n').replace(/\s+$/, ''); }
 
+// One fully quoted command string: an args array together with shell:true is deprecated (DEP0190), and
+// npx is a .cmd file on Windows that cannot be started without a shell.
 function minify(source, flags) {
-    var r = cp.spawnSync('npx', ['--yes', TERSER, JSON.stringify(source)].concat(flags.map(function (flag) {
-        return flag === '/^!/' ? '"/^!/"' : flag;
-    })), { encoding: 'utf8', shell: true, maxBuffer: 16 * 1024 * 1024 });
+    var command = ['npx', '--yes', TERSER, JSON.stringify(source)].concat(flags.map(function (flag) {
+        return flag.charAt(0) === '/' ? '"' + flag + '"' : flag;
+    })).join(' ');
+    var r = cp.spawnSync(command, { encoding: 'utf8', shell: true, maxBuffer: 16 * 1024 * 1024 });
     if (r.status !== 0) {
         console.error('terser failed:\n' + (r.stderr || r.error));
         process.exit(2);

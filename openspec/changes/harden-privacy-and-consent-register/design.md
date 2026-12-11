@@ -135,3 +135,4 @@ Leader note 2026-12-11: e2e from a Windows git worktree is invalid: its .git fil
 - **D31 (reviewer L1).** The tag signs `scm_consent_id|<id_shop>|<id32>`; signer test change pre-approved.
 - Reviewer L3 (dedup check-then-insert not atomic) accepted: bounded by the per-client and per-id limits. M2 (`getValue(..., false)`) gets a source-pin regression test.
 - File order: S2 makes its one `scm_cookieconsent.php` edit for D29 (installConfig line) first and reports the hash; S3 edits that file only after it. S3 owns `upgrade-2.4.2.php` and writes the D29 key there.
+Roster note 2026-12-11: S2 committed its last scm_cookieconsent.php edit (ea0a2dc, D29 cutoff in installConfig/uninstallConfig); S3 implementer has the file from now on.

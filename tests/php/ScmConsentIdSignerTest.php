@@ -4,9 +4,9 @@
  *
  * Contract assumed here (the design fixes the wire form and the three methods, not the constructor):
  *  - new ScmConsentIdSigner($secret): $secret is a non-empty string (64 hex in production);
- *  - issue(): a fresh id and its tag, "<id32>.<tag32>";
- *  - sign($id32): the wire form of a given 32-hex id; tag32 = first 32 hex of hash_hmac('sha256', 'scm_consent_id|' . id32, secret);
- *  - verify($wire): the 32 hex id when the tag matches (hash_equals), null for anything else, never an exception.
+ *  - issue($idShop): a fresh id and its tag, "<id32>.<tag32>";
+ *  - sign($id32, $idShop): the wire form of a given 32-hex id; tag32 = first 32 hex of hash_hmac('sha256', 'scm_consent_id|' . idShop . '|' . id32, secret) (design D31);
+ *  - verify($wire, $idShop): the 32 hex id when the tag matches this shop (hash_equals), null for anything else, never an exception.
  */
 use PHPUnit\Framework\TestCase;
 
@@ -14,6 +14,8 @@ final class ScmConsentIdSignerTest extends TestCase
 {
     const SECRET = 'test-secret-0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
     const OTHER_SECRET = 'other-secret-fedcba9876543210fedcba9876543210fedcba9876543210fedcba98';
+    const SHOP = 1;
+    const OTHER_SHOP = 2;
     const ID = '0123456789abcdef0123456789abcdef';
     const WIRE_PATTERN = '/^[0-9a-f]{32}\.[0-9a-f]{32}\z/';
 
@@ -24,22 +26,22 @@ final class ScmConsentIdSignerTest extends TestCase
 
     public function testIssueGivesTheSignedWireForm()
     {
-        $this->assertMatchesRegularExpression(self::WIRE_PATTERN, $this->signer()->issue());
+        $this->assertMatchesRegularExpression(self::WIRE_PATTERN, $this->signer()->issue(self::SHOP));
     }
 
     public function testIssueGivesADifferentIdEachTime()
     {
         $signer = $this->signer();
 
-        $this->assertNotSame($signer->issue(), $signer->issue());
+        $this->assertNotSame($signer->issue(self::SHOP), $signer->issue(self::SHOP));
     }
 
     public function testVerifyOfAnIssuedIdReturnsTheThirtyTwoHex()
     {
         $signer = $this->signer();
-        $wire   = $signer->issue();
+        $wire   = $signer->issue(self::SHOP);
 
-        $verified = $signer->verify($wire);
+        $verified = $signer->verify($wire, self::SHOP);
 
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\z/', (string) $verified);
         $this->assertSame(substr($wire, 0, 32), $verified);
@@ -47,54 +49,70 @@ final class ScmConsentIdSignerTest extends TestCase
 
     public function testTheTagIsTheDocumentedHmac()
     {
-        $expectedTag = substr(hash_hmac('sha256', 'scm_consent_id|' . self::ID, self::SECRET), 0, 32);
+        $expectedTag = substr(hash_hmac('sha256', 'scm_consent_id|' . self::SHOP . '|' . self::ID, self::SECRET), 0, 32);
 
-        $this->assertSame(self::ID . '.' . $expectedTag, $this->signer()->sign(self::ID));
+        $this->assertSame(self::ID . '.' . $expectedTag, $this->signer()->sign(self::ID, self::SHOP));
     }
 
     public function testSigningIsDeterministicAndVerifyAcceptsIt()
     {
         $signer = $this->signer();
 
-        $this->assertSame($signer->sign(self::ID), $signer->sign(self::ID));
-        $this->assertSame(self::ID, $signer->verify($signer->sign(self::ID)));
+        $this->assertSame($signer->sign(self::ID, self::SHOP), $signer->sign(self::ID, self::SHOP));
+        $this->assertSame(self::ID, $signer->verify($signer->sign(self::ID, self::SHOP), self::SHOP));
     }
 
     public function testWrongTagIsRejected()
     {
-        $wire     = $this->signer()->sign(self::ID);
+        $wire     = $this->signer()->sign(self::ID, self::SHOP);
         $badTag   = substr($wire, 33, 31) . (substr($wire, -1) === '0' ? '1' : '0');
         $tampered = self::ID . '.' . $badTag;
 
         $this->assertNotSame($wire, $tampered);
-        $this->assertNull($this->signer()->verify($tampered));
+        $this->assertNull($this->signer()->verify($tampered, self::SHOP));
     }
 
     public function testATagFromAnotherSecretIsRejected()
     {
-        $foreign = $this->signer(self::OTHER_SECRET)->sign(self::ID);
+        $foreign = $this->signer(self::OTHER_SECRET)->sign(self::ID, self::SHOP);
 
-        $this->assertNull($this->signer()->verify($foreign));
+        $this->assertNull($this->signer()->verify($foreign, self::SHOP));
+    }
+
+    public function testATagIssuedForOneShopFailsVerificationForAnother()
+    {
+        $signer = $this->signer();
+        $wire   = $signer->sign(self::ID, self::SHOP);
+
+        $this->assertSame(self::ID, $signer->verify($wire, self::SHOP));
+        $this->assertNull($signer->verify($wire, self::OTHER_SHOP));
+    }
+
+    public function testTheSameIdGetsADifferentTagInEachShop()
+    {
+        $signer = $this->signer();
+
+        $this->assertNotSame($signer->sign(self::ID, self::SHOP), $signer->sign(self::ID, self::OTHER_SHOP));
     }
 
     public function testAnIdSignedForAnotherIdDoesNotCarryOver()
     {
         $signer  = $this->signer();
-        $tagOfA  = substr($signer->sign(self::ID), 33);
+        $tagOfA  = substr($signer->sign(self::ID, self::SHOP), 33);
         $otherId = str_repeat('a', 32);
 
-        $this->assertNull($signer->verify($otherId . '.' . $tagOfA));
+        $this->assertNull($signer->verify($otherId . '.' . $tagOfA, self::SHOP));
     }
 
     /** @dataProvider malformedWireProvider */
     public function testMalformedWireFormsAreRejectedWithoutAnException($wire)
     {
-        $this->assertNull($this->signer()->verify($wire));
+        $this->assertNull($this->signer()->verify($wire, self::SHOP));
     }
 
     public function malformedWireProvider()
     {
-        $good = self::ID . '.' . substr(hash_hmac('sha256', 'scm_consent_id|' . self::ID, self::SECRET), 0, 32);
+        $good = self::ID . '.' . substr(hash_hmac('sha256', 'scm_consent_id|' . self::SHOP . '|' . self::ID, self::SECRET), 0, 32);
 
         return [
             'truncated tag' => [substr($good, 0, -1)],

@@ -5,8 +5,8 @@
 
 ## 2. Implementation - implementer
 
-- [ ] 2.1 `gcm_bootstrap.src.js`: error handler in `loadScript` for the module's own gtag.js, library state and tried ids in `loadTags`/`directTag` per design D1, D2, D3, D5. Verify: unit suite green on 'source'.
-- [ ] 2.2 Regenerate the minified copy in `views/templates/hook/gcm_bootstrap.tpl`. Verify: `node tests/unit/check-bootstrap-min.js` exit 0, unit suite green on 'minified'.
+- [x] 2.1 `gcm_bootstrap.src.js`: error handler in `loadScript` for the module's own gtag.js, library state and tried ids in `loadTags`/`directTag` per design D1, D2, D3, D5. Verify: unit suite green on 'source'.
+- [x] 2.2 Regenerate the minified copy in `views/templates/hook/gcm_bootstrap.tpl`. Verify: `node tests/unit/check-bootstrap-min.js` exit 0, unit suite green on 'minified'.
 
 ## 3. Version and docs
 

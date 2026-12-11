@@ -711,3 +711,258 @@ test('choice_page: the XMLHttpRequest fallback sends it too', async () => {
 
   assert.equal(JSON.parse(page.xhrRequests[0].body).choice_page, 'later');
 });
+
+// ---- change harden-privacy-and-consent-register: signed ids, display part, retry (D5, D7; contract U-R1..U-R7) ----
+// Red now: the banner accepts only 32 hex, shows and stores whatever it was answered, and drops a refused record at once.
+// The retry schedule is RETRY_DELAYS_MS = [5000, 65000]: first try, +5 s, +65 s after that (= +70 s from the first try).
+
+const TAG_ONE = 'fedcba9876543210fedcba9876543210';
+const TAG_TWO = '00112233445566778899aabbccddeeff';
+const SIGNED_ONE = ID_ONE + '.' + TAG_ONE;
+const SIGNED_TWO = ID_TWO + '.' + TAG_TWO;
+const FIRST_RETRY_MS = 5000;
+const SECOND_RETRY_MS = 65000;
+
+async function advance(page, ms) {
+  page.env.clock.tick(ms);
+  await settle();
+}
+
+test('U-R1 the signed id is stored whole in __id and sent whole with the next record', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+
+  assert.equal(page.storedChoice().__id, SIGNED_ONE);
+  assert.equal(page.cookieChoice().__id, SIGNED_ONE);
+
+  page.reopen();
+  page.click('scm-btn-reject-all');
+  await settle();
+  assert.equal(page.bodyOf(page.fetchCalls[1]).consent_id, SIGNED_ONE, 'the whole wire id goes back to the server');
+});
+
+test('U-R1 the settings screen and the public status show only the 32 hex, never the tag', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+  page.reopen();
+  page.openSettings();
+
+  assert.deepEqual(page.idBlock(), { hidden: false, text: 'Identyfikator zgody: ' + ID_ONE });
+  assert.equal(page.status().consentId, ID_ONE);
+  assert.equal(page.html().includes(TAG_ONE), false, 'the tag (a write capability) is nowhere in the DOM');
+  assert.equal(JSON.stringify(page.status()).includes(TAG_ONE), false);
+});
+
+test('U-R1 a returning visitor with a stored signed id sees the 32 hex and sends the whole id', async () => {
+  const page = setup({ consent: Object.assign({}, NO_ID_STORE, { __id: SIGNED_TWO }) });
+  assert.equal(page.status().consentId, ID_TWO);
+  page.reopen();
+  page.openSettings();
+  assert.deepEqual(page.idBlock(), { hidden: false, text: 'Identyfikator zgody: ' + ID_TWO });
+  page.click('scm-btn-reject-settings');
+
+  assert.equal(page.bodyOf(page.fetchCalls[0]).consent_id, SIGNED_TWO);
+});
+
+for (const [label, id] of [
+  ['upper-case tag', ID_ONE + '.' + TAG_ONE.toUpperCase()],
+  ['upper-case id part', ID_ONE.toUpperCase() + '.' + TAG_ONE],
+  ['short tag', ID_ONE + '.' + TAG_ONE.slice(0, 31)],
+  ['long tag', ID_ONE + '.' + TAG_ONE + '0'],
+  ['empty tag', ID_ONE + '.'],
+  ['a dash instead of the dot', ID_ONE + '-' + TAG_ONE],
+  ['65 hex characters and no dot', ID_ONE + TAG_ONE + '0'],
+  ['an extra segment', SIGNED_ONE + '.' + TAG_ONE],
+]) {
+  test('U-R7 a malformed signed answer is ignored: ' + label, async () => {
+    const page = setup();
+    page.click('scm-btn-accept-all');
+    const before = page.storedChoice();
+    page.fetchCalls[0].answer(200, { status: 'ok', consent_id: id });
+    await settle();
+
+    assert.deepEqual(page.storedChoice(), before);
+    assert.equal(page.status().consentId, null);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('U-R7 an invalid stored signed id is neither sent nor shown', async () => {
+  const page = setup({ consent: Object.assign({}, NO_ID_STORE, { __id: ID_ONE + '.' + TAG_ONE.toUpperCase() }) });
+  assert.equal(page.status().consentId, null);
+  page.reopen();
+  page.click('scm-btn-accept-all');
+
+  assert.equal('consent_id' in page.bodyOf(page.fetchCalls[0]), false);
+});
+
+test('U-R7 the legacy 32-hex answer is still accepted, stored as given and shown whole', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, { status: 'ok', consent_id: ID_ONE });
+  await settle();
+
+  assert.equal(page.storedChoice().__id, ID_ONE);
+  assert.equal(page.status().consentId, ID_ONE);
+});
+
+test('U-R2 429, 429, 200: sends at 0 s, +5 s and +70 s, and the third answer id is stored', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  assert.equal(page.fetchCalls.length, 1);
+  page.fetchCalls[0].answer(429, { status: 'error' });
+  await settle();
+
+  await advance(page, FIRST_RETRY_MS - 1);
+  assert.equal(page.fetchCalls.length, 1, 'not yet: the first retry waits the full 5 s');
+  await advance(page, 1);
+  assert.equal(page.fetchCalls.length, 2, 'the first retry is sent at +5 s');
+  assert.deepEqual(page.bodyOf(page.fetchCalls[1]), page.bodyOf(page.fetchCalls[0]), 'the retry carries the same record');
+
+  page.fetchCalls[1].answer(429, { status: 'error' });
+  await settle();
+  await advance(page, SECOND_RETRY_MS - 1);
+  assert.equal(page.fetchCalls.length, 2, 'not yet: the second retry waits 65 s after the first');
+  await advance(page, 1);
+  assert.equal(page.fetchCalls.length, 3, 'the second retry is sent at +70 s from the first try');
+
+  page.fetchCalls[2].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+  assert.equal(page.storedChoice().__id, SIGNED_ONE);
+  await advance(page, 10 * SECOND_RETRY_MS);
+  assert.equal(page.fetchCalls.length, 3, 'no further send after success');
+});
+
+test('U-R3 503 three times: exactly three sends, then silence, and the choice cookie exists from the first click', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  assert.notEqual(page.cookieChoice(), null, 'the choice does not wait for the register');
+  assert.equal(page.banner.hidden, true);
+
+  page.fetchCalls[0].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+  page.fetchCalls[1].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, SECOND_RETRY_MS);
+  assert.equal(page.fetchCalls.length, 3);
+  page.fetchCalls[2].answer(503, { status: 'error' });
+  await settle();
+
+  await advance(page, 24 * 60 * 60 * 1000);
+  assert.equal(page.fetchCalls.length, 3, 'a record is tried three times in total, never more');
+  assert.notEqual(page.cookieChoice(), null);
+  assert.deepEqual(page.errors, []);
+});
+
+for (const status of [400, 403, 413, 415]) {
+  test('U-R4 HTTP ' + status + ' is final: exactly one send', async () => {
+    const page = setup();
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(status, { status: 'error' });
+    await settle();
+
+    await advance(page, 24 * 60 * 60 * 1000);
+    assert.equal(page.fetchCalls.length, 1);
+  });
+}
+
+test('U-R4 an HTTP 200 whose body is not JSON is final too', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, 'not json');
+  await settle();
+
+  await advance(page, 24 * 60 * 60 * 1000);
+  assert.equal(page.fetchCalls.length, 1);
+});
+
+test('U-R5 a network error is retried like a 429', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].fail(new TypeError('network down'));
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+
+  assert.equal(page.fetchCalls.length, 2);
+  page.fetchCalls[1].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+  assert.equal(page.storedChoice().__id, SIGNED_ONE);
+});
+
+test('U-R5 the XMLHttpRequest fallback retries a 429 as well', async () => {
+  const page = setup({ transport: 'none' });
+  page.click('scm-btn-accept-all');
+  page.xhrRequests[0].respond(429, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+
+  assert.equal(page.xhrRequests.length, 2);
+  assert.equal(page.xhrRequests[1].body, page.xhrRequests[0].body);
+});
+
+test('U-R6 two queued records, the first retried: order kept and the second carries the id learned', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.reopen();
+  page.click('scm-btn-reject-all');
+  assert.equal(page.fetchCalls.length, 1, 'one request in flight, the second record waits');
+
+  page.fetchCalls[0].answer(429, { status: 'error' });
+  await settle();
+  assert.equal(page.fetchCalls.length, 1, 'the queued record does not overtake the one being retried');
+
+  await advance(page, FIRST_RETRY_MS);
+  assert.equal(page.fetchCalls.length, 2);
+  assert.equal(page.bodyOf(page.fetchCalls[1]).action, 'accept_all', 'the retry is the first record');
+  page.fetchCalls[1].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+
+  assert.equal(page.fetchCalls.length, 3);
+  assert.deepEqual(page.bodyOf(page.fetchCalls[2]), {
+    consent_id: SIGNED_ONE, action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing',
+  });
+});
+
+test('U-R6 a record that gave up after three tries does not block the next one', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+  page.fetchCalls[1].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, SECOND_RETRY_MS);
+  page.fetchCalls[2].answer(503, { status: 'error' });
+  await settle();
+
+  page.reopen();
+  page.click('scm-btn-reject-all');
+  await settle();
+
+  assert.equal(page.fetchCalls.length, 4);
+  assert.equal(page.bodyOf(page.fetchCalls[3]).action, 'reject_optional');
+});
+
+test('U-R2 a retry never changes the stored choice or shows anything', async () => {
+  const reference = pendingReferenceHtml();
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  const before = page.storedChoice();
+  page.fetchCalls[0].answer(429, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+
+  assertChoiceMadeAndNothingShown(page, reference);
+  assert.deepEqual(page.storedChoice(), before);
+});
+
+test('the minified build knows the retry schedule', () => {
+  const minified = fs.readFileSync(path.join(MODULE_ROOT, 'views', 'js', 'scm_cookieconsent.min.js'), 'utf8');
+
+  assert.ok(minified.includes('65e3') || minified.includes('65000'), 'the 65 s retry delay is missing from scm_cookieconsent.min.js');
+});

@@ -66,6 +66,7 @@ final class ScmPurchaseLedgerTest extends TestCase
 {
     const TABLE = 'ps_scm_cookie_purchase';
     const NOW = '2026-11-19 10:15:00';
+    const REARM_CUTOFF = '2026-11-19 10:00:00';
 
     private function ledger(FakeSqlExecutor $sql)
     {
@@ -101,8 +102,12 @@ final class ScmPurchaseLedgerTest extends TestCase
         $this->assertMatchesRegularExpression('/\b7\b/', $insert);
 
         $update = self::oneLine($sql->statements[1]);
-        $this->assertMatchesRegularExpression('/^UPDATE `?' . self::TABLE . '`? SET `?last_view_at`? ?= ?\'' . preg_quote(self::NOW, '/') . '\'/i', $update);
-        $this->assertMatchesRegularExpression('/WHERE `?id_order`? ?= ?12$/i', $update);
+        // D13: the same single UPDATE re-arms paid_checks when the previous view is older than 900 s (cutoff = NOW - 900 s),
+        // and paid_checks is assigned BEFORE last_view_at because MySQL evaluates SET left to right.
+        $this->assertMatchesRegularExpression(
+            '/^UPDATE `?' . self::TABLE . '`? SET `?paid_checks`? ?= ?IF\( ?`?last_view_at`? ?< ?\'' . preg_quote(self::REARM_CUTOFF, '/') . '\', ?0, ?`?paid_checks`? ?\), ?`?last_view_at`? ?= ?\'' . preg_quote(self::NOW, '/') . '\' WHERE `?id_order`? ?= ?12$/i',
+            $update
+        );
         $this->assertStringNotContainsString('first_view_at', $update, 'the update must keep the first view');
     }
 

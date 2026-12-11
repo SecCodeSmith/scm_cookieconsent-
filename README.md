@@ -435,6 +435,15 @@ The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4
 - **Counts:** the *Rejestr zgód* tab shows the record counts per action (`accept_all`, `reject_optional`, `save_selection`) and per page (`landing`, `later`, unknown) for a date range of at most 366 days. The table shows no single record.
 - **The counts are indicative.** Records come from the browser, so a visitor who is asked again is counted again, and an empty referrer counts as `landing`. The tab shows this note under the table.
 
+## Upgrade to 2.4.2
+
+2.4.2 keeps Google Ads working when the GA4 id is refused. No database change; no configuration change; no upgrade script.
+
+- **A refused id no longer stops the others.** The module loads gtag.js with the first configured id. If Google refuses that library (for example a GA4 `G-` id that Google no longer serves), the module requests it again with the next configured id, normally the Google Ads `AW-` id. The commands the module already queued are not sent again. Each id is tried at most once per page.
+- **Console warning.** For each refused id the browser console shows `scm_cookieconsent: gtag.js failed for <id>`.
+- **Clear the cache after installing.** With *Smart cache for JavaScript* on (Advanced Parameters → Performance), PrestaShop keeps serving the old combined JavaScript until the cache is cleared.
+- A refused id still has to be fixed or removed, see *Troubleshooting* below. Its own tag stays silent until then.
+
 ## Upgrade to 2.4.1
 
 2.4.1 makes the admin work on PrestaShop 9 and closes GET saves. No database change; no upgrade script.
@@ -491,6 +500,25 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 
 - Consent Mode basic and the two-screen banner: see *Google Consent Mode v2* above.
 - A consent lifetime above 365 days is reduced to 365; `SCM_COOKIE_SHOW_FOOTER_LINK` (`1`) and the texts of the settings screen are added when they are missing, in every shop language.
+
+## Troubleshooting
+
+### Google tag does not load / Ads conversions stop
+
+The module requests gtag.js only after the visitor has granted the matching category. Check each id the module is configured with (Integrations tab). Open this address in a browser, once for each id, with the id replaced:
+
+- GA4: `https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX`
+- Google Ads: `https://www.googletagmanager.com/gtag/js?id=AW-XXXXXXXXXX`
+
+- **200:** Google serves the id as a loader. The id is healthy.
+- **404:** Google does not serve that id as a loader. Possible causes:
+  - the id is wrong, for example a typo or the id of another account;
+  - the GA4 stream or property was deleted, or it is in the trash (GA4 keeps a trashed property for 35 days);
+  - the `G-` id was combined into another Google tag, such as the Google Ads tag. The `G-` id then still works through that tag, even though this address returns 404. Leave the module's GA4 field empty in this case, otherwise GA4 is configured twice.
+
+Fix or remove the refused id in the Integrations tab. Since 2.4.2 a refused id does not stop the Google Ads tag, but its own tag does nothing until the id is fixed.
+
+**In the browser:** in the DevTools Network tab, filter by `gtag/js`. A refused request shows as failed. An ad blocker can also block the request. The console shows `scm_cookieconsent: gtag.js failed for <id>` for each refused id (2.4.2 and later).
 
 ## Security notes
 

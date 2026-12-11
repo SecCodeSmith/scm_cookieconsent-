@@ -86,12 +86,13 @@ final class ScmHardeningSourcePinsTest extends TestCase
 
     public function testTheGdprHandlerReadsThePsgdprArgumentShapes()
     {
-        $body = self::functionBody(self::module(), 'hookActionDeleteGDPRCustomer');
+        $handler = self::functionBody(self::module(), 'hookActionDeleteGDPRCustomer');
+        $resolver = self::functionBody(self::module(), 'customerIdsOfGdprRequest');
 
-        $this->assertStringContainsString('$params[0]', $body, 'psgdpr passes [$data] (D33): the data is the first element');
-        $this->assertMatchesRegularExpression('/\[\'email\'\]/', $body, "the data ['email' => ...] resolves customers by e-mail");
-        $this->assertMatchesRegularExpression('/ctype_digit\(|is_numeric\(|\(int\) \$params\[0\]/', $body, 'a customer id string is accepted');
-        $this->assertDoesNotMatchRegularExpression('/\[\'phone\'\]|\$params\[\'(?:id|id_customer|email)\'\]/', $body, 'a phone lookup, a bare e-mail string and an id array are ignored');
+        $this->assertStringContainsString('$params[0]', $handler, 'psgdpr passes [$data] (D33): the data is the first element');
+        $this->assertMatchesRegularExpression('/\[\'email\'\]/', $resolver, "the data ['email' => ...] resolves customers by e-mail");
+        $this->assertMatchesRegularExpression('/ctype_digit\(/', $resolver, 'a customer id string is accepted');
+        $this->assertDoesNotMatchRegularExpression('/\[\'(?:phone|id|id_customer)\'\]/', $handler . $resolver, 'a phone lookup, a bare e-mail string and an id array are ignored');
     }
 
     public function testTheGdprHooksAreNotRegisteredForDataTheModuleDoesNotHold()

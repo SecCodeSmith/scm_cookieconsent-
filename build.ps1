@@ -92,7 +92,7 @@ $jsSrc = Join-Path $ModuleRoot 'views\js\scm_cookieconsent.js'
 $jsMin = Join-Path $ModuleRoot 'views\js\scm_cookieconsent.min.js'
 if ((Test-Path $jsSrc) -and (Test-Path $jsMin)) {
     if ((Get-Item $jsSrc).LastWriteTimeUtc -gt (Get-Item $jsMin).LastWriteTimeUtc) {
-        Write-Warning "scm_cookieconsent.js is newer than scm_cookieconsent.min.js — rebuild it first:`n  npx terser views/js/scm_cookieconsent.js -c -m --comments false -o views/js/scm_cookieconsent.min.js"
+        Write-Warning "scm_cookieconsent.js is newer than scm_cookieconsent.min.js — rebuild it first:`n  npx terser@5.51.4 views/js/scm_cookieconsent.js -c -m --comments false -o views/js/scm_cookieconsent.min.js"
     }
 }
 

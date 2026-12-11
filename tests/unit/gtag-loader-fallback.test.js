@@ -169,4 +169,16 @@ for (const bootstrap of ['source', 'minified']) {
     assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID, ADS_ID]);
     assert.equal(warningsFor(page, GA4_ID).length, 1);
   });
+  test('U10 A library refused after a withdrawal requests no fallback, only a warning (L1)' + label, () => {
+    const page = pageWith(bootstrap, { tags: DIRECT_TAGS });
+    page.ready();
+    page.grant(ALL_CONSENT);
+    page.grant({});
+
+    page.failScript('id=' + GA4_ID);
+
+    assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID], 'no request for the Ads id after the withdrawal');
+    assert.equal(warningsFor(page, GA4_ID).length, 1);
+    assert.equal(page.warnings().length, 1);
+  });
 }

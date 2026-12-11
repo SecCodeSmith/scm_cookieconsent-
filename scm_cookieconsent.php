@@ -313,11 +313,16 @@ class Scm_Cookieconsent extends Module
         }
     }
 
-    /** Every step runs even when an earlier one failed, so a failed DROP never leaves the settings (and the secrets) behind. */
+    /**
+     * A module that stays installed keeps its data. Once it is unregistered, every step runs even when an earlier one
+     * failed, so a failed DROP never leaves the settings (and the secrets) behind.
+     */
     public function uninstall()
     {
+        if (!parent::uninstall()) {
+            return false;
+        }
         $steps = [
-            'module'        => parent::uninstall(),
             'tables'        => $this->dropTables(),
             'configuration' => $this->uninstallConfig(),
         ];
@@ -2071,7 +2076,7 @@ class Scm_Cookieconsent extends Module
             $deleted   = $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
             $this->consentRateLimiter()->purgeStale();
             $ledgerDeleted = $this->purchaseLedger()->purgeOlderThan(
-                date(self::DATE_TIME_FORMAT, strtotime('-' . ScmPurchaseEmission::MAX_ORDER_AGE_DAYS . ' days'))
+                date(self::DATE_TIME_FORMAT, time() - ScmPurchaseEmission::MAX_ORDER_AGE_DAYS * 86400)
             );
             if ($ledgerDeleted === false) {
                 PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger purge failed', 3);

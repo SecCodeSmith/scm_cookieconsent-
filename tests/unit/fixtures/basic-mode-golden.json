@@ -168,7 +168,10 @@
       {
         "gtag": [
           "config",
-          "G-TEST123"
+          "G-TEST123",
+          {
+            "page_location": "https://shop.test/"
+          }
         ]
       },
       {
@@ -364,13 +367,19 @@
       {
         "gtag": [
           "config",
-          "G-TEST123"
+          "G-TEST123",
+          {
+            "page_location": "https://shop.test/"
+          }
         ]
       },
       {
         "gtag": [
           "config",
-          "AW-1000000"
+          "AW-1000000",
+          {
+            "page_location": "https://shop.test/"
+          }
         ]
       },
       {
@@ -685,13 +694,19 @@
       {
         "gtag": [
           "config",
-          "G-TEST123"
+          "G-TEST123",
+          {
+            "page_location": "https://shop.test/"
+          }
         ]
       },
       {
         "gtag": [
           "config",
-          "AW-1000000"
+          "AW-1000000",
+          {
+            "page_location": "https://shop.test/"
+          }
         ]
       },
       {

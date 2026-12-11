@@ -108,11 +108,11 @@ for (const bootstrap of ['source', 'minified']) {
     assert.equal(config.page_location, ORIGIN + '/module/pay/back');
   });
 
-  test('U-A5 ordinary page: the address is passed on unchanged (guard)' + label, () => {
-    const url = ORIGIN + '/search?controller=search&s=boots&page=2#top';
-    const { config } = grantedConfig(bootstrap, url);
+  test('U-A5 ordinary page: the address is passed on without its fragment' + label, () => {
+    const url = ORIGIN + '/search?controller=search&s=boots&page=2';
+    const { config } = grantedConfig(bootstrap, url + '#top');
 
-    assert.equal(config.page_location, url);
+    assert.equal(config.page_location, url, 'the fragment is dropped (S1 F2)');
   });
 
   test('U-A6 referrer: a denylisted parameter is removed, the rest stays' + label, () => {
@@ -220,5 +220,10 @@ for (const bootstrap of ['source', 'minified']) {
     assert.equal(page.window.SCM_GCM.granted('ad_storage'), true, 'precondition: the stored choice is applied');
     assert.equal(hostsOf(page).includes('connect.facebook.net'), false);
     assert.equal(hostsOf(page).includes('clarity.ms'), false);
+  });
+  test('U-A6 referrer fragment is dropped (S1 F2)' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/p', { referrer: ORIGIN + '/category?x=1#combination-secret' });
+
+    assert.equal(config.page_referrer, ORIGIN + '/category?x=1');
   });
 }

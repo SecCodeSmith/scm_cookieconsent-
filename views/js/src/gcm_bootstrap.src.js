@@ -671,7 +671,7 @@
         var base = where.origin + where.pathname;
         var params = { page_location: onUrlSecretPage()
             ? base + (clickParametersOfQuery(where.search) ? '?' + clickParametersOfQuery(where.search) : '')
-            : base + where.search + where.hash };
+            : base + where.search };
         var referrer = document.referrer ? referrerWithoutSecrets(document.referrer) : '';
         if (referrer) { params.page_referrer = referrer; }
         return params;

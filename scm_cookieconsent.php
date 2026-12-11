@@ -2959,14 +2959,16 @@ class Scm_Cookieconsent extends Module
     }
 
     /**
-     * Official GDPR module (psgdpr): Hook::exec('actionDeleteGDPRCustomer', [$data], $idModule) with $data a customer id
-     * as a string, ['email' => ...] or ['phone' => ...]. The module holds no personal data of its own, only the ledger rows
-     * of the customer's orders; the answer is a JSON string, true or an error text, as the GDPR module expects.
+     * Official GDPR module (psgdpr, CustomerService::deleteCustomerDataFromModules): Hook::exec('actionDeleteGDPRCustomer',
+     * [$data], $idModule) with $data a customer id as a string, ['email' => ...] or ['phone' => ...], so $params[0]. A direct
+     * call with the data itself (an e-mail, an id, or an array with id / id_customer / email) is accepted too.
+     * The module holds no personal data of its own, only the ledger rows of the customer's orders; the answer is a JSON
+     * string, true or an error text, as the GDPR module expects.
      */
     public function hookActionDeleteGDPRCustomer($params)
     {
         try {
-            $request     = is_array($params) && array_key_exists(0, $params) ? $params[0] : null;
+            $request     = is_array($params) && array_key_exists(0, $params) ? $params[0] : $params;
             $customerIds = $this->customerIdsOfGdprRequest($request);
             if ($this->purchaseLedger()->deleteForOrders($this->orderIdsOfCustomers($customerIds))) {
                 return json_encode(true);
@@ -3008,8 +3010,26 @@ class Scm_Cookieconsent extends Module
         if (is_array($request) && isset($request['phone']) && is_string($request['phone'])) {
             return $this->customerIdsWithPhone(trim($request['phone']));
         }
+        if (is_array($request)) {
+            return self::customerIdFrom($request, ['id_customer', 'id']);
+        }
         if ((is_string($request) || is_int($request)) && ctype_digit((string) $request)) {
             return [(int) $request];
+        }
+        if (is_string($request)) {
+            return $this->customerIdsWithEmail(trim($request));
+        }
+
+        return [];
+    }
+
+    /** @return int[] the first of $keys that holds a positive integer, as a one-element list */
+    private static function customerIdFrom(array $request, array $keys)
+    {
+        foreach ($keys as $key) {
+            if (isset($request[$key]) && (is_string($request[$key]) || is_int($request[$key])) && ctype_digit((string) $request[$key])) {
+                return [(int) $request[$key]];
+            }
         }
 
         return [];

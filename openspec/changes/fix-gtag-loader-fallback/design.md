@@ -28,6 +28,8 @@ Alternatives rejected:
 - Push `js`/`config` again after the fallback. gtag.js replays the queue; pushing again would double-send.
 - A timer or retry of the same id. Adds nondeterminism for a 404 that is permanent.
 - Fall back for external gtag.js or GTM. Not the module's request; an error handler on someone else's element is out of scope.
+- **D9. Root cause seen live (2026-12-11).** With the module's GA4 id cleared, the tag loaded with the Ads id sent GA4 hits for the same G- id: that G- id is combined into the Ads Google tag, and Google serves 404 when a combined G- id is used as the loader id. D7's docs add: a 404 G- id may still be live inside a combined tag; leave the module's GA4 field empty in that case, or GA4 is configured twice.
+- **D10. E2E library assertion (Q-1).** A checkout spans several page loads and each one requests gtag.js, so E1/E2 compare the library ids de-duplicated by first request (`libraryIds()`): E1 `[GA4, ADS]`, E2 `[GA4]`. The red proof of E1 on 2.4.1 is the missing Ads library and the Ads conversion ping (`googleadservices` with `oid` = order reference); the `conversionsFor` dataLayer check alone is not proof, because the push happens even when no library runs.
 
 ## Test contract
 
@@ -42,4 +44,6 @@ See `contract-tests.md` (unit scenarios U1-U9 in `tests/unit/gtag-loader-fallbac
 
 ## Questions
 
-(none open)
+| Id | Question | Asked by | Status | Answer | Date |
+|---|---|---|---|---|---|
+| Q-1 | E2E: exact gtag.js request list vs de-duplicated ids over a multi-page checkout | tester-gtag-fallback | answered (leader) | De-duplicate; the Ads conversion ping is the proof (D10) | 2026-12-11 |

@@ -506,9 +506,15 @@
     var GTAG_LIBRARY_URL = 'https://www.googletagmanager.com/gtag/js?id=';
     var gtagLibrary = { configuredIds: [], triedIds: [], failed: false };
 
-    function untriedConfiguredId() {
+    // A fallback must not load Google for an id whose own consent was withdrawn meanwhile.
+    function idStillAllowed(entry) {
+        return isGranted(currentPayload, entry.signal) || (!!GCM.cookieless && choiceMade);
+    }
+
+    function untriedAllowedConfiguredId() {
         for (var i = 0; i < gtagLibrary.configuredIds.length; i++) {
-            if (gtagLibrary.triedIds.indexOf(gtagLibrary.configuredIds[i]) === -1) { return gtagLibrary.configuredIds[i]; }
+            var entry = gtagLibrary.configuredIds[i];
+            if (gtagLibrary.triedIds.indexOf(entry.id) === -1 && idStillAllowed(entry)) { return entry.id; }
         }
         return '';
     }
@@ -519,13 +525,13 @@
         loadScript(GTAG_LIBRARY_URL + encodeURIComponent(id), function () { gtagLibraryRefused(id); });
     }
 
-    // After a withdrawal the failure is only logged: no new request without a grant.
+    // A failure is always logged; the next id is requested only while its own consent holds.
     function gtagLibraryRefused(id) {
         gtagLibrary.failed = true;
         if (window.console && window.console.warn) {
             window.console.warn('scm_cookieconsent: gtag.js failed for ' + id);
         }
-        var next = measurementAllowed(currentPayload) ? untriedConfiguredId() : '';
+        var next = untriedAllowedConfiguredId();
         if (next) { requestGtagLibrary(next); }
     }
 
@@ -609,7 +615,7 @@
             }
 
             var directTag = function (id, ownSignal) {
-                if (!externalGtag) { gtagLibrary.configuredIds.push(id); }
+                if (!externalGtag) { gtagLibrary.configuredIds.push({ id: id, signal: ownSignal }); }
                 if (!loaded.gtagjs) {
                     loaded.gtagjs = true;
                     if (!externalGtag) {

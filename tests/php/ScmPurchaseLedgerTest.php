@@ -407,6 +407,168 @@ final class ScmPurchaseLedgerTest extends TestCase
         $this->assertMatchesRegularExpression('/`paid_checks`\s+INT UNSIGNED NOT NULL DEFAULT 0/', $match[0]);
     }
 
+    /* harden-privacy-and-consent-register: D12 (retention, deletion by orders) and D13 (re-armed payment-check cap). */
+
+    public function testTheRetentionBatchIsOneThousandRowsAndTheRearmWindowIsTheTokenLifetime()
+    {
+        $this->assertSame(1000, ScmPurchaseLedger::PURGE_BATCH_SIZE);
+        $this->assertSame(900, ScmPurchaseLedger::PAID_CHECK_REARM_SECONDS);
+    }
+
+    public function rearmCutoffProvider()
+    {
+        return [
+            'same day' => ['2026-11-19 10:15:00', '2026-11-19 10:00:00'],
+            'across midnight' => ['2026-11-19 00:05:00', '2026-11-18 23:50:00'],
+            'across a year end' => ['2027-01-01 00:00:00', '2026-12-31 23:45:00'],
+        ];
+    }
+
+    /** @dataProvider rearmCutoffProvider */
+    public function testRecordViewRearmsOnlyWhenThePreviousViewIsOlderThanNineHundredSeconds($now, $cutoff)
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->recordView(12, 'REF', 7, $now);
+
+        $update = self::oneLine($sql->statements[1]);
+        $this->assertMatchesRegularExpression('/`?last_view_at`? ?< ?\'' . preg_quote($cutoff, '/') . '\'/', $update);
+        $this->assertContains($cutoff, $sql->quoted);
+    }
+
+    public function testRecordViewAssignsPaidChecksBeforeLastViewAt()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->recordView(12, 'REF', 7, self::NOW);
+
+        $update = $sql->statements[1];
+        $assignments = substr($update, strpos($update, ' SET '));
+        $this->assertStringContainsString('paid_checks', $assignments, 'the single UPDATE re-arms the cap');
+        $this->assertLessThan(
+            strrpos($assignments, 'last_view_at'),
+            strpos($assignments, 'paid_checks'),
+            'MySQL evaluates SET left to right: assigning last_view_at first would compare the new value and never re-arm'
+        );
+    }
+
+    public function testRecordViewDoesNotResetThePaidClaimOrTheFirstView()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->recordView(12, 'REF', 7, self::NOW);
+
+        $this->assertDoesNotMatchRegularExpression('/paid_emitted_at|emitted_at|first_view/i', $sql->statements[1]);
+    }
+
+    public function testRecordViewRunsExactlyTwoStatements()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->recordView(12, 'REF', 7, self::NOW);
+
+        $this->assertCount(2, $sql->statements);
+    }
+
+    public function testPurgeOlderThanIsOneBoundedDelete()
+    {
+        $sql = new FakeSqlExecutor([1000]);
+
+        $deleted = $this->ledger($sql)->purgeOlderThan('2026-08-21 10:15:00');
+
+        $this->assertSame(1000, $deleted);
+        $this->assertCount(1, $sql->statements);
+        $this->assertMatchesRegularExpression(
+            '/^DELETE FROM `?' . self::TABLE . '`? WHERE `?first_view_at`? ?< ?\'2026-08-21 10:15:00\' LIMIT 1000$/i',
+            self::oneLine($sql->statements[0])
+        );
+    }
+
+    public function purgeAffectedRowsProvider()
+    {
+        return [
+            'nothing old' => [0, 0],
+            'some' => [37, 37],
+            'a full batch' => [1000, 1000],
+        ];
+    }
+
+    /** @dataProvider purgeAffectedRowsProvider */
+    public function testPurgeOlderThanReturnsTheNumberOfDeletedRows($affected, $expected)
+    {
+        $this->assertSame($expected, $this->ledger(new FakeSqlExecutor([$affected]))->purgeOlderThan(self::NOW));
+    }
+
+    public function testPurgeOlderThanReturnsFalseWhenTheStatementFails()
+    {
+        $this->assertFalse($this->ledger(new FakeSqlExecutor([5], [false]))->purgeOlderThan(self::NOW));
+    }
+
+    public function testPurgeOlderThanQuotesTheCutoff()
+    {
+        $sql = new FakeSqlExecutor([0]);
+
+        $this->ledger($sql)->purgeOlderThan("2026-01-01' OR '1'='1");
+
+        $this->assertStringContainsString("'2026-01-01'' OR ''1''=''1'", $sql->statements[0]);
+        $this->assertStringContainsString('LIMIT 1000', $sql->statements[0]);
+    }
+
+    public function testPurgeOlderThanAgesByTheFirstViewNotTheLastView()
+    {
+        $sql = new FakeSqlExecutor([0]);
+
+        $this->ledger($sql)->purgeOlderThan(self::NOW);
+
+        $this->assertStringContainsString('first_view_at', $sql->statements[0]);
+        $this->assertStringNotContainsString('last_view_at', $sql->statements[0]);
+    }
+
+    public function testDeleteForOrdersWithNoIdsRunsNoSql()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->assertTrue($this->ledger($sql)->deleteForOrders([]));
+        $this->assertSame([], $sql->statements);
+    }
+
+    public function testDeleteForOrdersWithOnlyInvalidIdsRunsNoSql()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->deleteForOrders(['abc', 0, -4, null, '']);
+
+        $this->assertSame([], $sql->statements, 'a DELETE with an empty IN () list would be a syntax error, one with 0 deletes nothing');
+    }
+
+    public function testDeleteForOrdersDeletesExactlyTheGivenOrders()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $result = $this->ledger($sql)->deleteForOrders([12, '15', 12]);
+
+        $this->assertTrue($result);
+        $this->assertCount(1, $sql->statements);
+        $this->assertMatchesRegularExpression('/^DELETE FROM `?' . self::TABLE . '`? WHERE `?id_order`? IN ?\( ?12, ?15 ?\)$/i', self::oneLine($sql->statements[0]));
+    }
+
+    public function testDeleteForOrdersCastsEveryIdToInt()
+    {
+        $sql = new FakeSqlExecutor();
+
+        $this->ledger($sql)->deleteForOrders(['5; DROP TABLE x', '7 OR 1=1', 9]);
+
+        $statement = self::oneLine($sql->statements[0]);
+        $this->assertStringNotContainsString('DROP', $statement);
+        $this->assertStringNotContainsString('OR 1=1', $statement);
+        $this->assertMatchesRegularExpression('/IN ?\( ?5, ?7, ?9 ?\)$/', $statement);
+    }
+
+    public function testDeleteForOrdersReturnsFalseWhenTheStatementFails()
+    {
+        $this->assertFalse($this->ledger(new FakeSqlExecutor([], [false]))->deleteForOrders([3]));
+    }
+
     public function testLedgerIsFinal()
     {
         $this->assertTrue((new ReflectionClass(ScmPurchaseLedger::class))->isFinal());

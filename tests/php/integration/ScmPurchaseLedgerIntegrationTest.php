@@ -269,4 +269,107 @@ final class ScmPurchaseLedgerIntegrationTest extends TestCase
         $this->assertSame('2026-11-19 10:00:00', $row['emitted_at']);
         $this->assertSame('2026-11-19 12:00:00', $row['last_view_at']);
     }
+
+    /* harden-privacy-and-consent-register D12, D13: needs a real MariaDB (the SET is evaluated left to right). */
+
+    private function insertRow($idOrder, $firstViewAt, $lastViewAt, $paidChecks = 0)
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO ' . self::TABLE . ' (id_order, order_reference, first_view_at, first_view_state, last_view_at, paid_checks) VALUES (?, ?, ?, 2, ?, ?)'
+        );
+        $statement->execute([$idOrder, 'REF' . $idOrder, $firstViewAt, $lastViewAt, $paidChecks]);
+    }
+
+    public function viewGapProvider()
+    {
+        return [
+            'view 899 s after the last one keeps the count' => ['2026-11-19 10:00:01', 60, 60],
+            'view exactly 900 s after the last one keeps the count' => ['2026-11-19 10:00:00', 60, 60],
+            'view 901 s after the last one re-arms the cap' => ['2026-11-19 09:59:59', 60, 0],
+            'view a day later re-arms the cap' => ['2026-11-18 10:15:00', 17, 0],
+            'a first view with nothing counted stays zero' => ['2026-11-18 10:15:00', 0, 0],
+        ];
+    }
+
+    /** @dataProvider viewGapProvider */
+    public function testRecordViewRearmsThePaidCheckCapOnlyAfterNineHundredSeconds($previousView, $paidChecks, $expectedPaidChecks)
+    {
+        $this->insertRow(21, '2026-11-18 09:00:00', $previousView, $paidChecks);
+
+        $this->assertTrue($this->ledger->recordView(21, 'REF21', 2, '2026-11-19 10:15:00'));
+
+        $row = $this->row(21);
+        $this->assertSame($expectedPaidChecks, (int) $row['paid_checks']);
+        $this->assertSame('2026-11-19 10:15:00', $row['last_view_at'], 'the last view moves in every case');
+        $this->assertSame('2026-11-18 09:00:00', $row['first_view_at']);
+    }
+
+    public function testReloadsInsideTheWindowNeverResetTheCap()
+    {
+        $this->insertRow(22, '2026-11-19 10:00:00', '2026-11-19 10:00:00', 60);
+
+        foreach (['10:05:00', '10:10:00', '10:14:59', '10:29:59'] as $time) {
+            $this->ledger->recordView(22, 'REF22', 2, '2026-11-19 ' . $time);
+        }
+
+        $this->assertSame(60, (int) $this->row(22)['paid_checks'], 'every reload came less than 900 s after the one before');
+    }
+
+    public function testARearmedCapAllowsAFreshSixtyChecks()
+    {
+        $this->insertRow(23, '2026-11-19 09:00:00', '2026-11-19 09:05:00', 60);
+        $this->assertFalse($this->ledger->countPaidCheck(23, ScmPurchaseLedger::MAX_PAID_CHECKS), 'cap reached');
+
+        $this->ledger->recordView(23, 'REF23', 2, '2026-11-19 11:00:00');
+
+        $this->assertTrue($this->ledger->countPaidCheck(23, ScmPurchaseLedger::MAX_PAID_CHECKS));
+        $this->assertSame(1, (int) $this->row(23)['paid_checks']);
+    }
+
+    public function testPurgeDeletesOnlyRowsFirstViewedBeforeTheCutoff()
+    {
+        $this->insertRow(31, '2026-08-01 10:00:00', '2026-11-19 10:00:00');
+        $this->insertRow(32, '2026-08-21 10:14:59', '2026-08-21 10:14:59');
+        $this->insertRow(33, '2026-08-21 10:15:00', '2026-08-21 10:15:00');
+        $this->insertRow(34, '2026-11-19 10:00:00', '2026-11-19 10:00:00');
+
+        $deleted = $this->ledger->purgeOlderThan('2026-08-21 10:15:00');
+
+        $this->assertSame(2, $deleted);
+        $this->assertNull($this->ledger->find(31), 'aged by the first view, even though it was viewed again later');
+        $this->assertNull($this->ledger->find(32));
+        $this->assertNotNull($this->ledger->find(33), 'the cutoff itself is kept');
+        $this->assertNotNull($this->ledger->find(34));
+    }
+
+    public function testPurgeStopsAfterOneThousandRows()
+    {
+        $this->pdo->exec('INSERT INTO ' . self::TABLE . ' (id_order, order_reference, first_view_at, first_view_state, last_view_at) SELECT seq, CONCAT("R", seq), "2026-01-01 00:00:00", 2, "2026-01-01 00:00:00" FROM seq_1_to_1200');
+
+        $this->assertSame(1000, $this->ledger->purgeOlderThan('2026-06-01 00:00:00'));
+        $this->assertSame(200, $this->rowCount());
+        $this->assertSame(200, $this->ledger->purgeOlderThan('2026-06-01 00:00:00'), 'the next run drains the rest');
+        $this->assertSame(0, $this->rowCount());
+    }
+
+    public function testDeleteForOrdersDeletesOnlyTheGivenOrders()
+    {
+        $this->insertRow(41, '2026-11-19 10:00:00', '2026-11-19 10:00:00');
+        $this->insertRow(42, '2026-11-19 10:00:00', '2026-11-19 10:00:00');
+        $this->insertRow(43, '2026-11-19 10:00:00', '2026-11-19 10:00:00');
+
+        $this->assertTrue($this->ledger->deleteForOrders([41, '43']));
+
+        $this->assertNull($this->ledger->find(41));
+        $this->assertNotNull($this->ledger->find(42), 'another customer\'s order stays');
+        $this->assertNull($this->ledger->find(43));
+    }
+
+    public function testDeleteForOrdersWithNoOrdersDeletesNothing()
+    {
+        $this->insertRow(44, '2026-11-19 10:00:00', '2026-11-19 10:00:00');
+
+        $this->assertTrue($this->ledger->deleteForOrders([]));
+        $this->assertSame(1, $this->rowCount());
+    }
 }

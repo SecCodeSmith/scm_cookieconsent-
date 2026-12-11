@@ -49,5 +49,9 @@ See `contract-tests.md` (unit scenarios U1-U9 in `tests/unit/gtag-loader-fallbac
 | Id | Question | Asked by | Status | Answer | Date |
 |---|---|---|---|---|---|
 | Q-1 | E2E: exact gtag.js request list vs de-duplicated ids over a multi-page checkout | tester-gtag-fallback | answered (leader) | De-duplicate; the Ads conversion ping is the proof (D10) | 2026-12-11 |
+| Q-2 | 2.4.2 scope after the full scan (5 pre-existing mediums) | leader (full scan) | answered (owner) | All mediums go into 2.4.2 (new change harden-privacy-and-consent-register) | 2026-12-11 |
+| Q-3 | Ads customer id in public git history | red-team-secrets | answered (owner) | Accept; owner enables 2-step verification on the Ads account; no history rewrite | 2026-12-11 |
+| Q-4 | Live PrestaShop version | security-researcher-deps | answered (owner) | Older 9.x; owner to upgrade to 9.2.1 (2.4.2 verified on 9.2.1) | 2026-12-11 |
+| Q-5 | C:	mp writable by all authenticated users | red-team-local | answered (owner) | Accept: single-user PC | 2026-12-11 |
 
 Test-change approvals: 004e671 (friction-errors F8 setup drops the bootstrap's DOMContentLoaded registration before deleting SCM_GCM, so jsdom prints no TypeError; assertions unchanged) approved by the leader 2026-12-11. 0c32c77 (same F8 setup, now drops only DOMContentLoaded registrations made while the bootstrap is evaluated; load.js forwards unexpected console.warn; assertions unchanged) approved by the leader 2026-12-11.

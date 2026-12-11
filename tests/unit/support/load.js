@@ -220,6 +220,8 @@ function loadStorefront(opts = {}) {
   if (consentCookie !== null) {
     document.cookie = 'scm_consent=' + encodeURIComponent(consentCookie) + '; path=/';
   }
+  const warned = [];
+  window.console.warn = (...args) => { warned.push(args.join(' ')); };
   if (typeof opts.beforeLoad === 'function') { opts.beforeLoad(window); }
 
   window.eval(readBootstrap(bootstrapKind));
@@ -244,6 +246,14 @@ function loadStorefront(opts = {}) {
     injectedScripts() {
       return Array.from(document.querySelectorAll('script[src]')).map((s) => s.getAttribute('src'));
     },
+    // jsdom never fetches an injected script: a load failure is simulated by dispatching `error` on the first match.
+    failScript(srcSubstring) {
+      const script = Array.from(document.querySelectorAll('script[src]'))
+        .find((s) => s.getAttribute('src').includes(srcSubstring));
+      if (!script) { throw new Error('no <script src> includes ' + srcSubstring); }
+      script.dispatchEvent(new window.Event('error'));
+    },
+    warnings() { return warned.slice(); },
     emit(name, payload) { window.prestashop.emit(name, payload); },
     ready() {
       readyState = 'interactive';

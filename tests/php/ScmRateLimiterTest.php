@@ -196,4 +196,133 @@ final class ScmRateLimiterTest extends TestCase
             'the global upsert fails' => [[true, false]],
         ];
     }
+
+    // ---- harden-privacy-and-consent-register D6: the split API ----
+
+    public function testAllowKnownVisitorTouchesOnlyTheClientBucket()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1']];
+
+        $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+
+        $lines = self::lines($sql);
+        $this->assertCount(2, $lines);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[0]);
+        $this->assertStringContainsString("`bucket_key` = '" . self::CLIENT . "'", $lines[1]);
+        foreach ($lines as $line) {
+            $this->assertStringNotContainsString("'*'", $line);
+            $this->assertStringNotContainsString('DELETE', $line);
+        }
+    }
+
+    public function testAKnownVisitorIsNeverRefusedByTheGlobalBucketEvenWhenItIsFull()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        // Only the client row is read; a full global bucket (601 hits) is never even looked at.
+        $sql->fetchRowScript = [['hits' => '3'], ['hits' => '601']];
+
+        $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+    }
+
+    public function testAKnownVisitorIsStillRefusedAboveThePerClientLimit()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '10']];
+        $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '11']];
+        $this->assertFalse($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+    }
+
+    public function testANewVisitorIsRefusedWhenTheGlobalBucketIsFull()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '601']];
+
+        $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
+    }
+
+    public function testARefusedNewVisitorClientDoesNotTouchTheGlobalBucket()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '11']];
+
+        $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
+        $this->assertCount(2, $sql->statements);
+        foreach ($sql->statements as $statement) {
+            $this->assertStringNotContainsString("'*'", $statement);
+        }
+    }
+
+    public function testAllowKnownVisitorRunsNoDelete()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1']];
+        $this->limiter($sql)->allowKnownVisitor(self::CLIENT);
+
+        foreach (self::lines($sql) as $line) {
+            $this->assertStringNotContainsString('DELETE', $line);
+        }
+    }
+
+    /** @dataProvider malformedKeyProvider */
+    public function testAllowKnownVisitorRejectsAMalformedClientKeyBeforeAnySql($key)
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->limiter($sql)->allowKnownVisitor($key);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function testAllowKnownVisitorThrowsWhenTheUpsertFails()
+    {
+        $sql = new FakeRowsSqlExecutor([], [false]);
+
+        $this->expectException(RuntimeException::class);
+        $this->limiter($sql)->allowKnownVisitor(self::CLIENT);
+    }
+
+    // ---- D9: the cleanup is a separate, bounded job ----
+
+    public function testPurgeStaleDeletesMinuteBucketsOlderThanOneHourAndDayBucketsOlderThanTwoDays()
+    {
+        date_default_timezone_set('UTC');
+        $sql = new FakeRowsSqlExecutor();
+        $this->limiter($sql)->purgeStale();
+
+        $lines = self::lines($sql);
+        $this->assertCount(2, $lines);
+        foreach ($lines as $line) {
+            $this->assertStringStartsWith('DELETE FROM `' . self::TABLE . '` WHERE ', $line);
+        }
+
+        $oneHourAgo = self::WINDOW_START - 3600;
+        $dayCutoff  = 'day:' . date('Y-m-d', self::WINDOW_START - 2 * 86400);
+        $minute     = array_values(array_filter($lines, function ($line) use ($oneHourAgo) {
+            return strpos($line, '`window_start` < ' . $oneHourAgo) !== false;
+        }));
+        $day        = array_values(array_filter($lines, function ($line) use ($dayCutoff) {
+            return strpos($line, "'" . $dayCutoff . "'") !== false;
+        }));
+
+        $this->assertCount(1, $minute, 'one statement for minute buckets older than 1 hour');
+        $this->assertCount(1, $day, 'one statement for day buckets older than 2 days');
+        // Day rows carry window_start 0, so the minute statement must leave the day: keys alone.
+        $this->assertStringContainsString('day:', $minute[0]);
+        $this->assertStringContainsString('`bucket_key`', $day[0]);
+    }
+
+    public function testPurgeStaleThrowsWhenAStatementFails()
+    {
+        $sql = new FakeRowsSqlExecutor([], [true, false]);
+
+        $this->expectException(RuntimeException::class);
+        $this->limiter($sql)->purgeStale();
+    }
 }

@@ -607,4 +607,210 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertSame(366, ScmConsentRecordStore::MAX_EXPORT_DAYS);
         $this->assertSame(100000, ScmConsentRecordStore::MAX_EXPORT_ROWS);
     }
+
+    // ---- harden-privacy-and-consent-register ----
+    //
+    // Signatures assumed (the design names the behaviours, not the parameter lists):
+    //  - hasRecordsFor($consentId, $idShop): bool, one SELECT ... LIMIT 1 through fetchRow(); malformed id -> InvalidArgumentException;
+    //  - existsIdentical($idShop, $consentId, $action, array $grantedKeys, $bannerVersion): bool, one SELECT ... LIMIT 1 through
+    //    fetchRow() for a row of this id, action, granted list (sorted, comma joined) and banner version recorded at or after
+    //    now - DUPLICATE_WINDOW_SECONDS (600);
+    //  - listBetween() reads keyset batches of EXPORT_BATCH_SIZE (5000): `id_record` > <last id of the batch before>; more rows than
+    //    MAX_EXPORT_ROWS throws an Exception whose message names the first date that did not fit (Y-m-d).
+
+    public function testHasRecordsForIsTrueWhenARowComes()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['1' => '1']];
+
+        $this->assertTrue($this->store($sql)->hasRecordsFor(self::CONSENT_ID, 2));
+    }
+
+    public function testHasRecordsForIsFalseWhenNoRowComes()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null];
+
+        $this->assertFalse($this->store($sql)->hasRecordsFor(self::CONSENT_ID, 2));
+    }
+
+    public function testHasRecordsForAsksForOneRowOfThisIdAndShop()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null];
+        $this->store($sql)->hasRecordsFor(self::CONSENT_ID, 2);
+
+        $this->assertCount(1, $sql->statements);
+        $statement = self::oneLine($sql->statements[0]);
+        $this->assertStringStartsWith('SELECT ', $statement);
+        $this->assertStringContainsString('FROM `' . self::TABLE . '`', $statement);
+        $this->assertStringContainsString('`id_shop` = 2', $statement);
+        $this->assertStringContainsString("`consent_id` = '" . self::CONSENT_ID . "'", $statement);
+        $this->assertStringEndsWith('LIMIT 1', $statement);
+    }
+
+    /** @dataProvider malformedIdProvider */
+    public function testHasRecordsForRejectsAMalformedIdBeforeAnySql($consentId)
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->store($sql)->hasRecordsFor($consentId, 1);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function malformedIdProvider()
+    {
+        return [
+            'empty' => [''],
+            'upper case' => [strtoupper(self::CONSENT_ID)],
+            'the signed wire form, never stored' => [self::CONSENT_ID . '.' . self::CONSENT_ID],
+            'sql' => ["' OR '1'='1"],
+            'null' => [null],
+        ];
+    }
+
+    public function testTheDuplicateWindowIsTenMinutes()
+    {
+        $this->assertSame(600, ScmConsentRecordStore::DUPLICATE_WINDOW_SECONDS);
+    }
+
+    public function testExistsIdenticalLooksBackExactlySixHundredSeconds()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null];
+        $this->store($sql)->existsIdentical(2, self::CONSENT_ID, 'save_selection', [4, 3], self::VERSION);
+
+        $statement = self::oneLine($sql->statements[0]);
+        // A record 599 s old is at or after the cut-off (duplicate), one 601 s old is before it (stored).
+        $cutoff = date('Y-m-d H:i:s', self::NOW - 600);
+        $this->assertMatchesRegularExpression("/`recorded_at` >=? '" . preg_quote($cutoff, '/') . "'/", $statement);
+        $this->assertStringContainsString('`id_shop` = 2', $statement);
+        $this->assertStringContainsString("`consent_id` = '" . self::CONSENT_ID . "'", $statement);
+        $this->assertStringContainsString("`action` = 'save_selection'", $statement);
+        $this->assertStringContainsString("`granted` = '3,4'", $statement);
+        $this->assertStringContainsString("`banner_version` = '" . self::VERSION . "'", $statement);
+        $this->assertStringEndsWith('LIMIT 1', $statement);
+    }
+
+    public function testExistsIdenticalAnswersFromTheRow()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['1' => '1'], null];
+        $store = $this->store($sql);
+
+        $this->assertTrue($store->existsIdentical(1, self::CONSENT_ID, 'reject_optional', [], self::VERSION));
+        $this->assertFalse($store->existsIdentical(1, self::CONSENT_ID, 'reject_optional', [], self::VERSION));
+    }
+
+    public function testExistsIdenticalMovesWithTheClock()
+    {
+        $this->now = self::NOW + 3600;
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null];
+        $this->store($sql)->existsIdentical(1, self::CONSENT_ID, 'reject_optional', [], self::VERSION);
+
+        $this->assertStringContainsString(date('Y-m-d H:i:s', self::NOW + 3000), $sql->statements[0]);
+    }
+
+    /** @dataProvider badExistsIdenticalProvider */
+    public function testExistsIdenticalRejectsBadInputBeforeAnySql($consentId, $action, array $granted, $version)
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->store($sql)->existsIdentical(1, $consentId, $action, $granted, $version);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function badExistsIdenticalProvider()
+    {
+        return [
+            'bad id' => ['xyz', 'accept_all', [2], self::VERSION],
+            'bad action' => [self::CONSENT_ID, 'accept_some', [2], self::VERSION],
+            'bad version' => [self::CONSENT_ID, 'accept_all', [2], 'zz'],
+            'bad granted key' => [self::CONSENT_ID, 'accept_all', ['2'], self::VERSION],
+        ];
+    }
+
+    private static function exportRows($firstId, $count, $recordedAt)
+    {
+        $rows = [];
+        for ($id = $firstId; $id < $firstId + $count; $id++) {
+            $rows[] = ['id_record' => (string) $id, 'consent_id' => self::CONSENT_ID, 'recorded_at' => $recordedAt,
+                'action' => 'reject_optional', 'granted' => '', 'banner_version' => self::VERSION];
+        }
+
+        return $rows;
+    }
+
+    public function testTheExportReadsInKeysetBatchesOf5000AndJoinsThem()
+    {
+        $this->assertSame(5000, ScmConsentRecordStore::EXPORT_BATCH_SIZE);
+
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchAllScript = [
+            self::exportRows(1, 5000, '2026-11-02 10:00:00'),
+            self::exportRows(5001, 3, '2026-11-03 10:00:00'),
+        ];
+        $rows = $this->store($sql)->listBetween(1, '2026-11-01', '2026-11-30');
+
+        $this->assertCount(5003, $rows);
+        $this->assertSame('1', $rows[0]['id_record']);
+        $this->assertSame('5003', $rows[5002]['id_record']);
+
+        $lines = self::allLines($sql);
+        $this->assertCount(2, $lines, 'a short second batch ends the loop');
+        $this->assertStringEndsWith('LIMIT 5000', $lines[0]);
+        $this->assertStringNotContainsString('`id_record` >', $lines[0]);
+        $this->assertStringContainsString('`id_record` > 5000', $lines[1]);
+        $this->assertStringEndsWith('LIMIT 5000', $lines[1]);
+        $this->assertStringContainsString('ORDER BY `id_record` ASC', $lines[1]);
+    }
+
+    public function testTheExportOfExactlyTheGuardSizeIsComplete()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        for ($batch = 0; $batch < 20; $batch++) {
+            $sql->fetchAllScript[] = self::exportRows($batch * 5000 + 1, 5000, '2026-11-02 10:00:00');
+        }
+        $sql->fetchAllScript[] = [];
+
+        $this->assertCount(ScmConsentRecordStore::MAX_EXPORT_ROWS, $this->store($sql)->listBetween(1, '2026-11-01', '2026-11-30'));
+    }
+
+    public function testMoreRowsThanTheGuardIsAnErrorNamingTheFirstDateThatDidNotFit()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        for ($batch = 0; $batch < 20; $batch++) {
+            $sql->fetchAllScript[] = self::exportRows($batch * 5000 + 1, 5000, '2026-11-05 10:00:00');
+        }
+        $sql->fetchAllScript[] = self::exportRows(100001, 5000, '2026-11-07 08:30:00');
+
+        try {
+            $this->store($sql)->listBetween(1, '2026-11-01', '2026-11-30');
+            $this->fail('an Exception naming the date was expected, never a partial list');
+        } catch (InvalidArgumentException $e) {
+            $this->fail('the over-guard error is not a bad-argument error');
+        } catch (Exception $e) {
+            $this->assertStringContainsString('2026-11-07', $e->getMessage());
+        }
+    }
+
+    public function testThePurgeJobTakesAnAtomicLockAndReleasesItInFinally()
+    {
+        $source = file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+        $start  = strpos($source, 'function purgeConsentRecordsWhenDue');
+        $this->assertNotFalse($start);
+        $method = substr($source, $start, 3000);
+
+        $this->assertStringContainsString("GET_LOCK('scm_cookie_purge', 0)", $method);
+        $this->assertMatchesRegularExpression('/finally\s*\{[^}]*RELEASE_LOCK/s', $method);
+    }
 }

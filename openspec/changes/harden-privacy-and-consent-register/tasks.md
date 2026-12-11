@@ -63,6 +63,7 @@ S4 phase A (4.1) -> S1 and S2 in parallel -> S3 after S2 is green (`scm_cookieco
 Reserved for findings that arrive after this plan; each gets a stream, a test and a verify line before it is worked.
 
 - [ ] 7.1 (open placeholder) items from `auditor-*` still arriving.
+- [ ] 7.2 S1: `strict-origin` referrer policy on URL-secret pages (reviewer F1 follow-up, GTM tags read the raw referrer). Tester: unit test that the bootstrap adds the meta tag on a URL-secret page and not on a product page; e2e assertion in spec 19 that the next page's `document.referrer` has no query. Implementer: add the meta element from the bootstrap on those pages. Verify: unit + spec 19 green.
 
 ## 8. Release
 

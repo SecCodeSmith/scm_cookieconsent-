@@ -16,10 +16,7 @@ if (!defined('_PS_VERSION_')) {
 
 class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontController
 {
-    const STATUS_PENDING = 'pending';
-    const STATUS_PAID    = 'paid';
-    const STATUS_DONE    = 'done';
-    const STATUS_STOP    = 'stop';
+    const STATUS_STOP    = ScmPaymentStatusDecision::STOP;
     const STATUS_ERROR   = 'error';
 
     const HTTP_OK                 = 200;
@@ -53,7 +50,7 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
     {
         try {
             $this->answerForOrder($this->idOrder);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: payment status failed (' . get_class($e) . ')', 3);
             $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_STOP]);
         }
@@ -90,27 +87,36 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
             $this->forbidden();
         }
 
-        if (!$this->module->sendsPaymentCompleteConversion() || Scm_Cookieconsent::orderPredatesEmissionStart($order)) {
-            $this->answer(self::STATUS_STOP);
+        $answer = ScmPaymentStatusDecision::decide([
+            'token_valid'          => true,
+            'ledger_row_exists'    => true,
+            'sending'              => $this->module->sendsPaymentCompleteConversion(),
+            'window'               => ScmPurchaseEmission::window((string) $order->date_add, $this->module->emissionStart(), date(Scm_Cookieconsent::DATE_TIME_FORMAT)),
+            'paid_already_emitted' => !empty($row['paid_emitted_at']),
+            'state_allowed'        => $this->module->purchaseStateGate()->allows((int) $order->current_state),
+            'has_been_paid'        => (bool) $order->hasBeenPaid(),
+        ], function () use ($ledger, $idOrder) {
+            return $ledger->countPaidCheck($idOrder, ScmPurchaseLedger::MAX_PAID_CHECKS);
+        });
+
+        $this->sendAnswer($answer, $order, $row);
+    }
+
+    private function sendAnswer($answer, Order $order, array $ledgerRow)
+    {
+        if ($answer === ScmPaymentStatusDecision::FORBIDDEN) {
+            $this->forbidden();
         }
-        if (!$ledger->countPaidCheck($idOrder, ScmPurchaseLedger::MAX_PAID_CHECKS)) {
-            $this->answer(self::STATUS_STOP);
-        }
-        if (!empty($row['paid_emitted_at'])) {
-            $this->answer(self::STATUS_DONE);
-        }
-        if (!$this->module->purchaseStateGate()->allows((int) $order->current_state)) {
-            $this->answer(self::STATUS_STOP);
-        }
-        if (!$order->hasBeenPaid()) {
-            $this->answer(self::STATUS_PENDING);
-        }
-        $conversion = $this->conversionOf($order, $row);
-        if (!$ledger->claimPaid($idOrder, date(Scm_Cookieconsent::DATE_TIME_FORMAT))) {
-            $this->answer(self::STATUS_DONE);
+        if ($answer !== ScmPaymentStatusDecision::PAID) {
+            $this->answer($answer);
         }
 
-        $this->answer(self::STATUS_PAID, ['conversion' => $conversion]);
+        $conversion = $this->conversionOf($order, $ledgerRow);
+        if (!$this->module->purchaseLedger()->claimPaid((int) $order->id, date(Scm_Cookieconsent::DATE_TIME_FORMAT))) {
+            $this->answer(ScmPaymentStatusDecision::DONE);
+        }
+
+        $this->answer(ScmPaymentStatusDecision::PAID, ['conversion' => $conversion]);
     }
 
     /** The basis recorded when the purchase was claimed, so the paid conversion equals purchase.value even if the setting changed since. */

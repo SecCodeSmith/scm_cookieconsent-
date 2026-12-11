@@ -78,7 +78,7 @@ const fillGlobalBucket = () => sql(
 );
 
 // Per-client minute rows go; the shop-wide day row, the new-visitor global and the per-id day rows (cid:) stay.
-const forgetEveryClient = () => sql(`DELETE FROM ${RATE_TABLE} WHERE bucket_key <> '*' AND bucket_key NOT LIKE 'day:%' AND bucket_key NOT LIKE 'cid:%'`);
+const forgetEveryClient = () => sql(`DELETE FROM ${RATE_TABLE} WHERE bucket_key <> '*' AND bucket_key NOT LIKE 'day:%' AND bucket_key NOT LIKE 'cid:%' AND bucket_key <> 'known'`);
 
 const setConfig = (name, value) => {
   if (configValue(name) === null) {
@@ -442,6 +442,70 @@ test.describe('Consent register integrity', () => {
 
     expect(response.status()).toBe(200);
     expect((await response.json()).consent_id).toBe(signed);
+  });
+
+  // harden-privacy-and-consent-register D34 (S2 H1 re-check): the 3000/min ceiling of known visitors (rate row 'known') counts STORED
+  // records only. Junk bodies with one valid id (invalid, disagreeing, duplicate, refused by the per-id cap) used to take a unit each,
+  // so a few hundred networks could keep the ceiling full and every real returning visitor got 429.
+  const knownUnits = () => Number(sql(`SELECT IFNULL(SUM(hits), 0) FROM ${RATE_TABLE} WHERE bucket_key='known'`)[0][0]);
+  const fillKnownCeiling = () => sql(
+    `INSERT INTO ${RATE_TABLE} (bucket_key, window_start, hits) VALUES ('known', ${currentWindowStart()}, 3000) `
+    + 'ON DUPLICATE KEY UPDATE hits = 3000'
+  );
+
+  test('E-R11 junk bodies, duplicates and per-id-capped records take no unit of the known ceiling; a stored record takes one', async ({ page }) => {
+    await waitForSafeSecond();
+    const signed = await issuedId(page, { granted: [3] });
+    const before = knownUnits();
+
+    forgetEveryClient();
+    const invalid = await send(page, endpoint.url, validBody('ffffffffffffffff', { consent_id: signed }));
+    forgetEveryClient();
+    const disagreeing = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, action: 'reject_optional', granted: [3] }));
+    forgetEveryClient();
+    const duplicate = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: [3] }));
+    expect([invalid.status(), disagreeing.status(), duplicate.status()]).toEqual([400, 400, 200]);
+    expect(knownUnits(), 'junk and a duplicate took no unit').toBe(before);
+
+    forgetEveryClient();
+    const stored = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: [4] }));
+    expect(stored.status()).toBe(200);
+    expect(knownUnits(), 'a stored record takes exactly one').toBe(before + 1);
+  });
+
+  test('E-R11 a record refused by the per-id cap takes no unit of the known ceiling', async ({ page }) => {
+    await waitForSafeSecond();
+    const signed = await issuedId(page, { granted: [3] });
+    for (let record = 1; record < 10; record += 1) {
+      forgetEveryClient();
+      expect((await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: OPTIONAL_SUBSETS[record] }))).status()).toBe(200);
+    }
+    const before = knownUnits();
+
+    forgetEveryClient();
+    const capped = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: OPTIONAL_SUBSETS[10] }));
+
+    expect(capped.status()).toBe(429);
+    expect(knownUnits(), 'the refused record took no unit').toBe(before);
+  });
+
+  test('E-R11 with the known ceiling full, junk still gets its own answer and the next stored known record gets 429', async ({ page }) => {
+    await waitForSafeSecond();
+    const signed = await issuedId(page, { granted: [3] });
+    fillKnownCeiling();
+
+    forgetEveryClient();
+    const invalid = await send(page, endpoint.url, validBody('ffffffffffffffff', { consent_id: signed }));
+    forgetEveryClient();
+    const duplicate = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: [3] }));
+    forgetEveryClient();
+    const stored = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed, granted: [4] }));
+
+    expect(invalid.status(), 'junk is a 400, not a 429').toBe(400);
+    expect(duplicate.status(), 'a duplicate is still answered').toBe(200);
+    expect(stored.status(), 'the next stored known record meets the ceiling').toBe(429);
+    expect(stored.headers()['retry-after']).toBe('60');
+    expect(countOf(idPart(signed)), 'nothing was stored past the ceiling').toBe(1);
   });
 
   // harden-privacy-and-consent-register D28 (S2 H1): a valid signed id is not a free pass. One id, rotated over many networks, used to

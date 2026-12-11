@@ -116,6 +116,19 @@ final class ScmConsentRecordDecisionTest extends TestCase
             'the client limit beats everything for a known visitor' => [429, $known + ['clientAllowed' => false, 'knownGlobalAllowed' => true]],
             'new, the known ceiling is irrelevant' => [null, ['knownGlobalAllowed' => false]],
             'new, the per-id cap is irrelevant' => [null, ['perIdAllowed' => false]],
+            // harden-privacy-and-consent-register D34 (S2 H1 re-check): the known ceiling counts STORED records only, so it is asked
+            // after validation, the action/granted agreement, the duplicate check and the per-id cap. New fact duplicateRecord (default
+            // false): an identical record is answered normally and stores nothing, so no cap can refuse it.
+            'known, a bad banner version beats the full ceiling (junk takes no unit)' => [400, $known + ['knownGlobalAllowed' => false, 'bannerVersionKnown' => false]],
+            'known, a bad whitelist beats the full ceiling' => [400, $known + ['knownGlobalAllowed' => false, 'grantedKeysWhitelisted' => false]],
+            'known, action/granted disagreement beats the full ceiling' => [400, $known + ['knownGlobalAllowed' => false, 'action' => 'reject_optional', 'grantedKeys' => [3]]],
+            'known, a duplicate is answered even when the ceiling is full' => [null, $known + ['knownGlobalAllowed' => false, 'duplicateRecord' => true]],
+            'known, a duplicate is answered even when the per-id cap is spent' => [null, $known + ['perIdAllowed' => false, 'duplicateRecord' => true]],
+            'known, a duplicate with a bad version is still a 400' => [400, $known + ['duplicateRecord' => true, 'bannerVersionKnown' => false]],
+            'known, a duplicate does not escape the client limit' => [429, $known + ['duplicateRecord' => true, 'clientAllowed' => false]],
+            'known, a stored record at the full ceiling is refused' => [429, $known + ['knownGlobalAllowed' => false, 'duplicateRecord' => false]],
+            'known, the per-id cap and the full ceiling together' => [429, $known + ['perIdAllowed' => false, 'knownGlobalAllowed' => false]],
+            'new, a duplicate flag changes nothing' => [null, ['duplicateRecord' => true]],
             'new, the per-client new-id cap is spent' => [429, ['clientNewIdAllowed' => false]],
             'known, the per-client new-id cap is irrelevant' => [null, $known + ['clientNewIdAllowed' => false]],
             'new, the per-client cap is spent and the shop budget too' => [429, ['clientNewIdAllowed' => false, 'dailyBudgetAllowed' => false]],

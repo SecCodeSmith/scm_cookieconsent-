@@ -69,6 +69,12 @@ function shopNow() {
   return new Date().toLocaleString('sv-SE', { timeZone: shopTimeZone, hour12: false });
 }
 
+/** The shop-time-zone clock `seconds` ago, as the module writes recorded_at (PHP date() with PS_TIMEZONE, not the database clock). */
+function shopTimeSecondsAgo(seconds) {
+  const [[shopTimeZone]] = sql("SELECT value FROM ps_configuration WHERE name='PS_TIMEZONE' LIMIT 1");
+  return new Date(Date.now() - seconds * 1000).toLocaleString('sv-SE', { timeZone: shopTimeZone, hour12: false });
+}
+
 /** The daily budget row key: the shop-time-zone date, like the module's daily client key. */
 const todayBucketKey = () => 'day:' + shopNow().slice(0, 10);
 
@@ -303,7 +309,7 @@ test.describe('Consent register integrity', () => {
 
   test('E-R6 an identical record older than ten minutes (620 s) is stored again', async ({ page }) => {
     const signed = await issuedId(page);
-    sql(`UPDATE ${RECORD_TABLE} SET recorded_at = DATE_SUB(NOW(), INTERVAL 620 SECOND) WHERE consent_id='${esc(idPart(signed))}'`);
+    sql(`UPDATE ${RECORD_TABLE} SET recorded_at = '${shopTimeSecondsAgo(620)}' WHERE consent_id='${esc(idPart(signed))}'`);
 
     const later = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed }));
 
@@ -313,7 +319,7 @@ test.describe('Consent register integrity', () => {
 
   test('E-R6 an identical record 570 seconds old is still a duplicate', async ({ page }) => {
     const signed = await issuedId(page);
-    sql(`UPDATE ${RECORD_TABLE} SET recorded_at = DATE_SUB(NOW(), INTERVAL 570 SECOND) WHERE consent_id='${esc(idPart(signed))}'`);
+    sql(`UPDATE ${RECORD_TABLE} SET recorded_at = '${shopTimeSecondsAgo(570)}' WHERE consent_id='${esc(idPart(signed))}'`);
 
     const later = await send(page, endpoint.url, validBody(endpoint.version, { consent_id: signed }));
 

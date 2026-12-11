@@ -198,7 +198,7 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertStringContainsString('`id_shop` = 3', $statement);
         $this->assertStringContainsString("`recorded_at` >= '2026-11-01 00:00:00' AND `recorded_at` <= '2026-11-30 23:59:59'", $statement);
         $this->assertStringContainsString('ORDER BY `recorded_at` ASC, `id_record` ASC', $statement);
-        $this->assertStringEndsWith('LIMIT 100000', $statement);
+        $this->assertStringEndsWith('LIMIT 5000', $statement);
     }
 
     public function testListBetweenReturnsTheRows()
@@ -501,12 +501,12 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertCount(2, $sql->statements);
     }
 
-    public function testPurgeExpiredStopsAfter20Batches()
+    public function testPurgeExpiredStopsAfter2Batches()
     {
         $sql = new FakeRowsSqlExecutor(array_fill(0, 25, 1000));
 
-        $this->assertSame(20000, $this->store($sql)->purgeExpired(1, 24));
-        $this->assertCount(20, $sql->statements);
+        $this->assertSame(2000, $this->store($sql)->purgeExpired(1, 24));
+        $this->assertCount(2, $sql->statements);
     }
 
     public function testPurgeExpiredUsesTheCutoffOfNMonthsBeforeTheClock()
@@ -599,7 +599,7 @@ final class ScmConsentRecordStoreTest extends TestCase
     {
         $this->assertSame(['accept_all', 'reject_optional', 'save_selection'], ScmConsentRecordStore::ACTIONS);
         $this->assertSame(1000, ScmConsentRecordStore::PURGE_BATCH_SIZE);
-        $this->assertSame(20, ScmConsentRecordStore::MAX_PURGE_BATCHES_PER_RUN);
+        $this->assertSame(2, ScmConsentRecordStore::MAX_PURGE_BATCHES_PER_RUN);
         $this->assertSame(3600, ScmConsentRecordStore::PURGE_INTERVAL_SECONDS);
         $this->assertSame(13, ScmConsentRecordStore::MIN_RETENTION_MONTHS);
         $this->assertSame(72, ScmConsentRecordStore::MAX_RETENTION_MONTHS);

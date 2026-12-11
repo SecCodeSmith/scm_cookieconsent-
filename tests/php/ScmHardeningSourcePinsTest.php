@@ -131,6 +131,7 @@ final class ScmHardeningSourcePinsTest extends TestCase
 
         $this->assertDoesNotMatchRegularExpression('/hasKey\(/', $upgrade, 'the configuration cache makes hasKey unreliable inside an upgrade');
         $this->assertMatchesRegularExpression('/getIdByName\(|SELECT [^;]*configuration/i', $upgrade);
+        $this->assertMatchesRegularExpression('/CONSENT_ID_SECRET/', $upgrade, 'the consent-id secret of design D5 is created for upgraded shops');
         $this->assertMatchesRegularExpression('/random_bytes\(|Scm_Cookieconsent::\w*[Ss]ecret\w*\(/', $upgrade, 'a random secret, never a constant');
     }
 

@@ -29,6 +29,9 @@ const TAGS = { gtmId: '', ga4Id: GA4_ID, adsId: ADS_ID };
 const REFERRER = 'https://other.example/path?token=X';
 const ORDER_URL = 'https://shop.test/index.php?controller=order-confirmation&id_order=9&key=SECRETKEY&gclid=ABC&utm_source=g&token=T';
 const CLEAN_URL = 'https://shop.test/index.php?gclid=ABC&utm_source=g';
+// Granted configs (harden-privacy-and-consent-register D1): the order-confirmation style address keeps only the click parameters, the referrer loses its token.
+const GRANTED_URL = CLEAN_URL;
+const GRANTED_REFERRER = 'https://other.example/path';
 
 function pageAt(bootstrap, url, cookieless) {
   return loadStorefront({
@@ -87,22 +90,22 @@ for (const bootstrap of ['source', 'minified']) {
     });
   }
 
-  test('L26 guard: analytics granted, the GA4 config has no page_location override' + label, () => {
+  test('L26 guard: analytics granted, the GA4 config carries the sanitised address, not the click-only cookieless form' + label, () => {
     const page = pageAt(bootstrap, ORDER_URL, true);
     page.ready();
     page.grant(ANALYTICS_ONLY);
     const ga4 = configs(page).filter((e) => e.gtag[1] === GA4_ID);
 
     assert.equal(ga4.length, 1, 'precondition: GA4 is configured');
-    assert.deepEqual(ga4[0].gtag, ['config', GA4_ID]);
+    assert.deepEqual(ga4[0].gtag, ['config', GA4_ID, { page_location: GRANTED_URL, page_referrer: GRANTED_REFERRER }]);
   });
 
-  test('L26 guard: setting off, analytics granted, configs unchanged' + label, () => {
+  test('L26 guard: setting off, analytics granted, only the GA4 config, with the sanitised address' + label, () => {
     const page = pageAt(bootstrap, ORDER_URL, false);
     page.ready();
     page.grant(ANALYTICS_ONLY);
 
-    assert.deepEqual(configs(page).map((e) => e.gtag), [['config', GA4_ID]]);
+    assert.deepEqual(configs(page).map((e) => e.gtag), [['config', GA4_ID, { page_location: GRANTED_URL, page_referrer: GRANTED_REFERRER }]]);
   });
 
   test('L26 guard: setting off, reject, no config at all' + label, () => {

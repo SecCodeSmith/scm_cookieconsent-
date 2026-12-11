@@ -848,14 +848,22 @@ function assertOnlyBootstrapPushedSince(page, before) {
 }
 
 // Production never removes SCM_GCM, but the bootstrap's own DOMContentLoaded listener (startFromStored) throws without it
-// and jsdom prints the TypeError. So the bootstrap is removed whole: its listener is never registered (the first
-// DOMContentLoaded registration while it loads is dropped), then SCM_GCM is deleted.
+// and jsdom prints the TypeError. So the bootstrap is removed whole: DOMContentLoaded registrations made while the bootstrap
+// is evaluated (the first window.eval of loadStorefront) are dropped, by when they are made and not by function name,
+// which the minified bootstrap mangles. Later scripts register normally. Then SCM_GCM is deleted.
 function skipBootstrapStartListener(window) {
-  const addListener = window.document.addEventListener.bind(window.document);
-  let dropped = false;
-  window.document.addEventListener = (type, listener, options) => {
-    if (type === 'DOMContentLoaded' && !dropped) { dropped = true; return undefined; }
-    return addListener(type, listener, options);
+  const { document } = window;
+  const addListener = document.addEventListener.bind(document);
+  const evaluate = window.eval;
+  window.eval = (code) => {
+    window.eval = evaluate;
+    document.addEventListener = (type, listener, options) => (
+      type === 'DOMContentLoaded' ? undefined : addListener(type, listener, options));
+    try {
+      return evaluate.call(window, code);
+    } finally {
+      document.addEventListener = addListener;
+    }
   };
 }
 

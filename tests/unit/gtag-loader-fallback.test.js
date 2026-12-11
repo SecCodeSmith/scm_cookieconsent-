@@ -1,16 +1,19 @@
 'use strict';
 
 /**
- * gtag.js loader fallback (change fix-gtag-loader-fallback, spec google-tag-integration, contract-tests.md U1-U9).
- * The module requests gtag.js for the first configured id only. When that request fails, the other configured id
- * (queued on the same page) never gets a library, so its config and conversions die. The fix: on the `error` event
- * of the library script, request gtag.js again with the next configured id, each id at most once, and warn once per
- * failed id (console.warn text naming `scm_cookieconsent` and the id).
+ * gtag.js loader fallback (change fix-gtag-loader-fallback, spec google-tag-integration, contract-tests.md U1-U9 and the
+ * review and red-team regressions U10-U12). The module requests gtag.js for the first configured id only. When that request
+ * fails, the other configured id (queued on the same page) never gets a library, so its config and conversions die. The
+ * fix: on the "error" event of the library script, request gtag.js again with the next configured id, each id at most once,
+ * only while that id's own consent holds (analytics_storage for GA4, ad_storage for Ads, or cookieless measurement after
+ * a choice), and warn once per failed id (console.warn text naming scm_cookieconsent and the id).
  *
- * jsdom never fetches an injected script: page.failScript(substring) dispatches `error` on it; page.warnings() lists
- * the console.warn messages of the page. Ids are placeholders.
+ * jsdom never fetches an injected script: page.failScript(substring) dispatches "error" on it; page.warnings() lists the
+ * console.warn messages of the page (pageWith sets expectWarnings, so they are recorded and not printed). Ids are placeholders.
  *
- * Red on 2.4.1: U1, U3, U4, U9 (no second request) and U2, U8 (no warning). Green guards: U5, U6, U7.
+ * Behaviour, red before the fix: U1, U3, U4, U9 (a second request), U2, U8 (a warning).
+ * Guards, green before the fix: U5 (healthy load), U6 (external gtag.js), U7 (GTM configured).
+ * Regressions of the fix itself: U10 (full withdrawal, review L1), U11 and U12 (one signal withdrawn, red team R-1).
  */
 
 const test = require('node:test');
@@ -31,7 +34,7 @@ const OWN_GTM_TAGS = { gtmId: 'GTM-TEST1', ga4Id: '', adsId: ADS_ID, adsConversi
 const PURCHASE = { transaction_id: 'REF1', value: 10, currency: 'EUR', items: [{ item_id: '1' }] };
 
 function pageWith(bootstrap, opts) {
-  return loadStorefront(Object.assign({}, opts, { bootstrap, beforeLoad: recordScriptRequestsInDataLayer }));
+  return loadStorefront(Object.assign({ expectWarnings: true }, opts, { bootstrap, beforeLoad: recordScriptRequestsInDataLayer }));
 }
 
 const requestedByModule = (page) => page.dataLayer().filter((e) => e.scriptRequested).map((e) => e.scriptRequested);
@@ -169,7 +172,8 @@ for (const bootstrap of ['source', 'minified']) {
     assert.deepEqual(idsOf(gtagRequests(page)), [GA4_ID, ADS_ID]);
     assert.equal(warningsFor(page, GA4_ID).length, 1);
   });
-  test('U10 A library refused after a withdrawal requests no fallback, only a warning (L1)' + label, () => {
+
+  test('U10 A library refused after a full withdrawal requests no fallback, only a warning (review L1)' + label, () => {
     const page = pageWith(bootstrap, { tags: DIRECT_TAGS });
     page.ready();
     page.grant(ALL_CONSENT);
@@ -181,7 +185,8 @@ for (const bootstrap of ['source', 'minified']) {
     assert.equal(warningsFor(page, GA4_ID).length, 1);
     assert.equal(page.warnings().length, 1);
   });
-  test('U11 Advertising withdrawn, analytics kept, GA4 library fails: the Ads library is not requested (R-1)' + label, () => {
+
+  test('U11 Advertising withdrawn, analytics kept, GA4 library fails: the Ads library is not requested (red team R-1)' + label, () => {
     const page = pageWith(bootstrap, { tags: DIRECT_TAGS });
     page.ready();
     page.grant(ALL_CONSENT);

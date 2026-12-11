@@ -221,7 +221,12 @@ function loadStorefront(opts = {}) {
     document.cookie = 'scm_consent=' + encodeURIComponent(consentCookie) + '; path=/';
   }
   const warned = [];
-  window.console.warn = (...args) => { warned.push(args.join(' ')); };
+  // Recorded always; forwarded to the real console unless the test expects warnings, so an unexpected one stays visible.
+  const forwardWarn = window.console.warn.bind(window.console);
+  window.console.warn = (...args) => {
+    warned.push(args.join(' '));
+    if (!opts.expectWarnings) { forwardWarn(...args); }
+  };
   if (typeof opts.beforeLoad === 'function') { opts.beforeLoad(window); }
 
   window.eval(readBootstrap(bootstrapKind));

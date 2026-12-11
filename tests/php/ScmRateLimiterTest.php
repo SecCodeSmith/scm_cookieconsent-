@@ -199,28 +199,35 @@ final class ScmRateLimiterTest extends TestCase
 
     // ---- harden-privacy-and-consent-register D6: the split API ----
 
-    public function testAllowKnownVisitorTouchesOnlyTheClientBucket()
+    // harden-privacy-and-consent-register D28: a known visitor meets the client bucket and then its OWN global ceiling
+    // (KNOWN_GLOBAL_LIMIT_PER_MINUTE), a bucket separate from the new-visitor global '*'.
+    public function testAllowKnownVisitorTouchesTheClientBucketAndItsOwnGlobalBucketNeverTheNewVisitorOne()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
 
         $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
 
         $lines = self::lines($sql);
-        $this->assertCount(2, $lines);
+        $this->assertCount(4, $lines);
         $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[0]);
         $this->assertStringContainsString("`bucket_key` = '" . self::CLIENT . "'", $lines[1]);
+        $this->assertMatchesRegularExpression("/^INSERT INTO `" . self::TABLE . "` \(`bucket_key`, `window_start`, `hits`\) VALUES \('([^']+)', " . self::WINDOW_START . ", 1\)/", $lines[2]);
+        preg_match("/VALUES \('([^']+)'/", $lines[2], $knownGlobal);
+        $this->assertNotSame('*', $knownGlobal[1], 'a separate bucket from the new-visitor global');
+        $this->assertNotSame(self::CLIENT, $knownGlobal[1]);
         foreach ($lines as $line) {
             $this->assertStringNotContainsString("'*'", $line);
             $this->assertStringNotContainsString('DELETE', $line);
         }
     }
 
-    public function testAKnownVisitorIsNeverRefusedByTheGlobalBucketEvenWhenItIsFull()
+    public function testAKnownVisitorIsNeverRefusedByTheNewVisitorGlobalBucketEvenWhenItIsFull()
     {
         $sql = new FakeRowsSqlExecutor();
-        // Only the client row is read; a full global bucket (601 hits) is never even looked at.
-        $sql->fetchRowScript = [['hits' => '3'], ['hits' => '601']];
+        // The new-visitor global '*' (601 hits) is never looked at; the known-visitor ceiling (3 hits) has room.
+        $sql->fetchRowScript = [['hits' => '3'], ['hits' => '3']];
+        $sql->executeResults = [];
 
         $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
     }
@@ -228,7 +235,7 @@ final class ScmRateLimiterTest extends TestCase
     public function testAKnownVisitorIsStillRefusedAboveThePerClientLimit()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '10']];
+        $sql->fetchRowScript = [['hits' => '10'], ['hits' => '1']];
         $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
 
         $sql = new FakeRowsSqlExecutor();
@@ -259,7 +266,7 @@ final class ScmRateLimiterTest extends TestCase
     public function testAllowKnownVisitorRunsNoDelete()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
         $this->limiter($sql)->allowKnownVisitor(self::CLIENT);
 
         foreach (self::lines($sql) as $line) {

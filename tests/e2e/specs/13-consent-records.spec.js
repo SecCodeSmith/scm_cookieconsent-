@@ -38,6 +38,9 @@ const DAILY_KEY_DAY = 'SCM_COOKIE_RATE_KEY_DAY';
 const FOUR_KEYS = [RETENTION_KEY, LAST_PURGE_KEY, DAILY_KEY, DAILY_KEY_DAY];
 const LONG_AGO = '2000-01-01 00:00:00';
 const CONSENT_ID_PATTERN = /^[0-9a-f]{32}$/;
+// harden-privacy-and-consent-register D5: the endpoint answers the signed wire form <id32>.<tag32>; the register stores the 32 hex.
+const SIGNED_ID_PATTERN = /^[0-9a-f]{32}.[0-9a-f]{32}$/;
+const idPart = (wireId) => wireId.slice(0, 32);
 const VERSION_PATTERN = /^[0-9a-f]{16}$/;
 const OPTIONAL_CATEGORY_IDS = [2, 3, 4, 5];
 const REQUIRED_CATEGORY_ID = 1;
@@ -534,18 +537,18 @@ test.describe('Consent record endpoint', () => {
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(['consent_id', 'status']);
     expect(body.status).toBe('ok');
-    expect(body.consent_id).toMatch(CONSENT_ID_PATTERN);
+    expect(body.consent_id).toMatch(SIGNED_ID_PATTERN);
     const headers = response.headers();
     expect(headers['cache-control']).toContain('no-store');
     expect(headers['x-robots-tag']).toContain('noindex');
     expect(headers['content-type']).toContain('application/json');
     Object.keys(headers).forEach((name) => expect(name, 'no CORS header is ever sent').not.toMatch(/^access-control-/));
-    expect(recordsOf(body.consent_id)).toEqual([['save_selection', '3', endpoint.version]]);
+    expect(recordsOf(idPart(body.consent_id))).toEqual([['save_selection', '3', endpoint.version]]);
 
     const echoed = await send(page, endpoint.url, { body: validBody(endpoint.version, { consent_id: body.consent_id, action: 'accept_all', granted: [2, 3, 4, 5] }) });
     expect(echoed.status()).toBe(200);
-    expect((await echoed.json()).consent_id, 'a well-formed ID is echoed back').toBe(body.consent_id);
-    expect(recordsOf(body.consent_id)).toHaveLength(2);
+    expect((await echoed.json()).consent_id, 'the signed form of the same ID is answered').toBe(body.consent_id);
+    expect(recordsOf(idPart(body.consent_id))).toHaveLength(2);
   });
 
   test('Flood from one client', async ({ page }) => {
@@ -631,6 +634,8 @@ test('Record endpoint unavailable', async ({ page }) => {
   expect((await page.context().cookies()).some((cookie) => cookie.name === 'scm_consent'), 'the choice is stored').toBe(true);
 });
 
+// harden-privacy-and-consent-register D7: a record answered 429, 5xx or lost to a network error is retried (at +5 s and +65 s);
+// a page left meanwhile loses the retry, not the choice. The earlier version of this test counted exactly one attempt per record.
 test('a refused record (route aborted, then 429) still closes the banner, stores the choice and shows no error', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
@@ -641,7 +646,7 @@ test('a refused record (route aborted, then 429) still closes the banner, stores
   await page.route(/consentrecord/, (route) => { attempts.push('aborted'); return route.abort(); });
   await page.locator('#scm-btn-reject-all').click();
   await page.locator('#scm-cookie-banner').waitFor({ state: 'hidden' });
-  await expect.poll(() => attempts.length, { message: 'the first record was attempted' }).toBe(1);
+  await expect.poll(() => attempts.length, { message: 'the first record was attempted' }).toBeGreaterThanOrEqual(1);
   expect(await storedChoice(), 'the choice is stored although the record failed').toBeTruthy();
 
   await page.unroute(/consentrecord/);
@@ -649,8 +654,7 @@ test('a refused record (route aborted, then 429) still closes the banner, stores
     attempts.push('429');
     return route.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '60' }, body: '{"status":"error"}' });
   });
-  await saveSelection(page, [3]);
-  await expect.poll(() => attempts.length, { message: 'the second record was attempted' }).toBe(2);
+  await expect.poll(() => attempts.includes('429'), { message: 'the retry reached the refusing endpoint', timeout: 30000 }).toBe(true);
 
   await expect(page.locator('#scm-cookie-banner')).toBeHidden();
   expect(await consentIdOf(page), 'a refused record issues no ID').toBeNull();
@@ -659,6 +663,7 @@ test('a refused record (route aborted, then 429) still closes the banner, stores
   expect(recordCount()).toBe(0);
 
   await page.unroute(/consentrecord/);
+  await page.reload();
   await saveSelection(page, [3, 4]);
   const consentId = await waitForConsentId(page);
   await expect.poll(() => recordsOf(consentId).map(([action, granted]) => [action, granted])).toEqual([['save_selection', '3,4']]);
@@ -1249,7 +1254,7 @@ test.describe('choice_page on the record', () => {
 
         expect(response.status()).toBe(200);
         const { consent_id: consentId } = await response.json();
-        expect(choicePagesOf(consentId)).toEqual([accepted]);
+        expect(choicePagesOf(idPart(consentId))).toEqual([accepted]);
       });
     }
 
@@ -1258,7 +1263,7 @@ test.describe('choice_page on the record', () => {
 
       expect(response.status()).toBe(200);
       const { consent_id: consentId } = await response.json();
-      expect(choicePagesOf(consentId), 'stored with an unknown page').toEqual(['NULL']);
+      expect(choicePagesOf(idPart(consentId)), 'stored with an unknown page').toEqual(['NULL']);
     });
   });
 });

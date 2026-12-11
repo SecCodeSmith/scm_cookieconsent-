@@ -10,6 +10,8 @@
 final class ScmConsentIdSigner
 {
     const SECRET_SETTING = 'SCM_COOKIE_CONSENT_ID_SECRET';
+    /** Install time (Y-m-d H:i:s): a bare legacy id is trusted only when its rows are older than this (D29). */
+    const SIGNED_SINCE_SETTING = 'SCM_COOKIE_CONSENT_ID_SIGNED_SINCE';
     const SECRET_PATTERN = '/^[0-9a-f]{64}\z/';
     const SECRET_BYTES   = 32;
     const ID_BYTES       = 16;

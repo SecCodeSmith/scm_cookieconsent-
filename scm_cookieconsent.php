@@ -64,6 +64,7 @@ class Scm_Cookieconsent extends Module
     const RATE_DAILY_KEY = 'SCM_COOKIE_RATE_KEY';
     const RATE_DAILY_KEY_DAY = 'SCM_COOKIE_RATE_KEY_DAY';
     const CONSENT_ID_SECRET_KEY = ScmConsentIdSigner::SECRET_SETTING;
+    const CONSENT_ID_SIGNED_SINCE_KEY = ScmConsentIdSigner::SIGNED_SINCE_SETTING;
 
     /**
      * Guards renderBannerAndEcommerce() so the banner is emitted exactly once
@@ -711,6 +712,9 @@ class Scm_Cookieconsent extends Module
         }
         Configuration::updateGlobalValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
         Configuration::updateGlobalValue(self::CONSENT_ID_SECRET_KEY, ScmConsentIdSigner::newSecret());
+        if (!Configuration::getGlobalValue(self::CONSENT_ID_SIGNED_SINCE_KEY)) {
+            Configuration::updateGlobalValue(self::CONSENT_ID_SIGNED_SINCE_KEY, date(self::DATE_TIME_FORMAT));
+        }
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -738,7 +742,7 @@ class Scm_Cookieconsent extends Module
         foreach ($keys as $key) {
             Configuration::deleteByName(self::CONFIG_PREFIX . $key);
         }
-        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_ID_SECRET_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
+        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_ID_SECRET_KEY, self::CONSENT_ID_SIGNED_SINCE_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
             Configuration::deleteByName($name);
         }
 

@@ -671,7 +671,7 @@
     // One decision for "this text may carry an e-mail address": it cannot be decoded (never fall
     // back to the raw text), or the decoded text holds an at sign, its fullwidth form, or an
     // encoded percent sign / at sign left over from double encoding.
-    var ADDRESS_SIGN = /[@\uFF20]|%40|%25/i;
+    var ADDRESS_SIGN = /[@\uFF20\uFE6B]|%40|%25/i;
 
     function holdsAddressSign(encoded) {
         try { return ADDRESS_SIGN.test(decodeURIComponent(encoded)); } catch (e) { return true; }
@@ -681,13 +681,10 @@
         return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1 && SAFE_CAMPAIGN_VALUE.test(decodedValueOf(pair));
     }
 
-    // Google's rule: no e-mail address in a page address, whatever the parameter is called.
-    function valueHoldsAtSign(pair) {
-        return holdsAddressSign(rawValueOf(pair));
-    }
-
+    // Google's rule: no e-mail address in a page address. The whole pair is tested: the name and a bare
+    // parameter (no '=') can carry an address as well as the value.
     function withoutAtSignValues(query) {
-        return pairsOfQuery(query).filter(function (pair) { return !valueHoldsAtSign(pair); }).join('&');
+        return pairsOfQuery(query).filter(function (pair) { return !holdsAddressSign(pair); }).join('&');
     }
 
     function clickParametersOfQuery(query) {
@@ -735,7 +732,7 @@
         var link = document.createElement('a');
         link.href = referrer;
         if (!/^https?:$/.test(link.protocol)) { return ''; }
-        var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair) && !valueHoldsAtSign(pair); }).join('&');
+        var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair) && !holdsAddressSign(pair); }).join('&');
         return link.protocol + '//' + link.host + pathWithoutAddressSigns(link.pathname) + (kept ? '?' + kept : '');
     }
 

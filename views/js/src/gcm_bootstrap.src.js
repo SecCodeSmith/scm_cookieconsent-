@@ -711,9 +711,18 @@
 
     // Granted configs: the page address is the shop's own unless it is a secret (D1). A URL-secret
     // page keeps only the click parameters and loses the fragment; the referrer loses sensitive names.
+    // A path segment that may carry an e-mail address (unsubscribe or confirmation links) is replaced.
+    var REDACTED_SEGMENT = 'redacted';
+
+    function pathWithoutAddressSigns(pathname) {
+        return pathname.split('/').map(function (segment) {
+            return holdsAddressSign(segment) ? REDACTED_SEGMENT : segment;
+        }).join('/');
+    }
+
     function grantedPageParams() {
         var where = window.location;
-        var base = where.origin + where.pathname;
+        var base = where.origin + pathWithoutAddressSigns(where.pathname);
         var params = { page_location: onUrlSecretPage()
             ? base + (clickParametersOfQuery(where.search) ? '?' + clickParametersOfQuery(where.search) : '')
             : base + (withoutAtSignValues(where.search) ? '?' + withoutAtSignValues(where.search) : '') };
@@ -727,7 +736,7 @@
         link.href = referrer;
         if (!/^https?:$/.test(link.protocol)) { return ''; }
         var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair) && !valueHoldsAtSign(pair); }).join('&');
-        return link.protocol + '//' + link.host + link.pathname + (kept ? '?' + kept : '');
+        return link.protocol + '//' + link.host + pathWithoutAddressSigns(link.pathname) + (kept ? '?' + kept : '');
     }
 
     function bareConfig(id) { return function () { gtag('config', id, grantedPageParams()); }; }

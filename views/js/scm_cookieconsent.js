@@ -20,6 +20,8 @@
     var ID_PATTERN = /^[0-9a-f]{32}(?:\.[0-9a-f]{32})?$/;
     var ID_DISPLAY_LENGTH = 32;
     var RETRY_DELAYS_MS = [5000, 65000];
+    var RETRY_JITTER = 0.2;
+    var MAX_RETRY_AFTER_SECONDS = 300;
     var VERSION_PATTERN = /^[0-9a-f]{16}$/;
     var MAX_QUEUED_RECORDS = 10;
     var JSON_TYPE = 'application/json';
@@ -255,13 +257,26 @@
         return status === 429 || status >= 500;
     }
 
+    /** Seconds from a Retry-After header written as whole seconds, else null (a date or junk is ignored). */
+    function retryAfterSeconds(headerValue) {
+        return typeof headerValue === 'string' && /^[0-9]+$/.test(headerValue) ? parseInt(headerValue, 10) : null;
+    }
+
+    /** The schedule step with +/-20 % jitter, never less than what the server asked for. */
+    function retryDelayMs(step, serverWaitSeconds) {
+        var jittered = step * (1 - RETRY_JITTER + 2 * RETRY_JITTER * Math.random());
+        return serverWaitSeconds === null ? jittered : Math.max(jittered, serverWaitSeconds * 1000);
+    }
+
     /**
      * The record stays in flight while it waits, so the queue keeps its order. At most RETRY_DELAYS_MS.length retries
-     * (3 sends in all); each record has its own counter and there is no timer loop.
+     * (3 sends in all); each record has its own counter and there is no timer loop. A server wait above
+     * MAX_RETRY_AFTER_SECONDS is a daily cap: the record is not retried (the choice itself is unaffected).
      */
-    function settleRecord(item, answer, retryable) {
-        if (retryable && item.retries < RETRY_DELAYS_MS.length) {
-            var delay = RETRY_DELAYS_MS[item.retries];
+    function settleRecord(item, answer, retryable, serverWaitSeconds) {
+        var waitsTooLong = serverWaitSeconds !== null && serverWaitSeconds > MAX_RETRY_AFTER_SECONDS;
+        if (retryable && !waitsTooLong && item.retries < RETRY_DELAYS_MS.length) {
+            var delay = retryDelayMs(RETRY_DELAYS_MS[item.retries], serverWaitSeconds);
             item.retries += 1;
             window.setTimeout(function () { transmitRecord(item); }, delay);
             return;
@@ -277,23 +292,25 @@
             headers: { 'Content-Type': JSON_TYPE },
             body: body
         }).then(function (response) {
-            if (response.status !== 200) { return { answer: null, retryable: statusIsRetryable(response.status) }; }
+            if (response.status !== 200) {
+                return { answer: null, retryable: statusIsRetryable(response.status), wait: retryAfterSeconds(response.headers && response.headers.get('Retry-After')) };
+            }
             return response.json().then(
-                function (answer) { return { answer: answer, retryable: false }; },
-                function () { return { answer: null, retryable: false }; }
+                function (answer) { return { answer: answer, retryable: false, wait: null }; },
+                function () { return { answer: null, retryable: false, wait: null }; }
             );
         }, function () {
-            return { answer: null, retryable: true };
-        }).then(function (outcome) { settleRecord(item, outcome.answer, outcome.retryable); });
+            return { answer: null, retryable: true, wait: null };
+        }).then(function (outcome) { settleRecord(item, outcome.answer, outcome.retryable, outcome.wait); });
     }
 
     function sendWithXhr(item, url, body) {
         var xhr = new XMLHttpRequest();
         var done = false;
-        function finish(answer, retryable) {
+        function finish(answer, retryable, wait) {
             if (done) { return; }
             done = true;
-            settleRecord(item, answer, retryable);
+            settleRecord(item, answer, retryable, wait);
         }
         xhr.open('POST', url, true);
         xhr.setRequestHeader('Content-Type', JSON_TYPE);
@@ -302,9 +319,9 @@
             if (xhr.status === 200) {
                 try { answer = JSON.parse(xhr.responseText); } catch (e) { /* not JSON: no id to keep, and not worth a retry */ }
             }
-            finish(answer, xhr.status !== 200 && statusIsRetryable(xhr.status));
+            finish(answer, xhr.status !== 200 && statusIsRetryable(xhr.status), xhr.status !== 200 ? retryAfterSeconds(xhr.getResponseHeader('Retry-After')) : null);
         };
-        xhr.onerror = function () { finish(null, true); };
+        xhr.onerror = function () { finish(null, true, null); };
         xhr.send(body);
     }
 

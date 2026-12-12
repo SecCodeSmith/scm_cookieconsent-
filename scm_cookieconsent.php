@@ -28,6 +28,8 @@ require_once dirname(__FILE__) . '/classes/ScmRateLimiter.php';
 require_once dirname(__FILE__) . '/classes/ScmNewIdBudget.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentIdSigner.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentRecordDecision.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordOutcome.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordFlow.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentRecordExportTooLarge.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentCsv.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentRecordRequest.php';

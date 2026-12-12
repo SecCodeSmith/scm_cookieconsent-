@@ -29,9 +29,6 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
     const HTTP_TOO_MANY_REQUESTS  = 429;
     const HTTP_UNAVAILABLE        = 503;
 
-    const RETRY_AFTER_SECONDS       = 60;
-    const DAILY_RETRY_AFTER_SECONDS = 3600;
-
     const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     public $ajax = true;
@@ -72,72 +69,26 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
         }
     }
 
-    /**
-     * The client never chooses the id of a new row: a valid signed id, or a bare id with a row from before the signed-id
-     * cutoff, is kept; anything else gets a fresh server-issued id. Refusals come from ScmConsentRecordDecision, stage by
-     * stage, so no query runs before the rate limit and each daily counter is only spent by a record that would be stored.
-     */
     private function storeRecord()
     {
-        $module   = $this->module;
-        $idShop   = (int) $this->context->shop->id;
-        $signer   = $module->consentIdSigner();
-        $clientId = $this->clientId();
-
-        $suppliedId = $this->record->consentId();
-        $signedId   = $suppliedId === null ? null : $signer->verify($suppliedId, $idShop);
-
-        $facts = $this->rateFacts($clientId, $signedId !== null);
-        $this->refuseWhenDecided($facts);
-
-        $facts += [
-            'grantedKeysWhitelisted' => array_diff($this->record->grantedKeys(), $module->optionalCategoryIds()) === [],
-            'bannerVersionKnown'     => $module->bannerVersionStore()->exists($this->record->bannerVersion(), $idShop),
-            'action'                 => $this->record->action(),
-            'grantedKeys'            => $this->record->grantedKeys(),
-        ];
-        $this->refuseWhenDecided($facts);
-
-        $knownId               = $signedId !== null ? $signedId : $this->legacyIdFromBeforeTheCutoff($suppliedId, $idShop);
-        $facts['knownVisitor'] = $knownId !== null;
-
-        $budget = $module->newIdBudget();
-        $store  = $module->consentRecordStore();
-        if ($knownId === null) {
-            $consentId = substr($signer->issue($idShop), 0, ScmConsentIdSigner::ID_LENGTH);
-            $facts['clientNewIdAllowed'] = $budget->takeForClient($clientId);
-            $this->refuseWhenDecided($facts);
-            $facts['dailyBudgetAllowed'] = $budget->take();
-            $this->refuseWhenDecided($facts);
-            // The record that issues an id is the first stored record of that id.
-            $budget->takeForConsentId($consentId);
-        } else {
-            $consentId = $knownId;
-            $facts['duplicateRecord'] = $store->existsIdentical($idShop, $consentId, $this->record->action(), $this->record->grantedKeys(), $this->record->bannerVersion());
-            if ($facts['duplicateRecord']) {
-                $this->answerStored($signer->sign($consentId, $idShop));
+        $module = $this->module;
+        $flow   = new ScmConsentRecordFlow(
+            $module->consentIdSigner(),
+            new ScmPrestaShopSettings(),
+            $module->consentRateLimiter(),
+            $module->newIdBudget(),
+            $module->consentRecordStore(),
+            $module->bannerVersionStore(),
+            function () use ($module) {
+                return $module->optionalCategoryIds();
             }
-            $facts['perIdAllowed'] = $budget->takeForConsentId($consentId);
-            $this->refuseWhenDecided($facts);
-            $facts['knownGlobalAllowed'] = $module->consentRateLimiter()->allowKnownRecord();
-            $this->refuseWhenDecided($facts);
-        }
-
-        $store->insert(
-            $idShop,
-            $consentId,
-            $this->record->action(),
-            $this->record->grantedKeys(),
-            $this->record->bannerVersion(),
-            $this->record->choicePage()
         );
 
-        $this->answerStored($signer->sign($consentId, $idShop));
-    }
-
-    private function answerStored($wireId)
-    {
-        $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_OK, 'consent_id' => $wireId]);
+        $outcome = $flow->process($this->record, $this->clientId(), (int) $this->context->shop->id);
+        if ($outcome->isAnswered()) {
+            $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_OK, 'consent_id' => $outcome->signedConsentId()]);
+        }
+        $this->refuse($outcome->refusalStatus(), $outcome->retryAfterSeconds() === null ? [] : ['Retry-After: ' . $outcome->retryAfterSeconds()]);
     }
 
     /** @return string the client key of the (Cloudflare-resolved) address, rotating daily */
@@ -147,60 +98,6 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
         $clientKey = new ScmClientKey($module->dailyRateKey()->current());
 
         return $clientKey->of($module->clientAddress()->resolve($this->serverValue('REMOTE_ADDR'), $this->serverValue('HTTP_CF_CONNECTING_IP')));
-    }
-
-    /** @return array the answers of the limiter: a signed id meets the client bucket only, everyone else the new-visitor global too */
-    private function rateFacts($clientId, $signedIdIsValid)
-    {
-        $limiter = $this->module->consentRateLimiter();
-
-        if ($signedIdIsValid) {
-            return ['knownVisitor' => true, 'clientAllowed' => $limiter->allowKnownVisitor($clientId)];
-        }
-        $allowed = $limiter->allowNewVisitor($clientId);
-
-        return ['knownVisitor' => false, 'clientAllowed' => $allowed, 'globalAllowed' => $allowed];
-    }
-
-    /**
-     * @return string|null the bare 32 hex id when the register holds a row for it recorded before the signed-id cutoff, so an
-     *                     old cookie is upgraded once; without a valid cutoff setting no bare id is trusted
-     */
-    private function legacyIdFromBeforeTheCutoff($suppliedId, $idShop)
-    {
-        if ($suppliedId === null || preg_match(ScmConsentRecordStore::CONSENT_ID_PATTERN, $suppliedId) !== 1) {
-            return null;
-        }
-        $cutoff = (new ScmPrestaShopSettings())->get(ScmConsentIdSigner::SIGNED_SINCE_SETTING);
-        if (preg_match(ScmConsentRecordStore::DATE_TIME_PATTERN, $cutoff) !== 1) {
-            return null;
-        }
-
-        return $this->module->consentRecordStore()->hasRecordsFor($suppliedId, $idShop, $cutoff) ? $suppliedId : null;
-    }
-
-    private function refuseWhenDecided(array $facts)
-    {
-        $status = ScmConsentRecordDecision::refusalStatus($facts);
-        if ($status === null) {
-            return;
-        }
-        if ($status === ScmConsentRecordDecision::STATUS_TOO_MANY_REQUESTS) {
-            $retryAfter = $this->aDailyCapRefused($facts) ? self::DAILY_RETRY_AFTER_SECONDS : self::RETRY_AFTER_SECONDS;
-            $this->refuse($status, ['Retry-After: ' . $retryAfter]);
-        }
-        $this->refuse($status);
-    }
-
-    private function aDailyCapRefused(array $facts)
-    {
-        foreach (['dailyBudgetAllowed', 'clientNewIdAllowed', 'perIdAllowed'] as $capFact) {
-            if (($facts[$capFact] ?? true) === false) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function sameOriginPolicy()

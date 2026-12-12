@@ -24,6 +24,8 @@ foreach ([
     'ScmNewIdBudget',
     'ScmConsentRecordDecision',
     'ScmConsentRecordExportTooLarge',
+    'ScmConsentRecordOutcome',
+    'ScmConsentRecordFlow',
     'ScmConsentCsv',
     'ScmSameOriginPolicy',
     'ScmConsentRecordRequest',

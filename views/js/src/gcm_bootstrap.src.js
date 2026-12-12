@@ -657,10 +657,24 @@
 
     var SAFE_CAMPAIGN_VALUE = /^[A-Za-z0-9_.-]{1,64}$/;
 
-    function decodedValueOf(pair) {
+    function rawValueOf(pair) {
         var at = pair.indexOf('=');
-        var raw = at === -1 ? '' : pair.slice(at + 1);
+        return at === -1 ? '' : pair.slice(at + 1);
+    }
+
+    // The raw value is returned when it cannot be decoded: the campaign whitelist then fails on it.
+    function decodedValueOf(pair) {
+        var raw = rawValueOf(pair);
         try { return decodeURIComponent(raw); } catch (e) { return raw; }
+    }
+
+    // One decision for "this text may carry an e-mail address": it cannot be decoded (never fall
+    // back to the raw text), or the decoded text holds an at sign, its fullwidth form, or an
+    // encoded percent sign / at sign left over from double encoding.
+    var ADDRESS_SIGN = /[@\uFF20]|%40|%25/i;
+
+    function holdsAddressSign(encoded) {
+        try { return ADDRESS_SIGN.test(decodeURIComponent(encoded)); } catch (e) { return true; }
     }
 
     function isClickParameter(pair) {
@@ -669,7 +683,7 @@
 
     // Google's rule: no e-mail address in a page address, whatever the parameter is called.
     function valueHoldsAtSign(pair) {
-        return decodedValueOf(pair).indexOf('@') !== -1;
+        return holdsAddressSign(rawValueOf(pair));
     }
 
     function withoutAtSignValues(query) {

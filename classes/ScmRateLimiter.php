@@ -13,6 +13,8 @@ final class ScmRateLimiter
     const GLOBAL_LIMIT     = 600;
     const WINDOW_SECONDS   = 60;
     const GLOBAL_KEY       = '*';
+    /** A flood of unique sources stops creating client rows once the shop-wide bucket holds this many times its limit (D44). */
+    const NEW_VISITOR_FLOOD_FACTOR = 10;
     const KNOWN_GLOBAL_KEY = 'known';
     const KNOWN_GLOBAL_LIMIT_PER_MINUTE = 3000;
 
@@ -79,7 +81,12 @@ final class ScmRateLimiter
      */
     public function allowNewVisitor($clientKey)
     {
+        $this->assertClientKey($clientKey);
         $windowStart = $this->windowStart();
+
+        if ($this->hitsNow(self::GLOBAL_KEY, $windowStart) >= self::NEW_VISITOR_FLOOD_FACTOR * self::GLOBAL_LIMIT) {
+            return false;
+        }
 
         return $this->clientWithinLimit($clientKey, $windowStart)
             && $this->hitsIn(self::GLOBAL_KEY, $windowStart) <= self::GLOBAL_LIMIT;
@@ -153,11 +160,16 @@ final class ScmRateLimiter
         return '(' . implode(' OR ', $conditions) . ')';
     }
 
-    private function clientWithinLimit($clientKey, $windowStart)
+    private function assertClientKey($clientKey)
     {
         if (!is_string($clientKey) || !preg_match(self::CLIENT_KEY_PATTERN, $clientKey)) {
             throw new InvalidArgumentException('The client key must be 32 lowercase hex characters.');
         }
+    }
+
+    private function clientWithinLimit($clientKey, $windowStart)
+    {
+        $this->assertClientKey($clientKey);
 
         return $this->hitsIn($clientKey, $windowStart) <= self::PER_CLIENT_LIMIT;
     }
@@ -183,16 +195,29 @@ final class ScmRateLimiter
             . ' ON DUPLICATE KEY UPDATE `hits` = `hits` + 1'
         );
 
-        $row = $this->sql->fetchRow(
-            'SELECT `hits` FROM `' . $this->table . '`'
-            . ' WHERE `bucket_key` = ' . $this->sql->quote($bucketKey)
-            . ' AND `window_start` = ' . $windowStart
-        );
+        $row = $this->rowOf($bucketKey, $windowStart);
         if ($row === null) {
             throw new RuntimeException('The rate limit row could not be read.');
         }
 
         return (int) $row['hits'];
+    }
+
+    /** A read only: no row yet counts as zero hits. */
+    private function hitsNow($bucketKey, $windowStart)
+    {
+        $row = $this->rowOf($bucketKey, $windowStart);
+
+        return $row === null ? 0 : (int) $row['hits'];
+    }
+
+    private function rowOf($bucketKey, $windowStart)
+    {
+        return $this->sql->fetchRow(
+            'SELECT `hits` FROM `' . $this->table . '`'
+            . ' WHERE `bucket_key` = ' . $this->sql->quote($bucketKey)
+            . ' AND `window_start` = ' . $windowStart
+        );
     }
 
     private function run($statement)

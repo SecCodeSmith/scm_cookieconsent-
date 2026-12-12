@@ -190,4 +190,98 @@ final class ScmConsentIdSignerTest extends TestCase
         $expectedTag = substr(hash_hmac('sha256', 'scm_consent_id|' . self::SHOP . '|' . self::ID, str_repeat('cd', 32)), 0, 32);
         $this->assertSame(self::ID . '.' . $expectedTag, $signer->sign(self::ID, self::SHOP));
     }
+
+    // ---- audit F5 (design D47): S9 signed-since marker, S11 sign() validation, D40b malformed winner ----
+
+    public function testTheFirstUseWritesTheSignedSinceCutoffOnceAndTheSecondUseDoesNot()
+    {
+        $settings = new FakeSettings();
+
+        ScmConsentIdSigner::fromSettings($settings);
+
+        $cutoffWrites = array_values(array_filter($settings->writes, function ($write) {
+            return $write[0] === ScmConsentIdSigner::SIGNED_SINCE_SETTING;
+        }));
+        $this->assertCount(1, $cutoffWrites, 'S9: the cutoff is written when the secret is created');
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $cutoffWrites[0][1]);
+
+        $writesAfterFirstUse = count($settings->writes);
+        ScmConsentIdSigner::fromSettings($settings);
+        $this->assertCount($writesAfterFirstUse, $settings->writes, 'a second use writes nothing');
+    }
+
+    public function testAnExistingSignedSinceCutoffIsNotOverwrittenWhenTheSecretIsCreated()
+    {
+        $settings = new FakeSettings([ScmConsentIdSigner::SIGNED_SINCE_SETTING => '2026-01-02 03:04:05']);
+
+        ScmConsentIdSigner::fromSettings($settings);
+
+        $this->assertSame('2026-01-02 03:04:05', $settings->get(ScmConsentIdSigner::SIGNED_SINCE_SETTING));
+    }
+
+    /** @dataProvider notAThirtyTwoHexIdProvider */
+    public function testSignRejectsAnythingButThirtyTwoLowerCaseHex($id)
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->signer()->sign($id, self::SHOP);
+    }
+
+    public function notAThirtyTwoHexIdProvider()
+    {
+        return [
+            'empty' => [''],
+            '31 hex' => [substr(self::ID, 0, 31)],
+            '33 hex' => [self::ID . '0'],
+            'upper case' => [strtoupper(self::ID)],
+            'not hex' => [str_repeat('g', 32)],
+            'a wire form' => [self::ID . '.' . self::ID],
+            'a trailing line feed' => [substr(self::ID, 0, 31) . "\n"],
+            'an integer' => [123],
+            'null' => [null],
+        ];
+    }
+
+    /** @dataProvider malformedWinnerProvider */
+    public function testAMalformedValueReadBackAfterTheWriteIsNotUsedAsTheSecret($malformedWinner)
+    {
+        $settings = new class($malformedWinner) implements ScmSettings {
+            public $writes = [];
+            private $stored = '';
+            private $winner;
+
+            public function __construct($winner)
+            {
+                $this->winner = $winner;
+            }
+
+            public function get($name)
+            {
+                return $name === ScmConsentIdSigner::SECRET_SETTING ? $this->stored : '';
+            }
+
+            public function set($name, $value)
+            {
+                if ($name === ScmConsentIdSigner::SECRET_SETTING) {
+                    $this->writes[] = $value;
+                    $this->stored   = $this->winner;
+                }
+            }
+        };
+
+        $signer = ScmConsentIdSigner::fromSettings($settings);
+
+        $fresh       = $settings->writes[0];
+        $expectedTag = substr(hash_hmac('sha256', 'scm_consent_id|' . self::SHOP . '|' . self::ID, $fresh), 0, 32);
+        $this->assertSame(self::ID . '.' . $expectedTag, $signer->sign(self::ID, self::SHOP), 'D40b: the fresh secret signs');
+    }
+
+    public function malformedWinnerProvider()
+    {
+        return [
+            'empty' => [''],
+            'garbage' => ['garbage'],
+            '63 hex' => [str_repeat('ab', 31) . 'a'],
+            'upper case hex' => [str_repeat('AB', 32)],
+        ];
+    }
 }

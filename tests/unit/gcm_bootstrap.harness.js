@@ -57,6 +57,7 @@ function boot(opts) {
     if (opts.stored) { cookie = 'scm_consent=' + encodeURIComponent(JSON.stringify(opts.stored)); }
     var doc = {
         readyState: 'loading',
+        referrer: '',
         cookie: cookie,
         addEventListener: function (n, fn) { if (n === 'DOMContentLoaded') { listeners.push(fn); } },
         querySelector: function (sel) {
@@ -76,6 +77,9 @@ function boot(opts) {
     };
     var win = {
         dataLayer: dataLayer,
+        // Since 2.4.2 the bootstrap reads the address and referrer to keep Meta and Clarity off URL-secret pages.
+        location: { protocol: 'https:', hostname: 'shop.example', origin: 'https://shop.example', pathname: '/',
+            search: '', hash: '', href: 'https://shop.example/' },
         localStorage: makeStorage(),
         sessionStorage: makeStorage(opts.session),
         SCM_GCM_DATA: {

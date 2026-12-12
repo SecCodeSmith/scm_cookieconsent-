@@ -14,8 +14,12 @@ final class ScmPrestaShopSqlExecutorSourcePinTest extends TestCase
         $start  = strpos($source, 'function fetchRow');
         $body   = substr($source, $start, strpos($source, 'function fetchAll') - $start);
 
-        $this->assertLessThan(strpos($body, '->getRow('), strpos($body, 'preg_replace('), 'the strip comes before getRow');
-        $this->assertStringContainsString('LIMIT', substr($body, strpos($body, 'preg_replace(')));
+        $strip  = strpos($body, 'preg_replace(');
+        $getRow = strpos($body, '->getRow(');
+        $this->assertNotFalse($strip, 'the strip is present');
+        $this->assertNotFalse($getRow, 'getRow is called');
+        $this->assertLessThan($getRow, $strip, 'the strip comes before getRow');
+        $this->assertStringContainsString('LIMIT', substr($body, $strip));
     }
 
     public function testTheStripPatternRemovesOnlyAFinalLimitOne()

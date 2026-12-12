@@ -22,7 +22,11 @@ final class ScmConsentExportSourcePinTest extends TestCase
         $method = self::exportMethod();
 
         $this->assertMatchesRegularExpression('/requestIsPost\(\)/', $method, 'a GET with a valid token must be refused');
-        $this->assertLessThan(strpos($method, 'recordsTokenIsValid'), strpos($method, 'requestIsPost'), 'the method check comes first');
+        $post  = strpos($method, 'requestIsPost');
+        $token = strpos($method, 'recordsTokenIsValid');
+        $this->assertNotFalse($post, 'the method check is present');
+        $this->assertNotFalse($token, 'the token check is present');
+        $this->assertLessThan($token, $post, 'the method check comes first');
     }
 
     public function testTheExportStillChecksTheRecordsToken()

@@ -29,4 +29,19 @@ final class ScmConsentExportSourcePinTest extends TestCase
     {
         $this->assertStringContainsString('recordsTokenIsValid()', self::exportMethod());
     }
+
+    /** D45: fopen() returns false when the spool cannot be opened; that must end in the generic export error, not in fwrite(false). */
+    public function testASpoolThatCannotBeOpenedEndsInTheGenericExportError()
+    {
+        $method = self::exportMethod();
+        $open   = strpos($method, "fopen('php://temp'");
+        $this->assertNotFalse($open);
+        $firstUse = strpos($method, 'fwrite($csv', $open);
+        $this->assertNotFalse($firstUse);
+        $guard = substr($method, $open, $firstUse - $open);
+
+        $this->assertMatchesRegularExpression('/\$csv\s*===\s*false|!\s*is_resource\(\$csv\)|false\s*===\s*\$csv/', $guard, 'the open result is checked before the first write');
+        $this->assertStringContainsString('return $this->displayError(', $guard, 'a failed open returns an error');
+        $this->assertStringNotContainsString('header(', $guard, 'no output starts before the error');
+    }
 }

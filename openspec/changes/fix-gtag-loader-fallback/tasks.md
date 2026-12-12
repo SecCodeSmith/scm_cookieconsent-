@@ -14,7 +14,7 @@
 
 ## 4. Audit
 
-- [ ] 4.1 `auditor` on the diff (hollow tests: break the fallback in a scratch copy, U1 and E1 must fail). Verify: report without open findings.
+- [x] 4.1 `auditor` on the diff (hollow tests: break the fallback in a scratch copy, U1 and E1 must fail). Verify: report without open findings.
 
 ## 5. Verification
 

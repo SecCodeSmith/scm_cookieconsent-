@@ -13,8 +13,8 @@ S4 phase A (4.1) -> S1 and S2 in parallel -> S3 after S2 is green (`scm_cookieco
 - [x] 1.7 implementer: regenerate the minified template (`node tests/unit/check-bootstrap-min.js --write`). Verify: `node tests/unit/check-bootstrap-min.js` exit 0, unit suite green on 'minified'.
 - [x] 1.8 implementer: one-line reasons on the empty `catch` blocks of the bootstrap, `scm_ecommerce.js`, `scm_friction.js`, `scm_engagement.js`, `scm_payment_wait.js` (D20), no behaviour change. Verify: `grep -nE "catch \([a-z0-9]*\) \{\}"` on those files returns nothing; unit suite green.
 - [x] 1.9 implementer: grep the front controllers of the 8.1.7, 9.1.5 and 9.2.1 e2e shops for `Tools::getValue|getIsset|getValue(` names and add missing sensitive names to the denylist and to U-A1's table. Verify: list of names and the controllers in the report.
-- [ ] 1.10 tester: check whether the Clarity-step filter in `basic-mode-golden.test.js:16-22` hides a regression (remove the Clarity step call in a scratch copy, see if any test fails); report, do not fix (audit F-L12). Verify: report with the mutation result.
-- [ ] 1.11 tester: Meta withdrawal and grant-after-load tests (audit F-M2) are U-M5 and U-M6. Verify: removing `fbq('consent','revoke')` in a scratch copy fails U-M5.
+- [x] 1.10 tester: check whether the Clarity-step filter in `basic-mode-golden.test.js:16-22` hides a regression (remove the Clarity step call in a scratch copy, see if any test fails); report, do not fix (audit F-L12). Verify: report with the mutation result.
+- [x] 1.11 tester: Meta withdrawal and grant-after-load tests (audit F-M2) are U-M5 and U-M6. Verify: removing `fbq('consent','revoke')` in a scratch copy fails U-M5.
 
 ## 2. S2 consent register (F1, F2, F3, F4, authz L1, privacy L6, audit F-M3, F-M4, F-L4, F-L10) - files: `controllers/front/consentrecord.php`, `classes/ScmConsentRecord*.php`, `ScmRateLimiter.php`, `ScmClientAddress.php`, new `ScmConsentIdSigner.php`, `ScmNewIdBudget.php`, `ScmConsentRecordDecision.php`, `views/js/scm_cookieconsent.js`, `views/js/scm_cookieconsent.min.js`, S2 regions of `scm_cookieconsent.php` (design D27)
 

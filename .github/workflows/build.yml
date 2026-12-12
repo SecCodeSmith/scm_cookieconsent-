@@ -34,22 +34,28 @@ jobs:
         run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
 
   js-harness:
-    name: Bootstrap harness (Node)
+    name: Bootstrap harness and unit suite (Node)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Run the bootstrap scenarios
         run: node tests/unit/gcm_bootstrap.harness.js
 
       - name: Minified copy matches its source
         run: node tests/unit/check-bootstrap-min.js
+
+      - name: Unit suite
+        working-directory: tests/unit
+        run: |
+          npm ci --ignore-scripts
+          npm test
 
   build:
     name: Package module

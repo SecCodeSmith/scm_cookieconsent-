@@ -682,4 +682,25 @@ final class ScmConsentRecordFlowTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->process();
     }
+
+    /** Audit S3b: the answer of a stored record is signed for the shop of the request. */
+    public function testTheAnswerOfAStoredRecordIsSignedForTheShopOfTheRequest()
+    {
+        $wire = $this->signed(self::KNOWN_ID, self::OTHER_SHOP);
+
+        $outcome = $this->flow()->process(self::record(['consent_id' => $wire]), self::CLIENT, self::OTHER_SHOP);
+
+        $this->assertSame($wire, $outcome->signedConsentId());
+        $this->assertSame(self::OTHER_SHOP, $this->world->records[0]['shop']);
+    }
+
+    /** Audit S3c: a new id is issued for the shop of the request, so its tag fails in another shop. */
+    public function testANewIdIsIssuedForTheShopOfTheRequest()
+    {
+        $outcome = $this->flow()->process(self::record(), self::CLIENT, self::OTHER_SHOP);
+
+        $this->assertNotNull($this->signer->verify($outcome->signedConsentId(), self::OTHER_SHOP));
+        $this->assertNull($this->signer->verify($outcome->signedConsentId(), self::SHOP));
+        $this->assertSame(self::OTHER_SHOP, $this->world->records[0]['shop']);
+    }
 }

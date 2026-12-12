@@ -48,4 +48,22 @@ final class ScmConsentExportSourcePinTest extends TestCase
         $this->assertStringContainsString('return $this->displayError(', $guard, 'a failed open returns an error');
         $this->assertStringNotContainsString('header(', $guard, 'no output starts before the error');
     }
+
+    /** Audit EX6: the spool is filled at its end, so without rewind() before fpassthru() the file sent is empty. */
+    public function testTheSpoolIsRewoundAfterTheLastWriteAndBeforeItIsSent()
+    {
+        $source = file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+        $start  = strpos($source, 'function exportConsentRecords');
+        $this->assertNotFalse($start);
+        $method = substr($source, $start, strpos($source, 'function canConfigure', $start) - $start);
+
+        $lastWrite = strrpos(substr($method, 0, (int) strpos($method, 'rewind(')), 'streamBetween(');
+        $rewind    = strpos($method, 'rewind($csv)');
+        $send      = strpos($method, 'fpassthru($csv)');
+        $this->assertNotFalse($lastWrite, 'the rows are streamed into the spool');
+        $this->assertNotFalse($rewind, 'the spool is rewound');
+        $this->assertNotFalse($send, 'the spool is sent');
+        $this->assertLessThan($rewind, $lastWrite, 'rewind comes after the rows are written');
+        $this->assertLessThan($send, $rewind, 'rewind comes before the spool is sent');
+    }
 }

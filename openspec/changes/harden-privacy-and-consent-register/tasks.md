@@ -67,6 +67,10 @@ Reserved for findings that arrive after this plan; each gets a stream, a test an
 - [ ] 7.3 S4: `tests/e2e/stack.sh` stops at once with a clear message when `git` inside WSL cannot resolve the checkout (Windows worktree gitdir), before any test runs. Verify: from a worktree, `./stack.sh sync HEAD` exits non-zero with the message; from a clone, unchanged.
 - [ ] 7.4 S2: D28-D31. Tester: red tests for the per-id day cap and the known-visitor ceiling (ScmConsentRecordDecisionTest facts, limiter/budget tests), legacy id accepted only with a pre-cutoff row, the per-client new-id cap, signer tag with id_shop (test change), source pin for getValue(..., false); e2e 20 cases for H1 and M1. Implementer: make them green; reviewer re-check of H1. Verify: PHPUnit S2 filter green on 7.4 and 8.3; reviewer verdict H1 fixed.
 - [ ] 7.6 S2 (red team 2026-12-12): D35 rate purge drains a backlog and no nid: row after the budget is spent (test-vuln first); D36 banner retry honours Retry-After, jitter, no retry above 300 s; D37 export streams batches; README notes abuse F2. Verify: PHPUnit 7.4/8.3, npm test, e2e 13 and 20.
+- [ ] 7.7 S1: D38 utm/click value check in cookieless mode and @-value drop in granted mode (test-vuln first). Verify: unit source+minified, e2e 14 and 19.
+- [ ] 7.8 S3: D39 GDPR hook unknown shape returns an error. Verify: PHPUnit, e2e 21.
+- [ ] 7.9 S2: D40 secret re-read; D41 export POST-only (with 7.6). Verify: PHPUnit, e2e 13.
+- [ ] 7.10 S4: README notes for privacy I3, I4 and abuse F2.
 
 ## 8. Release
 

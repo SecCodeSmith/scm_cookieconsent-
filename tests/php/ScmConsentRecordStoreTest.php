@@ -863,4 +863,95 @@ final class ScmConsentRecordStoreTest extends TestCase
         $this->assertStringContainsString("GET_LOCK('scm_cookie_purge', 0)", $method);
         $this->assertMatchesRegularExpression('/finally\s*\{[^}]*RELEASE_LOCK/s', $method);
     }
+
+    // ---- D37 (red team abuse F4): the export streams each keyset batch instead of building every row in memory ----
+    //
+    // Contract assumed: streamBetween($idShop, $fromDate, $toDate, callable $writer): int. It reads keyset batches exactly like
+    // listBetween() and calls $writer(array $batch) once per non-empty batch as soon as it is read, keeping no row list of its own;
+    // it returns the number of rows written. The 100000-row guard and ScmConsentRecordExportTooLarge (naming the first date that
+    // did not fit) stay.
+
+    public function testStreamBetweenCallsTheWriterOncePerBatchAndKeepsNoRowList()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchAllScript = [
+            self::exportRows(1, 5000, '2026-11-02 10:00:00'),
+            self::exportRows(5001, 3, '2026-11-03 10:00:00'),
+        ];
+        $written = [];
+
+        $total = $this->store($sql)->streamBetween(1, '2026-11-01', '2026-11-30', function (array $batch) use (&$written, $sql) {
+            $written[] = [count($batch), count($sql->statements)];
+        });
+
+        $this->assertSame(5003, $total, 'a row count, not the rows');
+        $this->assertSame([[5000, 1], [3, 2]], $written, 'the first batch is written before the second is read');
+    }
+
+    public function testStreamBetweenUsesTheSameKeysetStatementsAsListBetween()
+    {
+        $streamed = new FakeRowsSqlExecutor();
+        $streamed->fetchAllScript = [self::exportRows(1, 5000, '2026-11-02 10:00:00'), self::exportRows(5001, 1, '2026-11-02 11:00:00')];
+        $this->store($streamed)->streamBetween(1, '2026-11-01', '2026-11-30', function (array $batch) {
+        });
+        $listed = new FakeRowsSqlExecutor();
+        $listed->fetchAllScript = [self::exportRows(1, 5000, '2026-11-02 10:00:00'), self::exportRows(5001, 1, '2026-11-02 11:00:00')];
+        $this->store($listed)->listBetween(1, '2026-11-01', '2026-11-30');
+
+        $this->assertSame(self::allLines($listed), self::allLines($streamed));
+    }
+
+    public function testStreamBetweenCallsNoWriterForAnEmptyRange()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $calls = 0;
+
+        $total = $this->store($sql)->streamBetween(1, '2026-11-01', '2026-11-30', function (array $batch) use (&$calls) {
+            $calls++;
+        });
+
+        $this->assertSame(0, $total);
+        $this->assertSame(0, $calls);
+    }
+
+    public function testStreamBetweenKeepsTheGuardAndNamesTheFirstDateThatDidNotFit()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        for ($batch = 0; $batch < 20; $batch++) {
+            $sql->fetchAllScript[] = self::exportRows($batch * 5000 + 1, 5000, '2026-11-05 10:00:00');
+        }
+        $sql->fetchAllScript[] = self::exportRows(100001, 5000, '2026-11-07 08:30:00');
+
+        try {
+            $this->store($sql)->streamBetween(1, '2026-11-01', '2026-11-30', function (array $batch) {
+            });
+            $this->fail('ScmConsentRecordExportTooLarge expected');
+        } catch (ScmConsentRecordExportTooLarge $e) {
+            $this->assertStringContainsString('2026-11-07', $e->getMessage() . $e->firstDateNotFitting());
+        }
+    }
+
+    public function testStreamBetweenRejectsABadRangeBeforeAnySql()
+    {
+        $sql = new FakeRowsSqlExecutor();
+
+        try {
+            $this->store($sql)->streamBetween(1, '2026-11-30', '2026-11-01', function (array $batch) {
+            });
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame([], $sql->statements);
+        }
+    }
+
+    public function testTheExportHandlerStreamsInsteadOfRenderingAWholeList()
+    {
+        $source = file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+        $start  = strpos($source, 'function exportConsentRecords');
+        $method = substr($source, $start, 4000);
+
+        $this->assertStringContainsString('streamBetween(', $method);
+        $this->assertStringNotContainsString('listBetween(', $method, 'the export no longer builds the whole row array');
+        $this->assertStringNotContainsString('ScmConsentCsv::render(', $method);
+    }
 }

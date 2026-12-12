@@ -49,7 +49,10 @@ final class ScmConsentIdSigner
         self::markSignedIdsStartedWhenUnset($settings);
         $settings->set(self::SECRET_SETTING, $fresh);
 
-        return new self($fresh);
+        // Two first requests may both write: read the stored value back so both sign with the one that stayed (D40).
+        $winner = $settings->get(self::SECRET_SETTING);
+
+        return new self(preg_match(self::SECRET_PATTERN, $winner) === 1 ? $winner : $fresh);
     }
 
     /**

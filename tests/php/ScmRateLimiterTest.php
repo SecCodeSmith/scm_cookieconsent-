@@ -394,4 +394,81 @@ final class ScmRateLimiterTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->limiter($sql)->allowKnownRecord();
     }
+
+    // ---- D35 (red team abuse F1): the cleanup must keep up with the rows an attacker can create ----
+    //
+    // Contract assumed: purgeStale() repeats each of its two DELETEs while a full batch (PURGE_STALE_BATCH_SIZE = 2000 rows,
+    // read through affectedRows()) was removed, at most MAX_RATE_PURGE_BATCHES_PER_RUN = 10 times per statement, stops at a
+    // short batch, and returns true when ANY batch was full (a backlog may remain: the purge job schedules the 60 s continuation).
+
+    public function testTheRatePurgeConstants()
+    {
+        $this->assertSame(10, ScmRateLimiter::MAX_RATE_PURGE_BATCHES_PER_RUN);
+        $this->assertSame(2000, ScmRateLimiter::PURGE_STALE_BATCH_SIZE);
+    }
+
+    public function testPurgeStaleRepeatsAFullBatchUntilAShortOneForEachStatement()
+    {
+        $sql = new FakeRowsSqlExecutor([2000, 2000, 700, 2000, 300]);
+
+        $backlog = $this->limiter($sql)->purgeStale();
+
+        $lines = self::lines($sql);
+        $this->assertCount(5, $lines, 'minute buckets: 3 runs, day counters: 2 runs');
+        $this->assertSame($lines[0], $lines[1]);
+        $this->assertSame($lines[0], $lines[2]);
+        $this->assertSame($lines[3], $lines[4]);
+        $this->assertNotSame($lines[0], $lines[3]);
+        $this->assertTrue($backlog, 'a full batch was removed, so the job schedules the continuation');
+    }
+
+    public function testPurgeStaleStopsAfterTenBatchesPerStatement()
+    {
+        $sql = new FakeRowsSqlExecutor(array_fill(0, 40, 2000));
+
+        $backlog = $this->limiter($sql)->purgeStale();
+
+        $this->assertCount(20, $sql->statements, 'ten per statement, never an unbounded loop');
+        $this->assertTrue($backlog);
+    }
+
+    public function testPurgeStaleWithNothingToDeleteRunsEachStatementOnceAndReportsNoBacklog()
+    {
+        $sql = new FakeRowsSqlExecutor([0, 0]);
+
+        $backlog = $this->limiter($sql)->purgeStale();
+
+        $this->assertCount(2, $sql->statements);
+        $this->assertFalse($backlog);
+    }
+
+    public function testPurgeStaleReportsNoBacklogWhenEveryBatchWasShort()
+    {
+        $sql = new FakeRowsSqlExecutor([1999, 1]);
+
+        $this->assertFalse($this->limiter($sql)->purgeStale());
+        $this->assertCount(2, $sql->statements);
+    }
+
+    public function testPurgeStaleStillThrowsWhenARepeatedStatementFails()
+    {
+        $sql = new FakeRowsSqlExecutor([2000], [true, false]);
+
+        $this->expectException(RuntimeException::class);
+        $this->limiter($sql)->purgeStale();
+    }
+
+    public function testThePurgeJobSchedulesTheContinuationWhenARateDeleteRemovedAFullBatch()
+    {
+        $source = file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+        $start  = strpos($source, 'function purgeConsentRecordsWhenDue');
+        $this->assertNotFalse($start);
+        $method = substr($source, $start, 4000);
+
+        $this->assertMatchesRegularExpression('/=\s*\$this->consentRateLimiter\(\)->purgeStale\(\)/', $method, 'the result of purgeStale() is kept');
+        $assigned = [];
+        preg_match('/(\$[a-zA-Z]+)\s*=\s*\$this->consentRateLimiter\(\)->purgeStale\(\)/', $method, $assigned);
+        $this->assertNotEmpty($assigned);
+        $this->assertMatchesRegularExpression('/if \([^)]*' . preg_quote($assigned[1], '/') . '[^)]*\)\s*\{\s*\$this->scheduleEarlyPurgeContinuation\(\)/', $method, 'the continuation is scheduled from it');
+    }
 }

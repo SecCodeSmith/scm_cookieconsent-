@@ -101,4 +101,45 @@ final class ScmNewIdPerClientCapTest extends TestCase
     {
         return [[''], ['*'], [strtoupper(self::CLIENT_A)], [substr(self::CLIENT_A, 0, 31)], ["' OR '1'='1"], [null]];
     }
+
+    // ---- D35 (red team abuse F1): no per-client row once the shop-wide budget is spent ----
+    //
+    // Contract assumed: takeForClient() looks at today's shop-wide row first (a read, no write) and returns false without any
+    // INSERT/UPDATE when it is already at DAILY_LIMIT, so an exhausted shop cannot be used to create one nid: row per client.
+
+    public function testNoClientRowIsWrittenWhenTheShopWideBudgetIsSpent()
+    {
+        $sql = new CountingBudgetSqlExecutor();
+        $sql->hits[$this->today()] = ScmNewIdBudget::DAILY_LIMIT;
+
+        $allowed = $this->budget($sql)->takeForClient(self::CLIENT_A);
+
+        $this->assertFalse($allowed, 'a new id would be refused by the shop-wide budget anyway');
+        foreach ($sql->statements as $statement) {
+            $this->assertDoesNotMatchRegularExpression('/^\s*(INSERT|UPDATE|REPLACE|DELETE)\b/i', $statement);
+        }
+        $this->assertSame([$this->today() => ScmNewIdBudget::DAILY_LIMIT], $sql->hits, 'not a single per-client counter appeared');
+    }
+
+    public function testManyClientsAgainstASpentShopBudgetCreateNoRows()
+    {
+        $sql = new CountingBudgetSqlExecutor();
+        $sql->hits[$this->today()] = ScmNewIdBudget::DAILY_LIMIT;
+        $budget = $this->budget($sql);
+
+        for ($client = 0; $client < 30; $client++) {
+            $budget->takeForClient(str_pad(dechex($client), 32, '0', STR_PAD_LEFT));
+        }
+
+        $this->assertCount(1, $sql->hits);
+    }
+
+    public function testAClientIsStillCountedWhileTheShopWideBudgetHasRoom()
+    {
+        $sql = new CountingBudgetSqlExecutor();
+        $sql->hits[$this->today()] = ScmNewIdBudget::DAILY_LIMIT - 1;
+
+        $this->assertTrue($this->budget($sql)->takeForClient(self::CLIENT_A));
+        $this->assertCount(2, $sql->hits, 'the shop row and the client row');
+    }
 }

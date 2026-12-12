@@ -317,4 +317,22 @@ for (const bootstrap of ['source', 'minified']) {
 
     assert.equal(config.page_location, ORIGIN + '/produkt?q=shoes&page=2');
   });
+  for (const [path, redacted] of [
+    ['/unsubscribe/jan@firma.pl', '/unsubscribe/redacted'],
+    ['/newsletter/jan%40firma.pl/confirm', '/newsletter/redacted/confirm'],
+    ['/category/boots-1', '/category/boots-1'],
+  ]) {
+    test('privacy re-check F2 granted: page_location path ' + path + ' becomes ' + redacted + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + path);
+
+      assert.equal(config.page_location, ORIGIN + redacted);
+      assert.equal(JSON.stringify(page.dataLayer()).includes('firma.pl'), false);
+    });
+  }
+
+  test('privacy re-check F2 granted: an e-mail in the referrer path becomes redacted' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt', { referrer: 'https://ext.example/u/a%40b.pl/x' });
+
+    assert.equal(config.page_referrer, 'https://ext.example/u/redacted/x');
+  });
 }

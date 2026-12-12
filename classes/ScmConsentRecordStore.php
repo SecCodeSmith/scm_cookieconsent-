@@ -168,7 +168,7 @@ final class ScmConsentRecordStore
     }
 
     /**
-     * Keyset batches of EXPORT_BATCH_SIZE; MAX_EXPORT_ROWS only guards the memory of the in-memory CSV.
+     * Keyset batches of EXPORT_BATCH_SIZE; MAX_EXPORT_ROWS only guards the memory of a caller that keeps every row.
      *
      * @param string $fromDate Y-m-d
      * @param string $toDate   Y-m-d, inclusive
@@ -179,21 +179,47 @@ final class ScmConsentRecordStore
      */
     public function listBetween($idShop, $fromDate, $toDate)
     {
+        $records = [];
+        $this->streamBetween($idShop, $fromDate, $toDate, function (array $batch) use (&$records) {
+            $records = array_merge($records, $batch);
+        });
+
+        return $records;
+    }
+
+    /**
+     * Reads the range in keyset batches and hands each non-empty batch to $writer as soon as it is read, keeping no row list.
+     * The MAX_EXPORT_ROWS guard stays: the batch that would pass it is not written.
+     *
+     * @param string   $fromDate Y-m-d
+     * @param string   $toDate   Y-m-d, inclusive
+     * @param callable $writer   called with each batch (array of records)
+     *
+     * @return int the number of records written
+     *
+     * @throws InvalidArgumentException on a range the export refuses, before any SQL
+     * @throws ScmConsentRecordExportTooLarge when the range holds more than MAX_EXPORT_ROWS records, naming the first date that did not fit
+     */
+    public function streamBetween($idShop, $fromDate, $toDate, callable $writer)
+    {
         $this->assertExportRange($fromDate, $toDate);
 
-        $records = [];
+        $written = 0;
         $lastId  = null;
         do {
             $batch = $this->sql->fetchAll($this->exportBatchStatement($idShop, $fromDate, $toDate, $lastId));
-            $room  = self::MAX_EXPORT_ROWS - count($records);
+            $room  = self::MAX_EXPORT_ROWS - $written;
             if (count($batch) > $room) {
                 throw new ScmConsentRecordExportTooLarge(substr($batch[$room]['recorded_at'], 0, 10));
             }
-            $records = array_merge($records, $batch);
-            $lastId  = $batch === [] ? null : (int) $batch[count($batch) - 1]['id_record'];
+            if ($batch !== []) {
+                call_user_func($writer, $batch);
+                $written += count($batch);
+                $lastId   = (int) $batch[count($batch) - 1]['id_record'];
+            }
         } while (count($batch) === self::EXPORT_BATCH_SIZE);
 
-        return $records;
+        return $written;
     }
 
     private function exportBatchStatement($idShop, $fromDate, $toDate, $afterId)

@@ -1211,32 +1211,45 @@ class Scm_Cookieconsent extends Module
         return $rows;
     }
 
-    /** Sends the CSV and ends the request, or returns the error to show on the page. */
+    /**
+     * Sends the CSV and ends the request, or returns the error to show on the page. POST plus the records token, like every
+     * records action. The rows are spooled batch by batch into php://temp (memory up to 2 MB, then a temporary file), so a
+     * range over the row guard is refused before any byte of the file is sent.
+     */
     private function exportConsentRecords()
     {
         if (!Tools::getIsset('scm_records_export')) {
             return '';
         }
-        if (!$this->recordsTokenIsValid()) {
+        if (!$this->requestIsPost() || !$this->recordsTokenIsValid()) {
             return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $from = $this->postedString('scm_export_from');
         $to   = $this->postedString('scm_export_to');
+        $csv  = fopen('php://temp', 'w+b');
         try {
             if (preg_match(self::EXPORT_DATE_PATTERN, $from) !== 1 || preg_match(self::EXPORT_DATE_PATTERN, $to) !== 1) {
                 throw new InvalidArgumentException('Export dates must be Y-m-d.');
             }
-            $csv = ScmConsentCsv::render($this->consentRecordStore()->listBetween((int) $this->context->shop->id, $from, $to));
+            fwrite($csv, ScmConsentCsv::header());
+            $this->consentRecordStore()->streamBetween((int) $this->context->shop->id, $from, $to, function (array $batch) use ($csv) {
+                fwrite($csv, ScmConsentCsv::rows($batch));
+            });
         } catch (InvalidArgumentException $e) {
+            fclose($csv);
+
             return $this->displayError($this->l('Zakres eksportu musi mieć format RRRR-MM-DD i obejmować najwyżej 366 dni.'));
         } catch (ScmConsentRecordExportTooLarge $e) {
+            fclose($csv);
+
             return $this->displayError(sprintf(
                 $this->l('Zakres zawiera zbyt wiele rekordów na jeden plik. Pierwszy dzień, który się nie zmieścił: %s. Wybierz krótszy zakres.'),
                 $e->firstDateNotFitting()
             ));
         }
 
+        rewind($csv);
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
@@ -1244,7 +1257,8 @@ class Scm_Cookieconsent extends Module
         header('Content-Disposition: attachment; filename="scm-consent-records-' . $from . '-' . $to . '.csv"');
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
-        echo $csv;
+        fpassthru($csv);
+        fclose($csv);
         exit;
     }
 

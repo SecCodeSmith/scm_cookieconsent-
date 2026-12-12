@@ -1085,7 +1085,7 @@
         </section>
         {/if}
 
-        <form method="get" id="scm-records-export-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel">
+        <form method="post" id="scm-records-export-form" action="{$scm_form_action|escape:'html':'UTF-8'}&scm_tab=records" class="scm-form panel">
             <div class="panel-heading"><i class="icon-download"></i> {l s='Eksport CSV' mod='scm_cookieconsent'}</div>
             <input type="hidden" name="controller" value="AdminModules">
             <input type="hidden" name="configure" value="scm_cookieconsent">

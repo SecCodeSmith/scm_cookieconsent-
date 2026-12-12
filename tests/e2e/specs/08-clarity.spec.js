@@ -306,7 +306,8 @@ test.describe('Clarity on the storefront', () => {
 
 // Shopping steps are marked in Clarity (OpenSpec change fix-consent-gaps-and-cookieless-measurement, spec clarity-integration,
 // design D12). Scenario names are the spec scenario names. Red until 2.4.0 (the six names go to SCM_GCM.clarity from deliver()).
-const SHOPPING_STEPS = ['view_item', 'add_to_cart', 'begin_checkout', 'add_shipping_info', 'add_payment_info', 'purchase'];
+// purchase is sent on the order-confirmation page, where Clarity stays off (harden-privacy-and-consent-register D2).
+const SHOPPING_STEPS = ['view_item', 'add_to_cart', 'begin_checkout', 'add_shipping_info', 'add_payment_info'];
 const NOT_MARKED_IN_CLARITY = ['view_item_list', 'select_item', 'view_cart', 'remove_from_cart'];
 const COOKIELESS_KEY = 'SCM_COOKIE_GCM_COOKIELESS';
 const PRODUCT_URL = '/index.php?id_product=1&controller=product';
@@ -346,7 +347,7 @@ test.describe('Shopping steps are marked in Clarity', () => {
     await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
     const order = await checkoutBankWireOrder(page, 'clarity-steps');
     await ga.waitFor('purchase');
-    await expect.poll(() => shoppingEvents(clarity).length, { message: 'the six steps reached Clarity' }).toBeGreaterThanOrEqual(SHOPPING_STEPS.length);
+    await expect.poll(() => shoppingEvents(clarity).length, { message: 'the five steps before the confirmation reached Clarity' }).toBeGreaterThanOrEqual(SHOPPING_STEPS.length);
     await page.waitForTimeout(1500);
 
     const names = shoppingEvents(clarity).map((call) => call[1]);
@@ -365,21 +366,26 @@ test.describe('Shopping steps are marked in Clarity', () => {
     expect(indexOfClarityEvent(ga, 'view_item'), 'view_item reached Clarity after the grant, not before').toBeGreaterThan(indexOfAnalyticsGrant(ga));
   });
 
-  test('Purchase sent once', async ({ page, ga, clarity }) => {
+  test('Clarity stays off on the order-confirmation page', async ({ page, ga, clarity }) => {
     await goRaw(page, PRODUCT_URL);
     await chooseConsent(page, ['analytics']);
     await expect.poll(() => clarity.tagRequests().length).toBe(1);
     await page.locator('button[data-button-action="add-to-cart"]').click();
     await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
-    await checkoutBankWireOrder(page, 'clarity-once');
-    await expect.poll(() => clarity.callsNamed('event').filter((call) => call[1] === 'purchase').length).toBe(1);
+    let tagRequestsBefore = 0;
+    let callsBefore = 0;
+    await checkoutBankWireOrder(page, 'clarity-off', {
+      beforePlacing: async () => { tagRequestsBefore = clarity.tagRequests().length; callsBefore = clarity.calls().length; },
+    });
+    await ga.waitFor('purchase');
 
     await page.reload();
     await page.waitForLoadState('load');
     await page.waitForTimeout(2000);
 
-    expect(ga.events('purchase')).toHaveLength(1);
-    expect(clarity.callsNamed('event').filter((call) => call[1] === 'purchase')).toHaveLength(1);
+    expect(ga.events('purchase'), 'GA4 still gets its purchase, once').toHaveLength(1);
+    expect(clarity.tagRequests().length, 'no Clarity tag request on the confirmation page, also after a reload').toBe(tagRequestsBefore);
+    expect(clarity.calls().slice(callsBefore).filter((call) => call[1] === 'purchase'), 'no purchase event reaches Clarity').toEqual([]);
   });
 
   test('Analytics denied, cookieless measurement on', async ({ page, ga, clarity }) => {

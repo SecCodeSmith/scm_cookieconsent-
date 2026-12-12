@@ -407,4 +407,15 @@ for (const bootstrap of ['source', 'minified']) {
 
     assert.equal(ga4Config(page)[0].page_location, ORIGIN + '/produkt?gclid=G1');
   });
+  for (const [pageType, path, query] of [
+    ['guest-tracking', '/guest-tracking/jan@firma.pl', '?order_reference=ABCDEFGHI'],
+    ['order-confirmation', '/order-confirmation/jan%40firma.pl', '?id_order=8&key=KEY-SECRET-1&gclid=G1'],
+  ]) {
+    test('audit PA7: the page path is redacted on a URL-secret page too (' + pageType + ')' + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + path + query, { tags: { pageType } });
+
+      assert.equal(config.page_location, ORIGIN + '/' + pageType + '/redacted' + (query.includes('gclid') ? '?gclid=G1' : ''));
+      assert.equal(JSON.stringify(page.dataLayer()).includes('firma.pl'), false);
+    });
+  }
 }

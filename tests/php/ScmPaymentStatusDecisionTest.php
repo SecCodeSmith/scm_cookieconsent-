@@ -152,6 +152,29 @@ final class ScmPaymentStatusDecisionTest extends TestCase
         $this->assertMatchesRegularExpression('/verifiedOrderId\(\);\s*if \(\$this->idOrder === 0\) \{\s*\$this->forbidden\(\);/', $init, 'a token that names no order ends in 403');
     }
 
+    /** M22e (audit F4): a lost paid claim answers done and sends no conversion. */
+    public function testALostPaidClaimAnswersDoneAndSendsNoConversion()
+    {
+        $source = self::controller();
+
+        $this->assertMatchesRegularExpression('/if \(!\$this->module->purchaseLedger\(\)->claimPaid\([^{]*\)\s*\{\s*\$this->answer\(ScmPaymentStatusDecision::DONE\);\s*\}/', $source);
+        $this->assertLessThan(
+            strrpos($source, "ScmPaymentStatusDecision::PAID, ['conversion'"),
+            strpos($source, '->claimPaid('),
+            'the conversion is sent only after the claim was won'
+        );
+        $this->assertNotFalse(strpos($source, '->claimPaid('));
+    }
+
+    /** F4: the facts passed to decide() come from the verified token and the ledger lookup, not constants. */
+    public function testTheControllerPassesTheRealTokenAndLedgerFactsToTheDecision()
+    {
+        $source = self::controller();
+
+        $this->assertMatchesRegularExpression('/\'token_valid\'\s*=>\s*(?!true\b)[^,]*\$this->idOrder/', $source, 'token_valid is the result of the token check');
+        $this->assertMatchesRegularExpression('/\'ledger_row_exists\'\s*=>\s*(?!true\b)[^,]*\$row/', $source, 'ledger_row_exists is the ledger lookup result');
+    }
+
     public function testTheControllerReadsThePostedTokenOnly()
     {
         $this->assertStringContainsString("\$_POST['token']", self::controller());

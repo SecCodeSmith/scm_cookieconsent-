@@ -73,6 +73,14 @@ final class ScmPurchaseLedgerTest extends TestCase
         return new ScmPurchaseLedger($sql, self::TABLE);
     }
 
+    private static function positionOf($haystack, $needle, $last = false)
+    {
+        $position = $last ? strrpos($haystack, $needle) : strpos($haystack, $needle);
+        self::assertNotFalse($position, 'the SQL contains ' . $needle);
+
+        return $position;
+    }
+
     private static function oneLine($sql)
     {
         return trim(preg_replace('/\s+/', ' ', $sql));
@@ -369,6 +377,18 @@ final class ScmPurchaseLedgerTest extends TestCase
         $this->assertSame(1, $sql->affectedRowsCalls);
     }
 
+    /** M22e (audit F4): a second paid claim changes no row, so the caller gets false and sends nothing. */
+    public function testASecondPaidClaimOfTheSameOrderIsLost()
+    {
+        $sql = new FakeSqlExecutor([1, 0]);
+        $ledger = $this->ledger($sql);
+
+        $this->assertTrue($ledger->claimPaid(12, self::NOW), 'the first claim wins');
+        $this->assertFalse($ledger->claimPaid(12, self::NOW), 'the second changes no row (paid_emitted_at is no longer NULL)');
+        $this->assertCount(2, $sql->statements);
+        $this->assertStringContainsString('paid_emitted_at` IS NULL', $sql->statements[1]);
+    }
+
     public function testClaimPaidLeavesThePurchaseClaimColumnsAlone()
     {
         $sql = new FakeSqlExecutor([1]);
@@ -446,8 +466,8 @@ final class ScmPurchaseLedgerTest extends TestCase
         $assignments = substr($update, strpos($update, ' SET '));
         $this->assertStringContainsString('paid_checks', $assignments, 'the single UPDATE re-arms the cap');
         $this->assertLessThan(
-            strrpos($assignments, 'last_view_at'),
-            strpos($assignments, 'paid_checks'),
+            self::positionOf($assignments, 'last_view_at', true),
+            self::positionOf($assignments, 'paid_checks'),
             'MySQL evaluates SET left to right: assigning last_view_at first would compare the new value and never re-arm'
         );
     }

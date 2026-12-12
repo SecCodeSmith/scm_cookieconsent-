@@ -421,11 +421,11 @@ final class ScmRateLimiterTest extends TestCase
         $known->fetchRowScript = [['hits' => '1']];
         $this->limiter($known)->allowKnownRecord();
         $new = new FakeRowsSqlExecutor();
-        $new->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $new->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '1']];
         $this->limiter($new)->allowNewVisitor(self::CLIENT);
 
         preg_match("/VALUES \('([^']+)'/", self::oneLine($known->statements[0]), $knownKey);
-        preg_match("/VALUES \('([^']+)'/", self::oneLine($new->statements[2]), $newKey);
+        preg_match("/VALUES \('([^']+)'/", self::oneLine($new->statements[3]), $newKey);
         $this->assertSame('*', $newKey[1]);
         $this->assertNotSame($newKey[1], $knownKey[1]);
         $this->assertLessThanOrEqual(32, strlen($knownKey[1]), 'bucket_key is VARCHAR(32)');
@@ -434,7 +434,7 @@ final class ScmRateLimiterTest extends TestCase
     public function testAnExhaustedKnownCeilingDoesNotRefuseAClientOrANewVisitor()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '1']];
         $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
 
         $sql = new FakeRowsSqlExecutor();

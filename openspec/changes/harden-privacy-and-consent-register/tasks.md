@@ -76,6 +76,7 @@ Reserved for findings that arrive after this plan; each gets a stream, a test an
 - [x] 7.13 S1: D46 the whole pair is tested and U+FE6B counts (test-vuln first). Verify: unit source+minified, e2e 19.
 - [ ] 7.14 Audit D47: strengthened pins and missing rows (S1 JS rows F10/F11; S2 F1 export+executor pins, F2, F5, F9, F13, K9/K16; S3 F1 hardening+emission pins, F3, F6, F7, F8). Each kills its mutant.
 - [ ] 7.15 Audit D48: ScmConsentRecordFlow extraction (S2) with fake-based tests for S1-S3, L1-L4, B1-B9, M18-M21; paymentstatus real facts and M22e (S3). Reviewer check (security-sensitive refactor). Auditor re-runs the surviving mutants.
+- [ ] 7.16 Audit re-check D49: EX6, CW2-CW4, S3b/S3c (S2); paymentstatus fact pins (S3); C9, PA7 (S1). Each kills its mutant.
 
 ## 8. Release
 

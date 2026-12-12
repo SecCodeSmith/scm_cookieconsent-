@@ -71,6 +71,7 @@ Reserved for findings that arrive after this plan; each gets a stream, a test an
 - [ ] 7.8 S3: D39 GDPR hook unknown shape returns an error. Verify: PHPUnit, e2e 21.
 - [ ] 7.9 S2: D40 secret re-read; D41 export POST-only (with 7.6). Verify: PHPUnit, e2e 13.
 - [ ] 7.10 S4: README notes for privacy I3, I4 and abuse F2.
+- [ ] 7.11 S1: D42 decode failure, double encoding and fullwidth @ drop the pair; D43 path segments with an address sign become `redacted` (test-vuln first). Verify: unit source+minified, e2e 19.
 
 ## 8. Release
 

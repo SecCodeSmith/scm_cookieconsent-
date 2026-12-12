@@ -76,11 +76,12 @@ function bannerHtml(attributes) {
     + '<button type="button" id="scm-reopen-widget" hidden></button>';
 }
 
-function makeResponse(status, body) {
+function makeResponse(status, body, headers = {}) {
   const isText = typeof body === 'string';
   return {
     status,
     ok: status >= 200 && status < 300,
+    headers: { get: (name) => (Object.prototype.hasOwnProperty.call(headers, name.toLowerCase()) ? headers[name.toLowerCase()] : null) },
     json: () => (isText ? Promise.reject(new SyntaxError('bad json')) : Promise.resolve(body)),
     text: () => Promise.resolve(isText ? body : JSON.stringify(body)),
   };
@@ -116,7 +117,10 @@ function createFakeXhr(requests) {
       (this.listeners[name] || []).forEach((fn) => fn({ type: name }));
     }
 
-    respond(status, body) {
+    getResponseHeader(name) { const key = String(name).toLowerCase(); return this.responseHeaders && key in this.responseHeaders ? this.responseHeaders[key] : null; }
+
+    respond(status, body, headers) {
+      this.responseHeaders = headers || {};
       this.status = status;
       this.responseText = typeof body === 'string' ? body : JSON.stringify(body);
       this.readyState = 4;
@@ -144,7 +148,7 @@ function setup(opts = {}) {
     + (opts.version === null ? '' : ' data-banner-version="' + (opts.version === undefined ? VERSION : opts.version) + '"');
 
   const env = loadStorefront({
-    files: ['scm_cookieconsent.js'],
+    files: [opts.script || 'scm_cookieconsent.js'],
     html: bannerHtml(attributes),
     consent: opts.consent,
     referrer: opts.referrer,
@@ -154,13 +158,15 @@ function setup(opts = {}) {
         JSON.parse(JSON.stringify(CONFIG))
       );
       window.matchMedia = () => ({ matches: true });
+      // D36: the retry delay carries +/-20 % jitter; 0.5 is no jitter, so the exact-delay tests stay exact.
+      window.Math.random = () => (opts.random === undefined ? 0.5 : opts.random);
       window.addEventListener('error', (event) => { errors.push(event.message); });
       if (transport === 'fetch') {
         window.fetch = (url, options) => new Promise((resolve, reject) => {
           fetchCalls.push({
             url,
             options,
-            answer: (status, body) => resolve(makeResponse(status, body)),
+            answer: (status, body, headers) => resolve(makeResponse(status, body, headers)),
             fail: (error) => reject(error),
           });
         });
@@ -966,3 +972,134 @@ test('the minified build knows the retry schedule', () => {
 
   assert.ok(minified.includes('65e3') || minified.includes('65000'), 'the 65 s retry delay is missing from scm_cookieconsent.min.js');
 });
+
+// ---- change harden-privacy-and-consent-register D36: the retry honours Retry-After, adds jitter, gives up on a daily cap ----
+// delay = the schedule step with +/-20 % jitter (Math.random 0 gives -20 %, 1 gives +20 %), but never less than Retry-After seconds;
+// a Retry-After above 300 s (a daily cap) means no retry at all. 5xx and network errors keep the plain schedule.
+
+const RETRY_SCRIPTS = ['scm_cookieconsent.js', 'scm_cookieconsent.min.js'];
+
+for (const script of RETRY_SCRIPTS) {
+  const tag = ' [' + script + ']';
+
+  test('D36 a 429 with Retry-After: 60 is not retried before 60 s, even with the lowest jitter' + tag, async () => {
+    const page = setup({ script, random: 0 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '60' });
+    await settle();
+
+    await advance(page, 59999);
+    assert.equal(page.fetchCalls.length, 1, 'not before the 60 s the server asked for');
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2, 'retried once the wait is over');
+  });
+
+  test('D36 a Retry-After of 300 s is still honoured, 301 s is a daily cap and is not retried' + tag, async () => {
+    const page = setup({ script, random: 0 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '300' });
+    await settle();
+    await advance(page, 299999);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2, '300 s is the longest wait that is retried');
+
+    const capped = setup({ script, random: 0 });
+    capped.click('scm-btn-accept-all');
+    capped.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '301' });
+    await settle();
+    await advance(capped, 24 * 60 * 60 * 1000);
+    assert.equal(capped.fetchCalls.length, 1, 'above 300 s the record is not retried');
+  });
+
+  test('D36 a 429 with Retry-After: 3600 (the daily cap) is not retried at all' + tag, async () => {
+    const page = setup({ script });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '3600' });
+    await settle();
+
+    await advance(page, 48 * 60 * 60 * 1000);
+    assert.equal(page.fetchCalls.length, 1);
+    assert.notEqual(page.cookieChoice(), null, 'the choice itself is unaffected');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('D36 Retry-After is also honoured on a 503, as a floor above the schedule step' + tag, async () => {
+    const page = setup({ script, random: 0 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(503, { status: 'error' }, { 'retry-after': '30' });
+    await settle();
+
+    await advance(page, 29999);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2);
+  });
+
+  test('D36 a Retry-After smaller than the step changes nothing' + tag, async () => {
+    const page = setup({ script, random: 0.5 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '1' });
+    await settle();
+
+    await advance(page, FIRST_RETRY_MS - 1);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2);
+  });
+
+  for (const header of ['abc', '-5', '', '1.5e2', '60 seconds']) {
+    test('D36 an unusable Retry-After (' + JSON.stringify(header) + ') falls back to the plain schedule' + tag, async () => {
+      const page = setup({ script, random: 0.5 });
+      page.click('scm-btn-accept-all');
+      page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': header });
+      await settle();
+
+      await advance(page, FIRST_RETRY_MS);
+      assert.equal(page.fetchCalls.length, 2);
+    });
+  }
+
+  for (const [label, random, firstMs, secondMs] of [['the lowest', 0, 4000, 52000], ['the highest', 1, 6000, 78000]]) {
+    test('D36 jitter at ' + label + ' keeps each delay within +/-20 % of the step' + tag, async () => {
+      const page = setup({ script, random });
+      page.click('scm-btn-accept-all');
+      page.fetchCalls[0].answer(503, { status: 'error' });
+      await settle();
+
+      await advance(page, firstMs - 1);
+      assert.equal(page.fetchCalls.length, 1, 'first retry not before ' + firstMs + ' ms');
+      await advance(page, 1);
+      assert.equal(page.fetchCalls.length, 2, 'first retry exactly at ' + firstMs + ' ms');
+
+      page.fetchCalls[1].answer(503, { status: 'error' });
+      await settle();
+      await advance(page, secondMs - 1);
+      assert.equal(page.fetchCalls.length, 2, 'second retry not before ' + secondMs + ' ms');
+      await advance(page, 1);
+      assert.equal(page.fetchCalls.length, 3, 'second retry exactly at ' + secondMs + ' ms');
+    });
+  }
+
+  test('D36 a network error keeps the schedule (with jitter)' + tag, async () => {
+    const page = setup({ script, random: 1 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].fail(new TypeError('network down'));
+    await settle();
+
+    await advance(page, 5999);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2);
+  });
+
+  test('D36 the XMLHttpRequest fallback reads Retry-After too' + tag, async () => {
+    const page = setup({ script, transport: 'none', random: 0 });
+    page.click('scm-btn-accept-all');
+    page.xhrRequests[0].respond(429, { status: 'error' }, { 'retry-after': '3600' });
+    await settle();
+
+    await advance(page, 24 * 60 * 60 * 1000);
+    assert.equal(page.xhrRequests.length, 1);
+  });
+}

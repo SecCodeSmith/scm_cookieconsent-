@@ -28,6 +28,23 @@ final class ScmHardeningSourcePinsTest extends TestCase
         return (string) file_get_contents($path);
     }
 
+    /** An order pin compares two positions: a missing needle must fail the test, not pass as position false (audit F1). */
+    private static function positionOf($haystack, $needle)
+    {
+        $position = strpos($haystack, $needle);
+        self::assertNotFalse($position, 'the code contains ' . $needle);
+
+        return $position;
+    }
+
+    private static function lastPositionOf($haystack, $needle)
+    {
+        $position = strrpos($haystack, $needle);
+        self::assertNotFalse($position, 'the code contains ' . $needle);
+
+        return $position;
+    }
+
     private static function functionBody($source, $name)
     {
         $start = strpos($source, 'function ' . $name . '(');
@@ -81,7 +98,7 @@ final class ScmHardeningSourcePinsTest extends TestCase
         $body = self::functionBody(self::module(), 'hookActionDeleteGDPRCustomer');
 
         $this->assertMatchesRegularExpression('/json_encode\(true\)/', $body);
-        $this->assertMatchesRegularExpression('/json_encode\(/', substr($body, strpos($body, 'json_encode(true)') + 10), 'a failure answers a JSON error string');
+        $this->assertMatchesRegularExpression('/json_encode\(/', substr($body, self::positionOf($body, 'json_encode(true)') + 10), 'a failure answers a JSON error string');
     }
 
     public function testTheGdprHandlerReadsThePsgdprArgumentShapes()
@@ -106,6 +123,30 @@ final class ScmHardeningSourcePinsTest extends TestCase
     public function testThePurgeJobRunsOneLedgerBatch()
     {
         $this->assertStringContainsString('purgeOlderThan(', self::functionBody(self::module(), 'purgeConsentRecordsWhenDue'));
+    }
+
+    /** P2 (audit F8): the ledger cutoff is now minus the 90-day retention, never now or a later time. */
+    public function testThePurgeJobCutsTheLedgerAtNinetyDaysAgo()
+    {
+        $body = self::functionBody(self::module(), 'purgeConsentRecordsWhenDue');
+
+        $this->assertMatchesRegularExpression('/purgeOlderThan\(\s*date\(self::DATE_TIME_FORMAT,\s*time\(\)\s*-\s*ScmPurchaseEmission::MAX_ORDER_AGE_DAYS\s*\*\s*86400\)\s*\)/', $body);
+    }
+
+    /** P3 (audit F8): a full ledger batch schedules the early continuation, like a full consent batch. */
+    public function testThePurgeJobContinuesAfterAFullLedgerBatch()
+    {
+        $body = self::functionBody(self::module(), 'purgeConsentRecordsWhenDue');
+
+        $this->assertMatchesRegularExpression('/if \([^{]*\$ledgerDeleted\s*===\s*ScmPurchaseLedger::PURGE_BATCH_SIZE\)\s*\{\s*\$this->scheduleEarlyPurgeContinuation\(\);/', $body);
+    }
+
+    /** P7 (audit F8): a failed ledger purge leaves a log line. */
+    public function testThePurgeJobLogsAFailedLedgerPurge()
+    {
+        $body = self::functionBody(self::module(), 'purgeConsentRecordsWhenDue');
+
+        $this->assertMatchesRegularExpression('/if \(\$ledgerDeleted\s*===\s*false\)\s*\{\s*PrestaShopLogger::addLog\(\'scm_cookieconsent: purchase ledger purge failed\'/', $body);
     }
 
     /* upgrade-2.4.2.php (D17, D20) */
@@ -237,8 +278,8 @@ final class ScmHardeningSourcePinsTest extends TestCase
         $firstWrite = strpos($body, 'updateValue(');
 
         $this->assertNotFalse($firstWrite);
-        $this->assertGreaterThan(strrpos($body, 'isValidDateTime('), $firstWrite, 'the date is validated before the first write');
-        $this->assertGreaterThan(strrpos($body, 'isBasis('), $firstWrite, 'the value basis is validated before the first write');
+        $this->assertGreaterThan(self::lastPositionOf($body, 'isValidDateTime('), $firstWrite, 'the date is validated before the first write');
+        $this->assertGreaterThan(self::lastPositionOf($body, 'isBasis('), $firstWrite, 'the value basis is validated before the first write');
     }
 
     public function testRecordViewFailureIsLoggedNotIgnored()
@@ -339,7 +380,7 @@ final class ScmHardeningSourcePinsTest extends TestCase
     {
         $body = self::functionBody(self::module(), $function);
 
-        $this->assertLessThan(strpos($body, 'recordsTokenIsValid()'), strpos($body, 'requestIsPost()'), 'M15: the POST check comes first');
+        $this->assertLessThan(self::positionOf($body, 'recordsTokenIsValid()'), self::positionOf($body, 'requestIsPost()'), 'M15: the POST check comes first');
     }
 
     public function postOnlyHandlerProvider()

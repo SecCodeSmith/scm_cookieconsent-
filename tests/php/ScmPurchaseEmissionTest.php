@@ -109,6 +109,23 @@ final class ScmPurchaseEmissionTest extends TestCase
         return (string) file_get_contents($path);
     }
 
+    /** An order pin compares two positions: a missing needle must fail the test, not pass as position false (audit F1). */
+    private static function positionOf($haystack, $needle)
+    {
+        $position = strpos($haystack, $needle);
+        self::assertNotFalse($position, 'the code contains ' . $needle);
+
+        return $position;
+    }
+
+    private static function lastPositionOf($haystack, $needle)
+    {
+        $position = strrpos($haystack, $needle);
+        self::assertNotFalse($position, 'the code contains ' . $needle);
+
+        return $position;
+    }
+
     private static function functionBody($source, $name)
     {
         $start = strpos($source, 'function ' . $name . '(');
@@ -139,10 +156,29 @@ final class ScmPurchaseEmissionTest extends TestCase
     {
         $body = self::functionBody(self::source('scm_cookieconsent.php'), 'claimPurchase');
 
-        $decision = strpos($body, 'ScmPurchaseEmission::');
+        $claim = self::positionOf($body, '->claim(');
 
-        $this->assertNotFalse($decision, 'the claim runs the emission decision');
-        $this->assertLessThan(strpos($body, '->claim('), strpos($body, '->recordView('));
-        $this->assertLessThan(strpos($body, '->claim('), $decision, 'the decision comes before the claim');
+        $this->assertLessThan($claim, self::positionOf($body, '->recordView('));
+        $this->assertLessThan($claim, self::positionOf($body, 'ScmPurchaseEmission::'), 'the decision comes before the claim');
+    }
+
+    /** M17 (audit F3): the window check ends the request before any ledger row is written. */
+    public function testClaimPurchaseStopsOutsideTheWindowBeforeItWritesTheLedger()
+    {
+        $body = self::functionBody(self::source('scm_cookieconsent.php'), 'claimPurchase');
+
+        $this->assertMatchesRegularExpression('/if \(ScmPurchaseEmission::window\([^)]*\)\s*!==\s*ScmPurchaseEmission::OK\)\s*\{\s*return null;\s*\}/', $body);
+        $this->assertLessThan(self::positionOf($body, '->recordView('), self::positionOf($body, 'ScmPurchaseEmission::window('), 'no ledger row for an order outside the window');
+    }
+
+    /** M16 (audit F3): the state gate refuses after the view is recorded and before the claim. */
+    public function testClaimPurchaseRefusesABlockedStateBeforeItClaims()
+    {
+        $body = self::functionBody(self::source('scm_cookieconsent.php'), 'claimPurchase');
+
+        $this->assertMatchesRegularExpression('/if \(!ScmPurchaseEmission::allows\([^{]*\)\s*\{\s*return null;\s*\}/', $body);
+        $allows = self::positionOf($body, 'ScmPurchaseEmission::allows(');
+        $this->assertLessThan($allows, self::positionOf($body, '->recordView('));
+        $this->assertLessThan(self::positionOf($body, '->claim('), $allows);
     }
 }

@@ -143,4 +143,51 @@ final class ScmConsentIdSignerTest extends TestCase
         $this->assertStringContainsString('hash_hmac', $source);
         $this->assertStringContainsString('random_bytes', $source);
     }
+
+    // ---- D40: concurrent first requests converge on one secret ----
+
+    public function testALazilyCreatedSecretIsReadBackAndTheStoredValueSigns()
+    {
+        $winner = str_repeat('ab', 32);
+        $settings = new class($winner) implements ScmSettings {
+            public $writes = [];
+            private $stored = '';
+            private $winner;
+
+            public function __construct($winner)
+            {
+                $this->winner = $winner;
+            }
+
+            public function get($name)
+            {
+                return $this->stored;
+            }
+
+            public function set($name, $value)
+            {
+                // Another request wrote its own secret between this write and the read-back: the stored value is the winner's.
+                $this->writes[] = $value;
+                $this->stored   = $this->winner;
+            }
+        };
+
+        $signer = ScmConsentIdSigner::fromSettings($settings);
+
+        $expectedTag = substr(hash_hmac('sha256', 'scm_consent_id|' . self::SHOP . '|' . self::ID, $winner), 0, 32);
+        $this->assertSame(self::ID . '.' . $expectedTag, $signer->sign(self::ID, self::SHOP), 'signs with the stored secret, not the one it generated');
+        $this->assertNotEmpty($settings->writes, 'the missing secret was written');
+        $this->assertNotSame($winner, $settings->writes[0]);
+    }
+
+    public function testAnExistingSecretIsUsedAndNothingIsWritten()
+    {
+        $settings = new FakeSettings([ScmConsentIdSigner::SECRET_SETTING => str_repeat('cd', 32)]);
+
+        $signer = ScmConsentIdSigner::fromSettings($settings);
+
+        $this->assertSame([], $settings->writes);
+        $expectedTag = substr(hash_hmac('sha256', 'scm_consent_id|' . self::SHOP . '|' . self::ID, str_repeat('cd', 32)), 0, 32);
+        $this->assertSame(self::ID . '.' . $expectedTag, $signer->sign(self::ID, self::SHOP));
+    }
 }

@@ -83,16 +83,13 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
         $order  = new Order($idOrder);
         $ledger = $this->module->purchaseLedger();
         $row    = Validate::isLoadedObject($order) ? $ledger->find($idOrder) : null;
-        if ($row === null) {
-            $this->forbidden();
-        }
 
         $answer = ScmPaymentStatusDecision::decide([
-            'token_valid'          => true,
-            'ledger_row_exists'    => true,
+            'token_valid'          => $this->idOrder > 0 && $this->idOrder === (int) $idOrder,
+            'ledger_row_exists'    => $row !== null,
             'sending'              => $this->module->sendsPaymentCompleteConversion(),
             'window'               => ScmPurchaseEmission::window((string) $order->date_add, $this->module->emissionStart(), date(Scm_Cookieconsent::DATE_TIME_FORMAT)),
-            'paid_already_emitted' => !empty($row['paid_emitted_at']),
+            'paid_already_emitted' => $row !== null && !empty($row['paid_emitted_at']),
             'state_allowed'        => $this->module->purchaseStateGate()->allows((int) $order->current_state),
             'has_been_paid'        => (bool) $order->hasBeenPaid(),
         ], function () use ($ledger, $idOrder) {
@@ -102,7 +99,7 @@ class Scm_CookieconsentPaymentstatusModuleFrontController extends ModuleFrontCon
         $this->sendAnswer($answer, $order, $row);
     }
 
-    private function sendAnswer($answer, Order $order, array $ledgerRow)
+    private function sendAnswer($answer, Order $order, ?array $ledgerRow)
     {
         if ($answer === ScmPaymentStatusDecision::FORBIDDEN) {
             $this->forbidden();

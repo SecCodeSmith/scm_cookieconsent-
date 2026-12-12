@@ -1,7 +1,7 @@
 # Graph Report - scm_tracking-proposal  (2026-12-12)
 
 ## Corpus Check
-- 264 files · ~333,340 words
+- 264 files · ~333,767 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: .tpl 6, (none) 5, .css 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `aa53af9c`
+- Built from commit: `24b9a577`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

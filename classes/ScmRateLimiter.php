@@ -99,7 +99,7 @@ final class ScmRateLimiter
         $now = $this->now();
 
         $minuteBacklog = $this->deleteInBatches(
-            'DELETE FROM `' . $this->table . '` WHERE `window_start` < ' . ($now - self::MINUTE_BUCKET_RETENTION_SECONDS)
+            'DELETE FROM `' . $this->table . '` WHERE `window_start` > 0 AND `window_start` < ' . ($now - self::MINUTE_BUCKET_RETENTION_SECONDS)
             . ' AND ' . $this->keyIsNotADayCounter()
             . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );

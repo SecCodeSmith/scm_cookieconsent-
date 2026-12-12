@@ -289,4 +289,32 @@ for (const bootstrap of ['source', 'minified']) {
       assert.equal(config.page_referrer, ORIGIN + '/list?x=1&y=2');
     });
   }
+  const MALFORMED_OR_ENCODED_VALUES = [
+    ['a malformed escape after an e-mail', 'a%40b.pl%zz'],
+    ['a trailing percent sign', 'a%40b.pl%'],
+    ['an undecodable sequence without an at sign', '%E0%A4%A'],
+    ['a double-encoded at sign', 'a%2540b.pl'],
+    ['an encoded fullwidth at sign', 'a%EF%BC%A0b.pl'],
+    ['a raw fullwidth at sign', 'a\uFF20b.pl'],
+  ];
+  for (const [what, value] of MALFORMED_OR_ENCODED_VALUES) {
+    test('privacy re-check F1 granted: ' + what + ' is dropped from page_location' + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + '/produkt?q=shoes&x=' + value + '&page=2');
+
+      assert.equal(config.page_location, ORIGIN + '/produkt?q=shoes&page=2');
+      assert.equal(JSON.stringify(page.dataLayer()).includes('b.pl'), false);
+    });
+
+    test('privacy re-check F1 granted: ' + what + ' is dropped from page_referrer' + label, () => {
+      const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt', { referrer: ORIGIN + '/list?q=shoes&x=' + value + '&page=2' });
+
+      assert.equal(config.page_referrer, ORIGIN + '/list?q=shoes&page=2');
+    });
+  }
+
+  test('privacy re-check F1 granted: ordinary parameters are unchanged (guard)' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt?q=shoes&page=2');
+
+    assert.equal(config.page_location, ORIGIN + '/produkt?q=shoes&page=2');
+  });
 }

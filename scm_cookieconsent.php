@@ -2074,12 +2074,15 @@ class Scm_Cookieconsent extends Module
             $retention = Configuration::get(self::CONSENT_RETENTION_MONTHS_KEY);
             $months    = ScmConsentRecordStore::isValidRetention($retention) ? (int) $retention : ScmConsentRecordStore::DEFAULT_RETENTION_MONTHS;
             $deleted   = $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
-            $this->consentRateLimiter()->purgeStale();
+            $rateBacklog = $this->consentRateLimiter()->purgeStale();
             $ledgerDeleted = $this->purchaseLedger()->purgeOlderThan(
                 date(self::DATE_TIME_FORMAT, time() - ScmPurchaseEmission::MAX_ORDER_AGE_DAYS * 86400)
             );
             if ($ledgerDeleted === false) {
                 PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger purge failed', 3);
+            }
+            if ($rateBacklog) {
+                $this->scheduleEarlyPurgeContinuation();
             }
             if (ScmConsentRecordStore::purgeBacklogRemains($deleted) || $ledgerDeleted === ScmPurchaseLedger::PURGE_BATCH_SIZE) {
                 $this->scheduleEarlyPurgeContinuation();

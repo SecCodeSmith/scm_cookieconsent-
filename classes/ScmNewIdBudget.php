@@ -62,7 +62,7 @@ final class ScmNewIdBudget
     }
 
     /**
-     * Takes one unit of the day's cap of new ids one client address may mint (D30).
+     * Takes one unit of the day's cap of new ids one client address may mint (D30); writes nothing once the shop-wide budget is spent (D35).
      *
      * @param string $clientKey 32 lowercase hex characters from ScmClientKey
      *
@@ -71,6 +71,10 @@ final class ScmNewIdBudget
     public function takeForClient($clientKey)
     {
         $this->assertHex($clientKey, ScmRateLimiter::CLIENT_KEY_PATTERN, 'The client key must be 32 lowercase hex characters.');
+
+        if ($this->shopBudgetIsSpent()) {
+            return false;
+        }
 
         return $this->takeUnit(self::keyFor(self::CLIENT_KEY_PREFIX, $this->shortDate(), $clientKey), self::NEW_IDS_PER_CLIENT_PER_DAY);
     }
@@ -111,6 +115,18 @@ final class ScmNewIdBudget
         );
 
         return false;
+    }
+
+    /** A read only: once the shop-wide budget is spent a new id is refused anyway, so no per-client row may be created (D35). */
+    private function shopBudgetIsSpent()
+    {
+        $row = $this->sql->fetchRow(
+            'SELECT `hits` FROM `' . $this->table . '`'
+            . ' WHERE `bucket_key` = ' . $this->sql->quote(self::KEY_PREFIX . $this->today())
+            . ' AND `window_start` = ' . self::WINDOW_START
+        );
+
+        return $row !== null && (int) $row['hits'] >= self::DAILY_LIMIT;
     }
 
     private function today()

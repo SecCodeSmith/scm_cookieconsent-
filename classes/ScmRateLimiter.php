@@ -19,6 +19,7 @@ final class ScmRateLimiter
     const MINUTE_BUCKET_RETENTION_SECONDS = 3600;
     const DAY_BUCKET_RETENTION_SECONDS    = 172800;
     const PURGE_STALE_BATCH_SIZE          = 2000;
+    const MAX_RATE_PURGE_BATCHES_PER_RUN  = 10;
 
     const CLIENT_KEY_PATTERN = '/^[0-9a-f]{32}\z/';
 
@@ -86,7 +87,10 @@ final class ScmRateLimiter
 
     /**
      * Cleanup for the bounded purge job, never run on the request path: stale rows cannot affect a limit,
-     * because every read is keyed by the current window.
+     * because every read is keyed by the current window. Each statement repeats while it removes a full batch,
+     * at most MAX_RATE_PURGE_BATCHES_PER_RUN times, so the cleanup keeps up with the rows a flood can create.
+     *
+     * @return bool true when a batch was full, so a backlog may remain and the job should run again soon
      *
      * @throws RuntimeException when a statement fails
      */
@@ -94,15 +98,32 @@ final class ScmRateLimiter
     {
         $now = $this->now();
 
-        $this->run(
+        $minuteBacklog = $this->deleteInBatches(
             'DELETE FROM `' . $this->table . '` WHERE `window_start` < ' . ($now - self::MINUTE_BUCKET_RETENTION_SECONDS)
             . ' AND ' . $this->keyIsNotADayCounter()
             . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );
-        $this->run(
+        $dayBacklog = $this->deleteInBatches(
             'DELETE FROM `' . $this->table . '` WHERE ' . $this->dayCounterOlderThan($now - self::DAY_BUCKET_RETENTION_SECONDS)
             . ' LIMIT ' . self::PURGE_STALE_BATCH_SIZE
         );
+
+        return $minuteBacklog || $dayBacklog;
+    }
+
+    /** @return bool true when any run removed a full batch */
+    private function deleteInBatches($statement)
+    {
+        $fullBatchSeen = false;
+        for ($batch = 0; $batch < self::MAX_RATE_PURGE_BATCHES_PER_RUN; $batch++) {
+            $this->run($statement);
+            if ($this->sql->affectedRows() < self::PURGE_STALE_BATCH_SIZE) {
+                break;
+            }
+            $fullBatchSeen = true;
+        }
+
+        return $fullBatchSeen;
     }
 
     /** The counters that carry their date in the key (window_start 0): shop budget, per id, per client. */

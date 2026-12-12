@@ -2974,6 +2974,11 @@ class Scm_Cookieconsent extends Module
         try {
             $request     = is_array($params) && array_key_exists(0, $params) ? $params[0] : null;
             $customerIds = $this->customerIdsOfGdprRequest($request);
+            if ($customerIds === null) {
+                PrestaShopLogger::addLog('scm_cookieconsent: GDPR deletion request not recognised', 3);
+
+                return json_encode($this->l('Nie udało się usunąć danych zamówień z modułu SCM Cookie Consent.'));
+            }
             if ($this->purchaseLedger()->deleteForOrders($this->orderIdsOfCustomers($customerIds))) {
                 return json_encode(true);
             }
@@ -3006,19 +3011,25 @@ class Scm_Cookieconsent extends Module
     }
 
     /**
-     * @return int[] ids of the customers (guest accounts included) a GDPR deletion request names: a customer id string or
-     *               ['email' => ...]. A phone request names no order (the module stores no phone number), so it deletes nothing.
+     * @return int[]|null ids of the customers (guest accounts included) a GDPR deletion request names: a customer id string
+     *                    or ['email' => ...]. A phone request names no order (the module stores no phone number), so it
+     *                    names no customer ([]). Null for anything else: the caller must not report success for it.
      */
     private function customerIdsOfGdprRequest($request)
     {
         if (is_array($request) && isset($request['email']) && is_string($request['email'])) {
-            return $this->customerIdsWithEmail(trim($request['email']));
+            $email = trim($request['email']);
+
+            return Validate::isEmail($email) ? $this->customerIdsWithEmail($email) : null;
         }
-        if (is_string($request) && ctype_digit($request)) {
+        if (is_array($request) && array_key_exists('phone', $request)) {
+            return [];
+        }
+        if (is_string($request) && ctype_digit($request) && (int) $request > 0) {
             return [(int) $request];
         }
 
-        return [];
+        return null;
     }
 
     private function customerIdsWithEmail($email)

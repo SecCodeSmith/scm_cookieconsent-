@@ -228,4 +228,15 @@ for (const bootstrap of ['source', 'minified']) {
     assert.deepEqual(gtagRequests(page), []);
     assert.deepEqual(page.warnings(), []);
   });
+  test('audit G11: the fallback id is URL-encoded in the request' + label, () => {
+    const page = pageWith(bootstrap, { tags: Object.assign({}, DIRECT_TAGS, { adsId: 'AW-1&x=1' }) });
+    page.ready();
+    page.grant(ALL_CONSENT);
+
+    page.failScript('id=' + GA4_ID);
+
+    const requests = gtagRequests(page);
+    assert.equal(requests.length, 2);
+    assert.ok(requests[1].endsWith('id=AW-1%26x%3D1'), requests[1]);
+  });
 }

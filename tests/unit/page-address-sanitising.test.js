@@ -361,4 +361,50 @@ for (const bootstrap of ['source', 'minified']) {
 
     assert.equal(config.page_location, ORIGIN + '/produkt?q=shoes&print&page=2');
   });
+  for (const pageType of ['password', 'order-confirmation', 'guest-tracking']) {
+    test('audit T-password: the page type alone (no query) keeps the third parties off and the policy in place: ' + pageType + label, () => {
+      const page = pageAt(bootstrap, ORIGIN + '/' + pageType + '?utm_source=mail', { tags: Object.assign({ pageType }, THIRD_PARTY_TAGS) });
+      page.ready();
+
+      page.grant(ALL_CONSENT);
+
+      assert.equal(hostsOf(page).includes('connect.facebook.net'), false);
+      assert.equal(hostsOf(page).includes('clarity.ms'), false);
+      assert.deepEqual(referrerPolicies(page), ['strict-origin']);
+      assert.equal(ga4Config(page)[0].page_location, ORIGIN + '/' + pageType + '?utm_source=mail');
+    });
+  }
+
+  test('audit R10: the referrer policy is the first child of head' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/password-recovery?token=TKN-SECRET-1', { tags: { pageType: 'password' } });
+    page.ready();
+
+    const first = page.document.head.firstElementChild;
+    assert.equal(first.tagName, 'META');
+    assert.equal(first.getAttribute('name'), 'referrer');
+  });
+
+  test('audit R14: a referrer that is not http or https is not passed on' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt', { referrer: 'android-app://com.example.mail/path?x=1' });
+
+    assert.equal('page_referrer' in config, false);
+  });
+
+  for (const pair of ['id_order[]=1', 'token[]=x', 'ID_ORDER%5B%5D=1']) {
+    test('audit R18: a bracketed denylisted name (' + pair + ') makes the page URL-secret' + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + '/produkt?' + pair + '&a=1', { tags: { pageType: 'product' } });
+
+      assert.equal(config.page_location, ORIGIN + '/produkt');
+      assert.equal(JSON.stringify(page.dataLayer()).includes('a=1'), false);
+    });
+  }
+
+  test('audit R20: an undecodable utm value is dropped after a reject and does not break the config' + label, () => {
+    const page = pageAt(bootstrap, ORIGIN + '/produkt?utm_source=%E0%A4%A&gclid=G1', { cookieless: true });
+    page.ready();
+
+    page.grant(REJECT_ALL);
+
+    assert.equal(ga4Config(page)[0].page_location, ORIGIN + '/produkt?gclid=G1');
+  });
 }

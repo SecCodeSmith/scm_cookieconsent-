@@ -6,8 +6,6 @@
  * what a visitor typed (search, search_no_results, shop_error, voucher_rejected, filter_no_results) and strips the typed or
  * link fields from the others (coupon, error_message, link_url, file_name). The policy runs before the once-guard, so a
  * dropped event does not consume it. Ads conversions keep transaction_id (owner decision 2026-11-29).
- *
- * Red now: the drops and strips (U-C1..U-C7, U-C9). Green now (guards): U-C8, U-C10 and the delivered parts of U-C3..U-C6.
  */
 
 const test = require('node:test');
@@ -192,4 +190,27 @@ for (const bootstrap of ['source', 'minified']) {
       assert.deepEqual(delivered(page, name), [params]);
     });
   }
+  test('audit C9/C10: the policy leaves the caller\'s params object untouched' + label, () => {
+    const page = pageAfterReject(bootstrap);
+    const params = { coupon: 'WELCOME10', items: ITEMS };
+    const purchase = { transaction_id: 'REF1', coupon: 'WELCOME10', value: 10, currency: 'EUR', items: ITEMS };
+    const download = { file_extension: 'pdf', file_name: 'a.pdf', link_url: 'https://shop.test/a.pdf' };
+
+    page.window.SCM_GCM.track('begin_checkout', params);
+    page.window.SCM_GCM.purchase(purchase, 'scm_purchase_REF1');
+    page.window.SCM_GCM.event('document_download', download);
+
+    assert.equal(params.coupon, 'WELCOME10');
+    assert.equal(purchase.coupon, 'WELCOME10');
+    assert.deepEqual(download, { file_extension: 'pdf', file_name: 'a.pdf', link_url: 'https://shop.test/a.pdf' });
+    assert.equal(delivered(page, 'begin_checkout').length, 1, 'precondition: delivered');
+  });
+
+  test('audit C11: params that are not an object are delivered as they are' + label, () => {
+    const page = pageAfterReject(bootstrap);
+
+    page.window.SCM_GCM.track('add_payment_info', 'raw');
+
+    assert.deepEqual(delivered(page, 'add_payment_info'), ['raw']);
+  });
 }

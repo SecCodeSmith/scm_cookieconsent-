@@ -757,20 +757,24 @@ test.describe('Admin consent register', () => {
     await admin.waitForLoadState('load');
   }
 
-  /** The export form's own fields as a URL, with the dates replaced and the token optionally replaced or dropped. */
-  async function exportUrl(from, to, { token } = {}) {
+  /** The export form's action and its own fields, with the dates replaced and the token optionally replaced or dropped. */
+  async function exportForm(from, to, { token } = {}) {
     await openRecords();
     const form = await admin.locator('#scm-records-export-form').evaluate((el) => {
       const fields = {};
       el.querySelectorAll('input[name]').forEach((input) => { fields[input.name] = input.value; });
-      return { action: el.action, fields };
+      return { method: el.method, action: el.action, fields };
     });
-    const url = new URL(form.action);
-    url.search = '';
+    expect(form.method.toLowerCase()).toBe('post');
     const fields = { ...form.fields, scm_export_from: from, scm_export_to: to };
     if (token === null) { delete fields.scm_records_token; } else if (token !== undefined) { fields.scm_records_token = token; }
-    Object.entries(fields).forEach(([name, value]) => url.searchParams.set(name, value));
-    return url.toString();
+    return { action: form.action, fields };
+  }
+
+  /** The export submitted the way the form does: a POST of its fields to its action. */
+  async function postExport(from, to, options) {
+    const { action, fields } = await exportForm(from, to, options);
+    return admin.request.post(action, { form: fields, failOnStatusCode: false });
   }
 
   const csvLines = async (response) => (await response.text()).split('\r\n');
@@ -864,7 +868,7 @@ test.describe('Admin consent register', () => {
     insertRecord({ consentId: idFor(4), at: '2026-11-30 23:59:59', action: 'reject_optional', granted: '', version: ARRANGED_VERSION });
     insertRecord({ consentId: idFor(5), at: '2026-12-01 00:00:00', action: 'reject_optional', granted: '', version: ARRANGED_VERSION });
 
-    const response = await admin.request.get(await exportUrl('2026-11-01', '2026-11-30'));
+    const response = await postExport('2026-11-01', '2026-11-30');
 
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toBe('text/csv; charset=utf-8');
@@ -883,7 +887,7 @@ test.describe('Admin consent register', () => {
   test('export returns text/csv with the filename pattern and one row per record of the range', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-11-10 10:00:00', action: 'accept_all', granted: '2,3,4,5' });
     insertRecord({ consentId: idFor(2), at: '2026-11-11 10:00:00', action: 'reject_optional', granted: '' });
-    const response = await admin.request.get(await exportUrl('2026-11-01', '2026-11-30'));
+    const response = await postExport('2026-11-01', '2026-11-30');
     expect(response.headers()['content-type']).toMatch(/^text\/csv/);
     expect(response.headers()['content-disposition']).toMatch(/^attachment; filename="scm-consent-records-2026-11-01-2026-11-30\.csv"$/);
     expect((await csvLines(response)).filter(Boolean)).toHaveLength(1 + 2);
@@ -898,7 +902,7 @@ test.describe('Admin consent register', () => {
     insertRaw(2, "'+1'", "'-2'");
     insertRaw(3, "CONCAT(CHAR(9), '=3')", "CONCAT(CHAR(13), '@x')");
 
-    const response = await admin.request.get(await exportUrl('2026-11-01', '2026-11-30'));
+    const response = await postExport('2026-11-01', '2026-11-30');
     const lines = (await csvLines(response)).filter(Boolean);
 
     expect(lines).toEqual([
@@ -914,22 +918,38 @@ test.describe('Admin consent register', () => {
   test('export refuses more than 366 days and a bad or missing token', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-11-10 10:00:00' });
     const refused = [
-      [await exportUrl('2025-11-21', '2026-11-22'), MSG_EXPORT_RANGE],
-      [await exportUrl('2026-11-30', '2026-11-01'), MSG_EXPORT_RANGE],
-      [await exportUrl('01.11.2026', '30.11.2026'), MSG_EXPORT_RANGE],
-      [await exportUrl('2026-11-01', '2026-11-30', { token: 'wrong-token' }), MSG_BAD_TOKEN],
-      [await exportUrl('2026-11-01', '2026-11-30', { token: null }), MSG_BAD_TOKEN],
+      [['2025-11-21', '2026-11-22'], MSG_EXPORT_RANGE],
+      [['2026-11-30', '2026-11-01'], MSG_EXPORT_RANGE],
+      [['01.11.2026', '30.11.2026'], MSG_EXPORT_RANGE],
+      [['2026-11-01', '2026-11-30', { token: 'wrong-token' }], MSG_BAD_TOKEN],
+      [['2026-11-01', '2026-11-30', { token: null }], MSG_BAD_TOKEN],
     ];
-    for (const [url, message] of refused) {
-      const response = await admin.goto(url);
-      expect(response.headers()['content-type'], url).not.toMatch(/text\/csv/);
-      await expect(admin.locator('.alert-danger, .module_error').first(), url).toContainText(message);
+    for (const [args, message] of refused) {
+      const response = await postExport(...args);
+      const label = JSON.stringify(args);
+      expect(response.headers()['content-type'], label).not.toMatch(/text\/csv/);
+      const body = await response.text();
+      expect(body, label).toContain(message);
+      expect(body, label).not.toContain('consent_id,recorded_at');
     }
+  });
+
+  test('export is POST-only: a GET with a valid token returns no CSV', async () => {
+    insertRecord({ consentId: idFor(1), at: '2026-11-10 10:00:00' });
+    const { action, fields } = await exportForm('2026-11-01', '2026-11-30');
+    const url = new URL(action);
+    Object.entries(fields).forEach(([name, value]) => url.searchParams.set(name, value));
+    const response = await admin.request.get(url.toString(), { failOnStatusCode: false });
+    expect(response.headers()['content-type']).not.toMatch(/text\/csv/);
+    expect(response.headers()['content-disposition'] || '').not.toContain('scm-consent-records');
+    const body = await response.text();
+    expect(body).not.toContain('consent_id,recorded_at');
+    expect(body).not.toContain(idFor(1));
   });
 
   test('the 366-day inclusive range is allowed', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-01-10 10:00:00' });
-    const response = await admin.request.get(await exportUrl('2025-11-21', '2026-11-21'));
+    const response = await postExport('2025-11-21', '2026-11-21');
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toBe('text/csv; charset=utf-8');
     expect(response.headers()['content-disposition']).toContain('scm-consent-records-2025-11-21-2026-11-21.csv');
@@ -937,7 +957,7 @@ test.describe('Admin consent register', () => {
 
   test('Export protects against formula injection', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-11-05 10:00:00', granted: '=cmd|x', version: '+1+1' });
-    const lines = (await csvLines(await admin.request.get(await exportUrl('2026-11-01', '2026-11-30')))).filter(Boolean);
+    const lines = (await csvLines(await postExport('2026-11-01', '2026-11-30'))).filter(Boolean);
     expect(lines[1]).toContain(",'=cmd|x,'+1+1");
   });
 

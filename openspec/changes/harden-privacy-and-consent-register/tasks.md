@@ -73,6 +73,7 @@ Reserved for findings that arrive after this plan; each gets a stream, a test an
 - [ ] 7.10 S4: README notes for privacy I3, I4 and abuse F2.
 - [ ] 7.11 S1: D42 decode failure, double encoding and fullwidth @ drop the pair; D43 path segments with an address sign become `redacted` (test-vuln first). Verify: unit source+minified, e2e 19.
 - [ ] 7.12 S2: D44 flood pre-check before the client bucket; D45 export spool open failure (test-vuln first for D44). Verify: PHPUnit 7.4/8.3, e2e 13 and 20.
+- [ ] 7.13 S1: D46 the whole pair is tested and U+FE6B counts (test-vuln first). Verify: unit source+minified, e2e 19.
 
 ## 8. Release
 

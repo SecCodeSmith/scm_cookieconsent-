@@ -259,6 +259,61 @@ final class ScmRateLimiterTest extends TestCase
         }
     }
 
+    public function testTheFloodFactorIsTen()
+    {
+        $this->assertSame(10, ScmRateLimiter::NEW_VISITOR_FLOOD_FACTOR);
+    }
+
+    /** D44: a flood of unique sources must not create client rows once the shop-wide bucket is far past its limit. */
+    public function testANewVisitorIsRefusedWithoutWritingAnyRowWhenTheGlobalBucketHoldsTenTimesTheLimit()
+    {
+        foreach ([6000, 6001, 90000] as $hits) {
+            $sql = new FakeRowsSqlExecutor();
+            $sql->fetchRowScript = [['hits' => (string) $hits]];
+
+            $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT), 'hits ' . $hits);
+            $lines = self::lines($sql);
+            $this->assertCount(1, $lines, 'only the read of the shop-wide bucket runs, hits ' . $hits);
+            $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[0]);
+            $this->assertStringContainsString("`bucket_key` = '*'", $lines[0]);
+            $this->assertStringContainsString('`window_start` = ' . self::WINDOW_START, $lines[0]);
+            foreach ($lines as $line) {
+                $this->assertDoesNotMatchRegularExpression('/^(INSERT|UPDATE)/', $line);
+                $this->assertStringNotContainsString(self::CLIENT, $line);
+            }
+        }
+    }
+
+    public function testBelowTheFloodThresholdTheContractedStatementsRunAfterTheRead()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '5999'], ['hits' => '1'], ['hits' => '1']];
+
+        $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
+        $lines = self::lines($sql);
+        $this->assertCount(5, $lines);
+        $this->assertStringContainsString("`bucket_key` = '*'", $lines[0]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[1]);
+        $this->assertSame(self::upsert('*', self::WINDOW_START), $lines[3]);
+    }
+
+    public function testAnEmptyShopWideBucketIsZeroHitsNotAnError()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [null, ['hits' => '1'], ['hits' => '1']];
+
+        $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
+    }
+
+    public function testAKnownVisitorIsNotAffectedByTheFloodRead()
+    {
+        $sql = new FakeRowsSqlExecutor();
+        $sql->fetchRowScript = [['hits' => '1']];
+
+        $this->assertTrue($this->limiter($sql)->allowKnownVisitor(self::CLIENT));
+        $this->assertCount(2, $sql->statements);
+    }
+
     public function testAllowKnownVisitorRunsNoDelete()
     {
         $sql = new FakeRowsSqlExecutor();

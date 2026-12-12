@@ -59,50 +59,50 @@ final class ScmRateLimiterTest extends TestCase
     public function testTheTenthHitInAWindowIsAllowedAndTheEleventhRefused()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '10'], ['hits' => '10']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '10'], ['hits' => '10']];
         $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
 
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '11']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '11']];
         $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
     }
 
     public function testAllowRunsTheContractedStatementsInOrder()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '1']];
         $this->limiter($sql)->allowNewVisitor(self::CLIENT);
 
         $lines = self::lines($sql);
-        $this->assertCount(4, $lines);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[0]);
-        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[1]);
-        $this->assertStringContainsString("`bucket_key` = '" . self::CLIENT . "'", $lines[1]);
-        $this->assertStringContainsString('`window_start` = ' . self::WINDOW_START, $lines[1]);
-        $this->assertSame(self::upsert('*', self::WINDOW_START), $lines[2]);
-        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[3]);
-        $this->assertStringContainsString("`bucket_key` = '*'", $lines[3]);
+        $this->assertCount(5, $lines);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[1]);
+        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[2]);
+        $this->assertStringContainsString("`bucket_key` = '" . self::CLIENT . "'", $lines[2]);
+        $this->assertStringContainsString('`window_start` = ' . self::WINDOW_START, $lines[2]);
+        $this->assertSame(self::upsert('*', self::WINDOW_START), $lines[3]);
+        $this->assertStringStartsWith('SELECT `hits` FROM `' . self::TABLE . '` WHERE ', $lines[4]);
+        $this->assertStringContainsString("`bucket_key` = '*'", $lines[4]);
     }
 
     public function testTheGlobalRowAllows600AndRefuses601()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '600']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '600']];
         $this->assertTrue($this->limiter($sql)->allowNewVisitor(self::CLIENT));
 
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '601']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '601']];
         $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
     }
 
     public function testAClientOverTheLimitDoesNotTouchTheGlobalRow()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '11']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '11']];
         $this->limiter($sql)->allowNewVisitor(self::CLIENT);
 
-        $this->assertCount(2, $sql->statements);
-        foreach ($sql->statements as $statement) {
+        $this->assertCount(3, $sql->statements);
+        foreach (array_slice($sql->statements, 1) as $statement) {
             $this->assertStringNotContainsString("'*'", $statement);
         }
     }
@@ -110,7 +110,7 @@ final class ScmRateLimiterTest extends TestCase
     public function testAWindowEndsAfterSixtySeconds()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '2'], ['hits' => '2'], ['hits' => '1'], ['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '1'], ['hits' => '1'], ['hits' => '2'], ['hits' => '2'], ['hits' => '1'], ['hits' => '1'], ['hits' => '1']];
         $limiter = $this->limiter($sql);
 
         $limiter->allowNewVisitor(self::CLIENT);
@@ -120,15 +120,15 @@ final class ScmRateLimiterTest extends TestCase
         $limiter->allowNewVisitor(self::CLIENT);
 
         $lines = self::lines($sql);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[0]);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[4]);
-        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START + 60), $lines[8]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[1]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START), $lines[6]);
+        $this->assertSame(self::upsert(self::CLIENT, self::WINDOW_START + 60), $lines[11]);
     }
 
     public function testEveryAttemptCountsSoARefusedClientStaysRefused()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '11'], ['hits' => '12']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '11'], ['hits' => '1'], ['hits' => '12']];
         $limiter = $this->limiter($sql);
 
         $this->assertFalse($limiter->allowNewVisitor(self::CLIENT));
@@ -143,7 +143,7 @@ final class ScmRateLimiterTest extends TestCase
     {
         $this->now = self::WINDOW_START + 37;
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '1']];
         $this->limiter($sql)->allowNewVisitor(self::CLIENT);
 
         foreach (self::lines($sql) as $line) {
@@ -183,7 +183,7 @@ final class ScmRateLimiterTest extends TestCase
     public function testThrowsWhenAStatementFails(array $executeResults)
     {
         $sql = new FakeRowsSqlExecutor([], $executeResults);
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '1']];
 
         $this->expectException(RuntimeException::class);
         $this->limiter($sql)->allowNewVisitor(self::CLIENT);
@@ -242,7 +242,7 @@ final class ScmRateLimiterTest extends TestCase
     public function testANewVisitorIsRefusedWhenTheGlobalBucketIsFull()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '601']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '1'], ['hits' => '601']];
 
         $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
     }
@@ -250,11 +250,11 @@ final class ScmRateLimiterTest extends TestCase
     public function testARefusedNewVisitorClientDoesNotTouchTheGlobalBucket()
     {
         $sql = new FakeRowsSqlExecutor();
-        $sql->fetchRowScript = [['hits' => '11']];
+        $sql->fetchRowScript = [['hits' => '1'], ['hits' => '11']];
 
         $this->assertFalse($this->limiter($sql)->allowNewVisitor(self::CLIENT));
-        $this->assertCount(2, $sql->statements);
-        foreach ($sql->statements as $statement) {
+        $this->assertCount(3, $sql->statements);
+        foreach (array_slice($sql->statements, 1) as $statement) {
             $this->assertStringNotContainsString("'*'", $statement);
         }
     }

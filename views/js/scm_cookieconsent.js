@@ -470,7 +470,9 @@
     function focusTitle(name) {
         var t = document.getElementById(name === 'settings' ? 'scm-settings-title' : 'scm-banner-title');
         if (!t) { return; }
-        try { t.focus({ preventScroll: true }); } catch (e) { try { t.focus(); } catch (e2) {} }
+        try { t.focus({ preventScroll: true }); } catch (e) {
+            try { t.focus(); } catch (e2) { /* moving focus is a courtesy: a browser that refuses it keeps the banner usable */ }
+        }
     }
 
     /** The settings screen shows the consent ID only once one is stored. */

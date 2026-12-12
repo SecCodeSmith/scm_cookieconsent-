@@ -8,9 +8,6 @@
 //    the day is the shop-time-zone date (PS_TIMEZONE), as the module stamps the daily client key;
 //  - the answer to a daily-budget refusal carries Retry-After: 3600, the client and global limits Retry-After: 60 (D6);
 //  - the test inserts only into the module's own table (scm_cookie_rate), through the stack's sql helper (no production hook).
-//
-// Red on 2.4.2 HEAD: the endpoint answers a bare 32-hex id, accepts any client-chosen id, has no daily budget, never de-duplicates,
-// accepts reject_optional with granted keys and purges up to 20 batches per run.
 const {
   test, expect, sql, esc, configValue, goRaw, clearConsentRateLimits, clearConsentRecords,
 } = require('./helpers');

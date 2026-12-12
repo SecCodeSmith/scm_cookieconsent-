@@ -646,16 +646,34 @@
 
     // A config that runs only because of cookieless measurement must not carry the page address
     // as is: order keys and reset tokens live in the query. Only the ad click parameters and the
-    // named campaign tags stay (an exact list, so an invented utm_* cannot carry an e-mail address),
-    // the referrer is cut to its origin.
+    // named campaign tags stay (an exact list of names), and only with a short value of safe
+    // characters, because a campaign value is free text (a newsletter link can carry an e-mail
+    // address in utm_term); the referrer is cut to its origin.
     var CLICK_PARAMETERS = [
         'gclid', 'gbraid', 'wbraid', 'dclid',
         'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
         'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic'
     ];
 
+    var SAFE_CAMPAIGN_VALUE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+    function decodedValueOf(pair) {
+        var at = pair.indexOf('=');
+        var raw = at === -1 ? '' : pair.slice(at + 1);
+        try { return decodeURIComponent(raw); } catch (e) { return raw; }
+    }
+
     function isClickParameter(pair) {
-        return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1;
+        return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1 && SAFE_CAMPAIGN_VALUE.test(decodedValueOf(pair));
+    }
+
+    // Google's rule: no e-mail address in a page address, whatever the parameter is called.
+    function valueHoldsAtSign(pair) {
+        return decodedValueOf(pair).indexOf('@') !== -1;
+    }
+
+    function withoutAtSignValues(query) {
+        return pairsOfQuery(query).filter(function (pair) { return !valueHoldsAtSign(pair); }).join('&');
     }
 
     function clickParametersOfQuery(query) {
@@ -684,7 +702,7 @@
         var base = where.origin + where.pathname;
         var params = { page_location: onUrlSecretPage()
             ? base + (clickParametersOfQuery(where.search) ? '?' + clickParametersOfQuery(where.search) : '')
-            : base + where.search };
+            : base + (withoutAtSignValues(where.search) ? '?' + withoutAtSignValues(where.search) : '') };
         var referrer = document.referrer ? referrerWithoutSecrets(document.referrer) : '';
         if (referrer) { params.page_referrer = referrer; }
         return params;
@@ -694,7 +712,7 @@
         var link = document.createElement('a');
         link.href = referrer;
         if (!/^https?:$/.test(link.protocol)) { return ''; }
-        var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair); }).join('&');
+        var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair) && !valueHoldsAtSign(pair); }).join('&');
         return link.protocol + '//' + link.host + link.pathname + (kept ? '?' + kept : '');
     }
 

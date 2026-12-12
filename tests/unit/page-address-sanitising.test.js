@@ -246,4 +246,47 @@ for (const bootstrap of ['source', 'minified']) {
 
     assert.deepEqual(referrerPolicies(page), []);
   });
+  const BAD_CAMPAIGN_VALUES = [
+    ['an e-mail address', 'jan%40example.pl'],
+    ['a space', 'a%20b'],
+    ['more than 64 characters', 'x'.repeat(65)],
+    ['a character outside the safe set', 'caf%C3%A9'],
+  ];
+  for (const [what, value] of BAD_CAMPAIGN_VALUES) {
+    test('privacy L1 cookieless: a utm value with ' + what + ' is dropped, a normal one stays' + label, () => {
+      const page = pageAt(bootstrap, ORIGIN + '/produkt?utm_source=nl&utm_term=' + value + '&gclid=G1', { cookieless: true });
+      page.ready();
+
+      page.grant(REJECT_ALL);
+
+      assert.equal(ga4Config(page)[0].page_location, ORIGIN + '/produkt?utm_source=nl&gclid=G1');
+    });
+  }
+
+  test('privacy L1 cookieless: a 64 character value of the safe set is kept (guard)' + label, () => {
+    const value = 'a-B_c.9'.repeat(9) + 'x';
+    const page = pageAt(bootstrap, ORIGIN + '/produkt?utm_campaign=' + value, { cookieless: true });
+    page.ready();
+
+    page.grant(REJECT_ALL);
+
+    assert.equal(value.length, 64);
+    assert.equal(ga4Config(page)[0].page_location, ORIGIN + '/produkt?utm_campaign=' + value);
+  });
+
+  for (const encoded of ['jan%40example.pl', 'a@b']) {
+    test('privacy L1 granted: a parameter whose value holds an at sign (' + encoded + ') leaves page_location, the others stay' + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + '/produkt?a=1&email_hash=' + encoded + '&b=2');
+
+      assert.equal(config.page_location, ORIGIN + '/produkt?a=1&b=2');
+      assert.equal(JSON.stringify(page.dataLayer()).includes('example.pl'), false);
+      assert.equal(JSON.stringify(page.dataLayer()).includes('a@b'), false);
+    });
+
+    test('privacy L1 granted: the same rule applies to page_referrer (' + encoded + ')' + label, () => {
+      const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt', { referrer: ORIGIN + '/list?x=1&ref=' + encoded + '&y=2' });
+
+      assert.equal(config.page_referrer, ORIGIN + '/list?x=1&y=2');
+    });
+  }
 }

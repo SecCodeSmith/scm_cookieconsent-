@@ -335,4 +335,30 @@ for (const bootstrap of ['source', 'minified']) {
 
     assert.equal(config.page_referrer, 'https://ext.example/u/redacted/x');
   });
+  const ADDRESS_PAIRS = [
+    ['a bare encoded address', 'jan%40firma.pl'],
+    ['an address as a parameter name', 'jan@firma.pl=1'],
+    ['an encoded address as a parameter name', 'jan%40firma.pl=1'],
+    ['a small commercial at sign (U+FE6B)', 'e=jan%EF%B9%ABfirma.pl'],
+  ];
+  for (const [what, pair] of ADDRESS_PAIRS) {
+    test('privacy re-check 2 granted: ' + what + ' is dropped from page_location' + label, () => {
+      const { page, config } = grantedConfig(bootstrap, ORIGIN + '/produkt?q=shoes&' + pair + '&page=2');
+
+      assert.equal(config.page_location, ORIGIN + '/produkt?q=shoes&page=2');
+      assert.equal(JSON.stringify(page.dataLayer()).includes('firma.pl'), false);
+    });
+
+    test('privacy re-check 2 granted: ' + what + ' is dropped from page_referrer' + label, () => {
+      const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt', { referrer: ORIGIN + '/list?q=shoes&' + pair + '&page=2' });
+
+      assert.equal(config.page_referrer, ORIGIN + '/list?q=shoes&page=2');
+    });
+  }
+
+  test('privacy re-check 2 granted: a bare parameter without an address stays (guard)' + label, () => {
+    const { config } = grantedConfig(bootstrap, ORIGIN + '/produkt?q=shoes&print&page=2');
+
+    assert.equal(config.page_location, ORIGIN + '/produkt?q=shoes&print&page=2');
+  });
 }

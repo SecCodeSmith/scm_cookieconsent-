@@ -41,17 +41,34 @@ final class ScmConsentCsv
      */
     public static function render(array $rows)
     {
-        $csv = self::line(self::COLUMNS);
+        return self::header() . self::rows($rows);
+    }
 
+    /** @return string the first line of the file */
+    public static function header()
+    {
+        return self::line(self::COLUMNS);
+    }
+
+    /**
+     * The data lines of one batch, so a large export can be written batch by batch; header() . rows($a) . rows($b) equals render($a + $b).
+     *
+     * @param array[] $rows associative rows
+     *
+     * @return string one CRLF-terminated line per row, empty for an empty batch
+     */
+    public static function rows(array $rows)
+    {
+        $lines = '';
         foreach ($rows as $row) {
             $cells = [];
             foreach (self::COLUMNS as $column) {
                 $cells[] = self::cell(isset($row[$column]) ? $row[$column] : '');
             }
-            $csv .= self::line($cells);
+            $lines .= self::line($cells);
         }
 
-        return $csv;
+        return $lines;
     }
 
     private static function line(array $cells)

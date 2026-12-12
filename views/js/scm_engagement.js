@@ -73,7 +73,7 @@
         try {
             var name = window.prestashop && prestashop.page && prestashop.page.page_name;
             if (name) { return String(name); }
-        } catch (e) {}
+        } catch (e) { /* no prestashop page object: server-side page type below */ }
         return EC.pageType || '';
     }
 
@@ -129,14 +129,14 @@
     function alreadySent(key) {
         try {
             if (window.sessionStorage) { return !!window.sessionStorage.getItem(key); }
-        } catch (e) {}
+        } catch (e) { /* sessionStorage blocked: in-memory fallback below */ }
         return !!sentMem[key];
     }
 
     function markSent(key) {
         try {
             if (window.sessionStorage) { window.sessionStorage.setItem(key, '1'); return; }
-        } catch (e) {}
+        } catch (e) { /* sessionStorage blocked: in-memory fallback below */ }
         sentMem[key] = true;
     }
 
@@ -239,7 +239,7 @@
         if (info.isAttachment) { return cap(trim(link.textContent)); }
         var path = parseUrl(link.href).path;
         var name = path.split('/').pop();
-        try { name = decodeURIComponent(name); } catch (e) {}
+        try { name = decodeURIComponent(name); } catch (e) { /* malformed percent-encoding: keep the raw name */ }
         return cap(name);
     }
 
@@ -368,7 +368,7 @@
             onContentClick(target);
             var link = closestLink(target);
             if (link) { onLinkClick(link); }
-        } catch (err) {}
+        } catch (err) { /* a click handler must never break the visitor's click */ }
     }
 
     function onQuickView(e) {
@@ -463,7 +463,7 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         EC = window.SCM_EC || {};
-        try { emitLeads(); } catch (e) {}
+        try { emitLeads(); } catch (e) { /* a failing lead tracker must never break the page */ }
         bindWishlistBus();
         subscribe();
     });

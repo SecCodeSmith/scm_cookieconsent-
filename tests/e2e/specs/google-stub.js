@@ -97,15 +97,20 @@ const GTAG_LIBRARY_STUB = `
 const GTM_CONTAINER_STUB = '/* gtm.js stand-in: the container has no tags */';
 const PIXEL_BODY = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
-/** Answer every Google request locally and record it. Call it after the fixtures, so this route wins over the generic stub. */
-async function installGoogleStub(page) {
+/** Answer every Google request locally and record it. `failLibraryFor` lists gtag.js ids answered with a 404. Call it after the fixtures, so this route wins over the generic stub. */
+async function installGoogleStub(page, { failLibraryFor = [] } = {}) {
   const libraries = [];
   const pings = [];
 
   await page.route(GOOGLE_URL, (route) => {
     const url = new URL(route.request().url());
     if (url.hostname.endsWith('googletagmanager.com') && url.pathname.startsWith('/gtag/js')) {
-      libraries.push({ kind: 'gtag.js', url: url.href, id: url.searchParams.get('id') });
+      const id = url.searchParams.get('id');
+      if (failLibraryFor.includes(id)) {
+        libraries.push({ kind: 'gtag.js', url: url.href, id, status: 404 });
+        return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
+      }
+      libraries.push({ kind: 'gtag.js', url: url.href, id, status: 200 });
       return route.fulfill({ status: 200, contentType: 'application/javascript', body: GTAG_LIBRARY_STUB });
     }
     if (url.hostname.endsWith('googletagmanager.com') && url.pathname.startsWith('/gtm.js')) {
@@ -119,6 +124,7 @@ async function installGoogleStub(page) {
   return {
     libraries: () => libraries.slice(),
     gtagLibraries: () => libraries.filter((l) => l.kind === 'gtag.js'),
+    failedLibraries: () => libraries.filter((l) => l.status === 404),
     gtmContainers: () => libraries.filter((l) => l.kind === 'gtm.js'),
     pings: () => pings.slice(),
     /** Pings whose host is (a sub-domain of) `hostSuffix`, optionally narrowed to the event name `en`. */

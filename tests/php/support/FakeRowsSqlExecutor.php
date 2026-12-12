@@ -41,6 +41,10 @@ final class FakeRowsSqlExecutor implements ScmSqlRowsExecutor
     public function fetchRow($sql)
     {
         $this->statements[] = $sql;
+        // PrestaShop's Db::getRow() appends " LIMIT 1" itself, so a statement that already ends in LIMIT <n> is a syntax error there.
+        if (preg_match('/\bLIMIT\s+[0-9]+\s*\z/i', $sql) === 1) {
+            throw new RuntimeException('fetchRow() must not receive a statement that ends in its own LIMIT: Db::getRow() adds LIMIT 1.');
+        }
 
         return $this->fetchRowScript ? array_shift($this->fetchRowScript) : null;
     }

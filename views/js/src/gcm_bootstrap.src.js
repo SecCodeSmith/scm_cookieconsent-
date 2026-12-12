@@ -22,9 +22,9 @@
     // === 2. Read previously stored consent (cookie, then localStorage mirror) ===
     var stored = null;
     var m = document.cookie.match(/(?:^|;)\s*scm_consent=([^;]*)/);
-    if (m) { try { stored = JSON.parse(decodeURIComponent(m[1])); } catch (e) {} }
+    if (m) { try { stored = JSON.parse(decodeURIComponent(m[1])); } catch (e) { /* malformed consent cookie: no stored choice */ } }
     if (!m || !m[1]) {
-        try { stored = JSON.parse(window.localStorage.getItem('scm_consent')); } catch (e) {}
+        try { stored = JSON.parse(window.localStorage.getItem('scm_consent')); } catch (e) { /* storage blocked or malformed mirror: no stored choice */ }
     }
 
     // A stored choice counts only while it is a complete object within its lifetime (same rule
@@ -141,13 +141,76 @@
         if (stored) { gtag('consent', 'update', initial); }
     }
 
+    // === 4b. Page address privacy (D1, D2) ===
+    // Names (lower case, URL-decoded, array brackets cut) that carry a secret or an identity in a
+    // PrestaShop front URL: password reset, order confirmation, guest tracking, order detail,
+    // newsletter verification, login redirect, voucher by link, cart recovery, admin preview,
+    // order detail by reference (checked against the front controllers of 8.1.7, 9.1.5 and 9.2.1).
+    var SENSITIVE_PARAMETERS = [
+        'token', 'reset_token', 'key', 'secure_key', 'id_customer', 'id_cart', 'id_order',
+        'id_order_return', 'id_module', 'order_reference', 'email', 'passwd', 'password', 'back',
+        'discount_name', 'token_cart', 'recover_cart', 'adtoken', 'id_employee', 'reference'
+    ];
+    // Pages whose address is a secret by type, whatever its query holds.
+    var URL_SECRET_PAGE_TYPES = ['password', 'order-confirmation', 'guest-tracking'];
+
+    function parameterNameOf(pair) {
+        var raw = pair.split('=')[0];
+        try { raw = decodeURIComponent(raw); } catch (e) { /* undecodable: the raw name is compared */ }
+        return raw.split('[')[0].toLowerCase();
+    }
+
+    function isSensitiveParameter(pair) {
+        return SENSITIVE_PARAMETERS.indexOf(parameterNameOf(pair)) !== -1;
+    }
+
+    function pairsOfQuery(query) {
+        var bare = query.replace(/^\?/, '');
+        return bare === '' ? [] : bare.split('&');
+    }
+
+    function queryHoldsSecret(query) {
+        return pairsOfQuery(query).some(isSensitiveParameter);
+    }
+
+    // True when the page's own address may not leave the shop: Meta and Clarity cannot rewrite it.
+    function onUrlSecretPage() {
+        return URL_SECRET_PAGE_TYPES.indexOf(TAGS.pageType) !== -1 || queryHoldsSecret(window.location.search);
+    }
+
+    function referrerHoldsSecret() {
+        if (!document.referrer) { return false; }
+        var link = document.createElement('a');
+        link.href = document.referrer;
+        return queryHoldsSecret(link.search);
+    }
+
+    // Meta and Clarity also send document.referrer unscrubbed, so the page after a secret page
+    // (the referrer still carries its query) must not start them either.
+    function thirdPartySeesSecretAddress() {
+        return onUrlSecretPage() || referrerHoldsSecret();
+    }
+
+    // A URL-secret page leaves only its origin in the next page's referrer, which also covers
+    // tags inside a GTM container that read document.referrer themselves. Inserted once, at the
+    // top of the head, so the policy is in force for the page's own navigations.
+    function restrictReferrerOnUrlSecretPage() {
+        if (!onUrlSecretPage() || !document.head) { return; }
+        var policy = document.createElement('meta');
+        policy.name = 'referrer';
+        policy.content = 'strict-origin';
+        document.head.insertBefore(policy, document.head.firstChild);
+    }
+
+    restrictReferrerOnUrlSecretPage();
+
     // === 5. Meta Pixel — script is NOT loaded until ad consent is granted ===
     // (Stricter than fbq('consent','revoke') alone: no request leaves the
     //  browser before consent — UODO/EROD 5/2020 compliant.)
     var metaLoaded = false;
 
     function loadMetaPixel() {
-        if (metaLoaded || !TAGS.metaPixelId) { return; }
+        if (metaLoaded || !TAGS.metaPixelId || thirdPartySeesSecretAddress()) { return; }
         metaLoaded = true;
         !function (f, b, e, v, n, t, s) {
             if (f.fbq) { return; }
@@ -160,13 +223,15 @@
             s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
         }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
         window.fbq('consent', 'grant');
+        // Without it the pixel reads form fields and page text on its own.
+        window.fbq('set', 'autoConfig', false, TAGS.metaPixelId);
         window.fbq('init', TAGS.metaPixelId);
         window.fbq('track', 'PageView');
     }
 
     function applyMetaConsent(payload) {
         if (!TAGS.metaPixelId) { return; }
-        if (payload.ad_storage === 'granted') {
+        if (payload.ad_storage === 'granted' && payload.ad_user_data === 'granted') {
             if (metaLoaded && window.fbq) { window.fbq('consent', 'grant'); }
             else { loadMetaPixel(); }
         } else if (metaLoaded && window.fbq) {
@@ -258,6 +323,7 @@
     function applyClarityConsent(payload) {
         if (!TAGS.clarityId) { return; }
         if (payload.analytics_storage === 'granted') {
+            if (thirdPartySeesSecretAddress()) { return; }
             if (clarityState === CLARITY_OFF) { startClarity(payload); }
             else if (clarityState === CLARITY_STOPPED) { restartClarity(payload); }
             else if (payload.ad_storage !== clarityAdStorage) { sendClarityConsent(payload); }
@@ -309,7 +375,7 @@
                 window.sessionStorage.setItem(key, '1');
                 return true;
             }
-        } catch (e) {}
+        } catch (e) { /* sessionStorage blocked: in-memory once-guard below */ }
         if (onceMem[key]) { return false; }
         onceMem[key] = true;
         return true;
@@ -425,9 +491,48 @@
         if (CLARITY_SHOPPING_STEPS.indexOf(name) !== -1) { window.SCM_GCM.clarity(name, false); }
     }
 
-    // entry = [kind, a, b, guardKey]
-    function deliver(q) {
-        if (!once(q[3])) { return; }
+    // Cookieless-only = cookieless measurement on and no analytics grant: nothing a visitor typed
+    // may leave. Events carrying typed text are dropped, the typed or link fields of the others
+    // are stripped. Ads conversions are built elsewhere and keep transaction_id.
+    var COOKIELESS_ONLY_POLICY = {
+        drop: ['search', 'search_no_results', 'shop_error', 'voucher_rejected', 'filter_no_results'],
+        strip: {
+            begin_checkout: ['coupon'], add_shipping_info: ['coupon'], add_payment_info: ['coupon'],
+            purchase: ['coupon'], cart_error: ['error_message'], outbound_click: ['link_url'],
+            document_download: ['file_name', 'link_url']
+        }
+    };
+
+    function inCookielessOnlyMode() {
+        return !!GCM.cookieless && !isGranted(currentPayload, 'analytics_storage');
+    }
+
+    function withoutFields(params, fields) {
+        var kept = {};
+        for (var k in params) {
+            if (Object.prototype.hasOwnProperty.call(params, k) && fields.indexOf(k) === -1) { kept[k] = params[k]; }
+        }
+        return kept;
+    }
+
+    // The entry to deliver in cookieless-only mode (a copy when stripped), or null when it is dropped.
+    function screenedForCookielessOnly(q) {
+        var isPurchase = q[0] === 'purchase';
+        var name = isPurchase ? 'purchase' : q[1];
+        if (COOKIELESS_ONLY_POLICY.drop.indexOf(name) !== -1) { return null; }
+        var fields = Object.prototype.hasOwnProperty.call(COOKIELESS_ONLY_POLICY.strip, name)
+            ? COOKIELESS_ONLY_POLICY.strip[name] : null;
+        var paramsAt = isPurchase ? 1 : 2;
+        if (!fields || !q[paramsAt] || typeof q[paramsAt] !== 'object') { return q; }
+        var screened = q.slice();
+        screened[paramsAt] = withoutFields(q[paramsAt], fields);
+        return screened;
+    }
+
+    // entry = [kind, a, b, guardKey]; the policy runs before the once-guard so a dropped event consumes none.
+    function deliver(entry) {
+        var q = inCookielessOnlyMode() ? screenedForCookielessOnly(entry) : entry;
+        if (!q || !once(q[3])) { return; }
         if (q[0] === 'purchase') { dispatchPurchase(q[1]); reportShoppingStep('purchase'); }
         else if (q[0] === 'event') { dispatchFlat(q[1], q[2]); }
         else {
@@ -490,26 +595,96 @@
         flushCheckoutsAwaitingAds();
     }
 
-    function loadScript(src) {
+    function loadScript(src, onError) {
         var s = document.createElement('script');
         s.async = true;
         s.src = src;
+        if (onError) { s.onerror = function () { s.onerror = null; onError(); }; }
         var first = document.getElementsByTagName('script')[0];
         first.parentNode.insertBefore(s, first);
     }
 
+    // The module's own gtag.js request. Google answers 404 for an id it does not serve as a
+    // loader (for example a GA4 id combined into an Ads tag), and the commands queued for the
+    // other ids would never run. So a refused id is followed by the next configured id, each id
+    // at most once per page, and the dataLayer queue is replayed by the library that loads.
+    var GTAG_LIBRARY_URL = 'https://www.googletagmanager.com/gtag/js?id=';
+    var gtagLibrary = { configuredIds: [], triedIds: [], failed: false };
+
+    // A fallback must not load Google for an id whose own consent was withdrawn meanwhile.
+    function idStillAllowed(entry) {
+        return isGranted(currentPayload, entry.signal) || (!!GCM.cookieless && choiceMade);
+    }
+
+    function untriedAllowedConfiguredId() {
+        for (var i = 0; i < gtagLibrary.configuredIds.length; i++) {
+            var entry = gtagLibrary.configuredIds[i];
+            if (gtagLibrary.triedIds.indexOf(entry.id) === -1 && idStillAllowed(entry)) { return entry.id; }
+        }
+        return '';
+    }
+
+    function requestGtagLibrary(id) {
+        gtagLibrary.triedIds.push(id);
+        loadScript(GTAG_LIBRARY_URL + encodeURIComponent(id), function () { gtagLibraryRefused(id); });
+    }
+
+    // A failure is always logged; the next id is requested only while its own consent holds.
+    function gtagLibraryRefused(id) {
+        gtagLibrary.failed = true;
+        if (window.console && window.console.warn) {
+            window.console.warn('scm_cookieconsent: gtag.js failed for ' + id);
+        }
+        var next = untriedAllowedConfiguredId();
+        if (next) { requestGtagLibrary(next); }
+    }
+
+    // A later grant can configure an id after the library failed: that id gets its own try.
+    function retryFailedGtagLibraryWith(id) {
+        if (gtagLibrary.failed) { requestGtagLibrary(id); }
+    }
+
     // A config that runs only because of cookieless measurement must not carry the page address
     // as is: order keys and reset tokens live in the query. Only the ad click parameters and the
-    // named campaign tags stay (an exact list, so an invented utm_* cannot carry an e-mail address),
-    // the referrer is cut to its origin.
+    // named campaign tags stay (an exact list of names), and only with a short value of safe
+    // characters, because a campaign value is free text (a newsletter link can carry an e-mail
+    // address in utm_term); the referrer is cut to its origin.
     var CLICK_PARAMETERS = [
         'gclid', 'gbraid', 'wbraid', 'dclid',
         'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
         'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic'
     ];
 
+    var SAFE_CAMPAIGN_VALUE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+    function rawValueOf(pair) {
+        var at = pair.indexOf('=');
+        return at === -1 ? '' : pair.slice(at + 1);
+    }
+
+    // The raw value is returned when it cannot be decoded: the campaign whitelist then fails on it.
+    function decodedValueOf(pair) {
+        var raw = rawValueOf(pair);
+        try { return decodeURIComponent(raw); } catch (e) { return raw; }
+    }
+
+    // One decision for "this text may carry an e-mail address": it cannot be decoded (never fall
+    // back to the raw text), or the decoded text holds an at sign, its fullwidth form, or an
+    // encoded percent sign / at sign left over from double encoding.
+    var ADDRESS_SIGN = /[@\uFF20\uFE6B]|%40|%25/i;
+
+    function holdsAddressSign(encoded) {
+        try { return ADDRESS_SIGN.test(decodeURIComponent(encoded)); } catch (e) { return true; }
+    }
+
     function isClickParameter(pair) {
-        return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1;
+        return CLICK_PARAMETERS.indexOf(pair.split('=')[0]) !== -1 && SAFE_CAMPAIGN_VALUE.test(decodedValueOf(pair));
+    }
+
+    // Google's rule: no e-mail address in a page address. The whole pair is tested: the name and a bare
+    // parameter (no '=') can carry an address as well as the value.
+    function withoutAtSignValues(query) {
+        return pairsOfQuery(query).filter(function (pair) { return !holdsAddressSign(pair); }).join('&');
     }
 
     function clickParametersOfQuery(query) {
@@ -531,7 +706,37 @@
         return params;
     }
 
-    function bareConfig(id) { return function () { gtag('config', id); }; }
+    // Granted configs: the page address is the shop's own unless it is a secret (D1). A URL-secret
+    // page keeps only the click parameters and loses the fragment; the referrer loses sensitive names.
+    // A path segment that may carry an e-mail address (unsubscribe or confirmation links) is replaced.
+    var REDACTED_SEGMENT = 'redacted';
+
+    function pathWithoutAddressSigns(pathname) {
+        return pathname.split('/').map(function (segment) {
+            return holdsAddressSign(segment) ? REDACTED_SEGMENT : segment;
+        }).join('/');
+    }
+
+    function grantedPageParams() {
+        var where = window.location;
+        var base = where.origin + pathWithoutAddressSigns(where.pathname);
+        var params = { page_location: onUrlSecretPage()
+            ? base + (clickParametersOfQuery(where.search) ? '?' + clickParametersOfQuery(where.search) : '')
+            : base + (withoutAtSignValues(where.search) ? '?' + withoutAtSignValues(where.search) : '') };
+        var referrer = document.referrer ? referrerWithoutSecrets(document.referrer) : '';
+        if (referrer) { params.page_referrer = referrer; }
+        return params;
+    }
+
+    function referrerWithoutSecrets(referrer) {
+        var link = document.createElement('a');
+        link.href = referrer;
+        if (!/^https?:$/.test(link.protocol)) { return ''; }
+        var kept = pairsOfQuery(link.search).filter(function (pair) { return !isSensitiveParameter(pair) && !holdsAddressSign(pair); }).join('&');
+        return link.protocol + '//' + link.host + pathWithoutAddressSigns(link.pathname) + (kept ? '?' + kept : '');
+    }
+
+    function bareConfig(id) { return function () { gtag('config', id, grantedPageParams()); }; }
 
     function cookielessConfig(id) { return function () { gtag('config', id, cookielessPageParams()); }; }
 
@@ -573,12 +778,15 @@
             }
 
             var directTag = function (id, ownSignal) {
+                gtagLibrary.configuredIds.push({ id: id, signal: ownSignal });
                 if (!loaded.gtagjs) {
                     loaded.gtagjs = true;
                     if (!externalGtag) {
-                        loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id));
+                        requestGtagLibrary(id);
                         cmds.push(function () { gtag('js', new Date()); });
                     }
+                } else {
+                    retryFailedGtagLibraryWith(id);
                 }
                 cmds.push(isGranted(payload, ownSignal) ? bareConfig(id) : cookielessConfig(id));
             };

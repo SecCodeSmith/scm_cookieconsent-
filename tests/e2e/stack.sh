@@ -39,7 +39,17 @@ wait_shop() {
     return 1
 }
 
+# A Windows git worktree has a .git file pointing at a C: path that git inside WSL cannot resolve; the
+# sync would then fail halfway (git archive) or copy the wrong tree. Stop before anything is touched.
+require_resolvable_checkout() {
+    if ! git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || ! git -C "$REPO" rev-parse --verify HEAD >/dev/null 2>&1; then
+        echo "stack.sh: git inside WSL cannot resolve the checkout at $REPO - use a plain git clone, not a worktree." >&2
+        return 1
+    fi
+}
+
 sync_module() {
+    require_resolvable_checkout || exit 1
     local ref="${1:-}"
     local target="/var/www/html/modules/$MODULE"
     shop_exec sh -c "rm -rf '$target' && mkdir -p '$target'"
@@ -98,6 +108,7 @@ case "$cmd" in
     uninstall) console prestashop:module uninstall "$MODULE" || true; cache_clear ;;
     upgrade) console prestashop:module upgrade "$MODULE"; cache_clear ;;
     reset)
+        require_resolvable_checkout || exit 1
         "${DC[@]}" up -d; wait_shop
         if console prestashop:module uninstall "$MODULE" >/dev/null 2>&1; then echo "Uninstalled previous $MODULE"; fi
         sync_module "${1:-}"

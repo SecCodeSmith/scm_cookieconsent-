@@ -2,8 +2,8 @@
 /**
  * scm_cookieconsent — consent record endpoint
  *
- * Stores one record per saved banner choice and issues the consent ID. POST only, same origin only,
- * JSON of at most 2 KB, rate limited per client and globally before any lookup. Every refusal is the
+ * Stores one record per saved banner choice and issues the signed consent ID. POST only, same origin only,
+ * JSON of at most 2 KB, rate limited per client (and globally for new visitors) before any lookup, with a daily budget of new ids. Every refusal is the
  * same generic body; nothing is stored on a refusal and nothing is logged per request.
  *
  * @author    SCM Jakub Berechowski (SecCodeSmith) <admin@seccodesmith.pl>
@@ -28,8 +28,6 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
     const HTTP_UNSUPPORTED_MEDIA  = 415;
     const HTTP_TOO_MANY_REQUESTS  = 429;
     const HTTP_UNAVAILABLE        = 503;
-
-    const RETRY_AFTER_SECONDS = 60;
 
     const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
@@ -61,12 +59,12 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
         parent::init();
     }
 
-    /** Checks 6-8; a database failure answers 503 without a log line, so the endpoint cannot fill ps_log. */
+    /** Checks 6-9; a database failure answers 503 without a log line, so the endpoint cannot fill ps_log. */
     public function postProcess()
     {
         try {
             $this->storeRecord();
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $this->refuse(self::HTTP_UNAVAILABLE);
         }
     }
@@ -74,33 +72,32 @@ class Scm_CookieconsentConsentrecordModuleFrontController extends ModuleFrontCon
     private function storeRecord()
     {
         $module = $this->module;
-
-        $clientKey = new ScmClientKey($module->dailyRateKey()->current());
-        if (!$module->consentRateLimiter()->allow($clientKey->of($module->clientAddress()->resolve($this->serverValue('REMOTE_ADDR'), $this->serverValue('HTTP_CF_CONNECTING_IP'))))) {
-            $this->refuse(self::HTTP_TOO_MANY_REQUESTS, ['Retry-After: ' . self::RETRY_AFTER_SECONDS]);
-        }
-
-        $idShop = (int) $this->context->shop->id;
-        if (array_diff($this->record->grantedKeys(), $module->optionalCategoryIds()) !== []
-            || !$module->bannerVersionStore()->exists($this->record->bannerVersion(), $idShop)
-        ) {
-            $this->refuse(self::HTTP_BAD_REQUEST);
-        }
-
-        $consentId = $this->record->consentId();
-        if ($consentId === null) {
-            $consentId = ScmConsentRecordStore::newConsentId();
-        }
-        $module->consentRecordStore()->insert(
-            $idShop,
-            $consentId,
-            $this->record->action(),
-            $this->record->grantedKeys(),
-            $this->record->bannerVersion(),
-            $this->record->choicePage()
+        $flow   = new ScmConsentRecordFlow(
+            $module->consentIdSigner(),
+            new ScmPrestaShopSettings(),
+            $module->consentRateLimiter(),
+            $module->newIdBudget(),
+            $module->consentRecordStore(),
+            $module->bannerVersionStore(),
+            function () use ($module) {
+                return $module->optionalCategoryIds();
+            }
         );
 
-        $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_OK, 'consent_id' => $consentId]);
+        $outcome = $flow->process($this->record, $this->clientId(), (int) $this->context->shop->id);
+        if ($outcome->isAnswered()) {
+            $this->sendJson(self::HTTP_OK, ['status' => self::STATUS_OK, 'consent_id' => $outcome->signedConsentId()]);
+        }
+        $this->refuse($outcome->refusalStatus(), $outcome->retryAfterSeconds() === null ? [] : ['Retry-After: ' . $outcome->retryAfterSeconds()]);
+    }
+
+    /** @return string the client key of the (Cloudflare-resolved) address, rotating daily */
+    private function clientId()
+    {
+        $module    = $this->module;
+        $clientKey = new ScmClientKey($module->dailyRateKey()->current());
+
+        return $clientKey->of($module->clientAddress()->resolve($this->serverValue('REMOTE_ADDR'), $this->serverValue('HTTP_CF_CONNECTING_IP')));
     }
 
     private function sameOriginPolicy()

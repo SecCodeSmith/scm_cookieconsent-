@@ -57,9 +57,11 @@ Default texts and default cookie categories ship in **Polish, English, German an
 
 | | |
 | --- | --- |
-| PrestaShop | 1.7.0+, 8.x, 9.x |
-| PHP | 7.1+ (8.1 – 8.5 on PrestaShop 9) |
+| PrestaShop | 8.1.0+ and 9.x (tested on 8.1.7, 9.1.5 and 9.2.1) |
+| PHP | 7.4+ (tested on 7.4 to 8.5) |
 | Theme | **any** theme — see "Theme independence" below |
+
+**End of life.** PHP 7.4, 8.0 and 8.1 no longer receive security fixes, and neither does PrestaShop 8.1.x. The module still installs on them (the minimum is PrestaShop 8.1 and PHP 7.4), but run PrestaShop 9.2.1 (or 8.2.x, 8.2.9 or later) on PHP 8.3 or newer. Internet Explorer 11 is not supported: PrestaShop 8 and 9 do not support it either, and the module's scripts are not written for it.
 
 Front-office assets are loaded through the modern `registerStylesheet` / `registerJavascript` API with an automatic fallback to legacy `addCSS` / `addJS` on older installations.
 
@@ -323,7 +325,7 @@ Microsoft Clarity records heatmaps and session recordings. The integration is op
 - **Set masking to Strict** in the Clarity dashboard.
 - **No identification:** the module never calls `identify`. No customer, e-mail, order or cart id is sent. The only custom tag is `page_type`.
 - **Stuck sessions:** the friction events are sent to Clarity as custom events with the same name. Events that report a problem also ask Clarity to keep the session recording (`upgrade`). `scroll_depth` is sent as a custom event only, without that request. `generate_lead` is sent as a custom event. Engagement events are not sent to Clarity. Events dropped by the cap are not sent.
-- **Shopping steps (2.4.0):** while Clarity runs, the module also sends `view_item`, `add_to_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info` and `purchase` to Clarity as custom events with the same name. Only the name is sent: no value, items, transaction or cart ID.
+- **Shopping steps (2.4.0):** while Clarity runs, the module also sends `view_item`, `add_to_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info` and `purchase` to Clarity as custom events with the same name (since 2.4.2 not `purchase`: Clarity stays off on the order-confirmation page, see "Privacy and register hardening"). Only the name is sent: no value, items, transaction or cart ID.
 - **Consent text and privacy policy:** the module does not change your consent settings. In the description of the analytics category and in the privacy policy, name Microsoft Clarity and its cookies `_clck` and `_clsk`.
 - **Audience:** do not use Clarity on sites aimed at people under 18.
 - **Content Security Policy:** allow `https://www.clarity.ms`, `https://*.clarity.ms` and `https://c.bing.com`.
@@ -378,14 +380,14 @@ The shop keeps a register of consent choices, so you can show what a visitor agr
 - **Endpoint:** `/module/scm_cookieconsent/consentrecord`. POST only, from the shop's own origin (`Origin`, or `Referer` when `Origin` is missing; a request with neither is refused). The body is JSON with `consent_id` (optional), `action`, `granted` and `banner_version`, at most 2 KB. Unknown fields, unknown category ids or an unknown banner version are refused.
   - Limits: 10 records per client per minute and 600 per minute in total. Clients are counted with a daily random key and a keyed hash of the connection address, so the address itself is not stored.
   - Answers: `200` with `{"status":"ok","consent_id":"..."}`; `400` bad fields; `403` foreign origin; `405` other methods (with `Allow: POST`); `413` body over 2 KB; `415` content type not JSON; `429` over a limit (with `Retry-After: 60`); `503` database error. Refusals use the same generic body and store nothing.
-  - Saving a choice never waits for the answer. The choice applies at once. A failed or refused record shows no error and is not retried.
+  - Saving a choice never waits for the answer. The choice applies at once. A failed or refused record shows no error; since 2.4.2 the banner retries it twice (see *Privacy and register hardening (2.4.2)*).
 - **Retention:** setting *Przechowuj zapisy zgód przez (miesiące, 13-72)* in the *Rejestr zgód* tab (`SCM_COOKIE_CONSENT_RETENTION_MONTHS`). Default 24 months, allowed 13 to 72. A value outside the range is refused and nothing is saved. Older records are deleted in batches of 1000, at most once an hour, during storefront traffic. No cron job is needed.
 - **Admin tab *Rejestr zgód*:** needs configure rights on the module. Every form carries the admin token.
   - *Wyszukaj zapisy po identyfikatorze zgody:* lists the records of one consent ID with time, action, categories (`Zgoda: 3, 4 | Odmowa: 2, 5`) and banner version. The version links to its texts. An ID that is not 32 lowercase hex characters is refused.
   - *Eksport CSV:* a date range of at most 366 days, inclusive. The file has the columns `consent_id,recorded_at,action,granted,banner_version`. Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe, and tab and carriage return are removed. The file is named `scm-consent-records-<from>-<to>.csv`.
   - *Usuń zapisy na żądanie:* deletes all records of one consent ID. It asks for confirmation and runs only on POST. A GET with the same parameters deletes nothing.
 - **Answering a visitor's request:** ask the visitor for the ID on their settings screen. Records hold no customer or e-mail data, so the ID is the only key. Use the lookup to see the choices and banner versions, the export to give a copy for a date range, or the delete to remove the ID's records.
-- **Behind Cloudflare:** detected automatically. When the connection comes from a Cloudflare address, the per-client limit uses the visitor address that Cloudflare sends in `CF-Connecting-IP`. The header is believed only from Cloudflare's published ranges (https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, built into `ScmClientAddress`, fetched 2026-11-22); from any other address it is ignored, so a client cannot fake it by calling the shop directly. A Cloudflare Worker on someone else's account can still set the header if they know your server's own IP address; at most that lets one sender spread over several per-client limits (the shop-wide limit of 600 a minute still holds). To close it, keep the origin IP private and let the server accept only Cloudflare traffic (Cloudflare Authenticated Origin Pulls, Cloudflare Tunnel, or a firewall rule; ask your host). If your host already restores the visitor address (`mod_remoteip`), nothing changes. If Cloudflare ever changes its ranges, the module needs an update.
+- **Behind Cloudflare:** detected automatically. When the connection comes from a Cloudflare address, the per-client limit uses the visitor address that Cloudflare sends in `CF-Connecting-IP`. The header is believed only from Cloudflare's published ranges (https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, built into `ScmClientAddress`, fetched 2026-12-11, unchanged since 2026-11-22); from any other address it is ignored, so a client cannot fake it by calling the shop directly. A Cloudflare Worker on someone else's account can still set the header if they know your server's own IP address; at most that lets one sender spread over several per-client limits (the shop-wide limit of 600 a minute still holds). To close it, keep the origin IP private and let the server accept only Cloudflare traffic (Cloudflare Authenticated Origin Pulls, Cloudflare Tunnel, or a firewall rule; ask your host). If your host already restores the visitor address (`mod_remoteip`), nothing changes. If Cloudflare ever changes its ranges, the module needs an update.
 - **Behind another reverse proxy or CDN:** the per-client limit uses the connection address (`REMOTE_ADDR`). Without a forwarded address, all visitors share one limit of 10 records per minute. Make the web server pass the real visitor address into `REMOTE_ADDR` only from your proxy addresses: Apache `mod_remoteip`, or nginx `real_ip`. The module does not read `X-Forwarded-For`, because a client could send it.
 - **RODO checklist for the merchant:**
   - The privacy policy names Google (Google Analytics 4 and Google Ads), Microsoft (Microsoft Clarity), and Meta if the Meta Pixel is used. It states the purposes of each category.
@@ -434,6 +436,30 @@ The setting `SCM_COOKIE_VALUE_BASIS` (Conversions tab) sets the value of the GA4
 - **`choice_page`:** each record says whether the choice was made on the `landing` page of the visit or `later`. `later` means the visitor came from another page of the same shop. Records saved before 2.4.0 have no value.
 - **Counts:** the *Rejestr zgód* tab shows the record counts per action (`accept_all`, `reject_optional`, `save_selection`) and per page (`landing`, `later`, unknown) for a date range of at most 366 days. The table shows no single record.
 - **The counts are indicative.** Records come from the browser, so a visitor who is asked again is counted again, and an empty referrer counts as `landing`. The tab shows this note under the table.
+
+## Upgrade to 2.4.2
+
+2.4.2 keeps Google Ads working when the GA4 id is refused, and tightens what leaves the shop (see *Privacy and register hardening (2.4.2)* below). No table change. `upgrade/upgrade-2.4.2.php` creates the consent-id secret (`SCM_COOKIE_CONSENT_ID_SECRET`) and the signed-since marker, and registers the two GDPR hooks; it is safe to run again.
+
+- **A refused id no longer stops the others.** The module loads gtag.js with the first configured id. If Google refuses that library (for example a GA4 `G-` id that Google no longer serves), the module requests it again with the next configured id, normally the Google Ads `AW-` id. The commands the module already queued are not sent again. Each id is tried at most once per page.
+- **Console warning.** For each refused id the browser console shows `scm_cookieconsent: gtag.js failed for <id>`.
+- **Clear the cache after installing.** With *Smart cache for JavaScript* on (Advanced Parameters → Performance), PrestaShop keeps serving the old combined JavaScript until the cache is cleared.
+- A refused id still has to be fixed or removed, see *Troubleshooting* below. Its own tag stays silent until then.
+
+## Privacy and register hardening (2.4.2)
+
+- **Page address sent to Google.** Every Google `config` the module pushes carries a cleaned `page_location` and `page_referrer`. Parameters named in a fixed list are removed (`token`, `reset_token`, `key`, `secure_key`, `id_customer`, `id_cart`, `id_order`, `id_order_return`, `id_module`, `order_reference`, `email`, `passwd`, `password`, `back`, `discount_name`, `token_cart`, `recover_cart`, `adtoken`, `id_employee`, `reference`; any case, URL-encoded or with `[]`). On the password, order-confirmation and guest-tracking pages, and on any page whose address holds one of those names, only the ad click ids and `utm_*` tags stay. The fragment (`#...`) is never sent. A parameter (name or value) that holds an at sign (`@`, its fullwidth or small forms, `%40`, a double-encoded `%2540`) or cannot be decoded is dropped, and a path segment that holds one becomes `redacted`. After a reject (cookieless), a click id or `utm_*` tag stays only when its value is 1–64 characters of `A-Z a-z 0-9 _ . -`. The list cannot catch identifiers under other names (for example a mailer's own subscriber id): keep such parameters out of shop links, or remove them in the GA4 data stream settings. This covers the module's own gtag.js configuration. Tags inside a Google Tag Manager container, or in another module's gtag.js, read the address themselves: override `page_location` in the container too.
+- **Meta Pixel and Clarity stay off on URL-secret pages.** They cannot be told to hide the address, so they do not start on the password, order-confirmation and guest-tracking pages, on a page whose address holds a name from the list, or on the page that follows one of them (its referrer still carries the secret). Clarity therefore no longer receives the `purchase` shopping step (it is sent on the confirmation page); the other five steps still arrive. The module sends no Meta `Purchase`, so it loses the Meta `PageView` of the confirmation page only; a Purchase configured in your own container is not affected. Those pages also get `<meta name="referrer" content="strict-origin">`, so the next page sees only the origin.
+- **Meta Pixel needs `ad_storage` and `ad_user_data`.** The pixel loads only while both are granted, starts with automatic form and text matching off (`autoConfig` false) and is revoked when either is withdrawn. If your categories map only `ad_storage`, the pixel no longer loads: add `ad_user_data` to the advertising category.
+- **Cookieless measurement after a reject drops free text.** With the cookieless setting on and analytics not granted, the module does not send `search`, `search_no_results`, `shop_error`, `voucher_rejected` or `filter_no_results`, and strips `coupon` (checkout and purchase events), `error_message` (`cart_error`), `link_url` and `file_name` (outbound clicks and downloads). The Ads conversion keeps its `transaction_id`. Visitors who accept analytics are not affected. GA4 Enhanced Measurement events (outbound clicks, file downloads, site search, form interactions) are sent by Google's tag itself, outside these rules: turn them off in the GA4 data stream if the cookieless stream must carry no link or search text.
+- **Voucher code only.** The coupon in events is the cart rule's code (never its name), with personal data redacted and cut to 64 characters. A discount without a code adds no coupon.
+- **Signed consent ids.** The shop signs the consent id (HMAC with a per-shop secret). The browser keeps the signed form; the settings screen and the admin show only the first 32 hex. A forged or altered id is treated as a new visitor. Deleting `SCM_COOKIE_CONSENT_ID_SECRET` makes old ids unknown; their rows stay.
+- **Register limits.** A client (connection address, IPv6 by /64) may save 10 records a minute and mint 50 new ids a day; new visitors share 600 a minute; the shop accepts 20000 new ids a day (a constant in `ScmNewIdBudget`; lower it in code for a small shop); one id may store 10 records a day; known visitors share a ceiling of 3000 records a minute. An identical record within 10 minutes is not stored again. During a flood of new visitors (ten times the shared limit in a minute) further new visitors are refused before any per-client row is written, and the hourly purge keeps running every minute until the rate table is back to size. Known limit: about 60 addresses sending 10 new-visitor records a minute each keep the shared new-visitor limit full for as long as they keep sending; new visitors then lose only the register copy.
+- **What a 429 means for a visitor.** Nothing visible. The banner and the choice cookie work as before; only the register copy is missing. The banner retries a refused record twice (after about 5 and 65 seconds, with some jitter, and never sooner than the server's `Retry-After`); it does not retry when `Retry-After` is longer than 5 minutes (a daily limit). The admin CSV export is a POST form and streams up to 100000 rows. When the daily budget is spent, new visitors get no register row until midnight.
+- **Purchase ledger retention.** `scm_cookie_purchase` rows are deleted 90 days after the first view; the module also sends no purchase for an order older than 90 days. When a customer is deleted (the official *psgdpr* module, or the core), their ledger rows go too (hooks `actionDeleteGDPRCustomer`, `actionObjectCustomerDeleteAfter`). A deletion request in a shape psgdpr does not send is answered with an error, so it is never recorded as done. Consent records cannot be linked to a customer: they hold a random id, no customer id, address or e-mail.
+- **Behind a proxy.** Without `mod_remoteip` or nginx `real_ip`, all visitors share one per-client limit: let the server put the real visitor address into `REMOTE_ADDR` from your proxy addresses only. `X-Forwarded-For` is never trusted.
+- **Refreshing the Cloudflare ranges.** The ranges are a constant in `classes/ScmClientAddress.php` (last fetched 2026-12-11, unchanged). When Cloudflare publishes new ones: fetch https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, replace the constant, update the date comment, run `tests/php` (`ScmClientAddressTest` checks the format).
+- **Build.** `scm_cookieconsent.min.js` and the minified bootstrap in `gcm_bootstrap.tpl` are built with terser 5.51.4; `node tests/unit/check-bootstrap-min.js` checks both byte for byte and `build.ps1` stops when either is stale (`--write` regenerates them).
 
 ## Upgrade to 2.4.1
 
@@ -491,6 +517,25 @@ The `purchase` event and the module's own Google Ads conversion are rendered on 
 
 - Consent Mode basic and the two-screen banner: see *Google Consent Mode v2* above.
 - A consent lifetime above 365 days is reduced to 365; `SCM_COOKIE_SHOW_FOOTER_LINK` (`1`) and the texts of the settings screen are added when they are missing, in every shop language.
+
+## Troubleshooting
+
+### Google tag does not load / Ads conversions stop
+
+The module requests gtag.js only after the visitor has granted the matching category. Check each id the module is configured with (Integrations tab). Open this address in a browser, once for each id, with the id replaced:
+
+- GA4: `https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX`
+- Google Ads: `https://www.googletagmanager.com/gtag/js?id=AW-XXXXXXXXXX`
+
+- **200:** Google serves the id as a loader. The id is healthy.
+- **404:** Google does not serve that id as a loader. Possible causes:
+  - the id is wrong, for example a typo or the id of another account;
+  - the GA4 stream or property was deleted, or it is in the trash (GA4 keeps a trashed property for 35 days);
+  - the `G-` id was combined into another Google tag, such as the Google Ads tag. The `G-` id then still works through that tag, even though this address returns 404. Leave the module's GA4 field empty in this case, otherwise GA4 is configured twice.
+
+Fix or remove the refused id in the Integrations tab. Since 2.4.2 a refused id does not stop the Google Ads tag, but its own tag does nothing until the id is fixed.
+
+**In the browser:** in the DevTools Network tab, filter by `gtag/js`. A refused request shows as failed. An ad blocker can also block the request. The console shows `scm_cookieconsent: gtag.js failed for <id>` for each refused id (2.4.2 and later).
 
 ## Security notes
 
@@ -579,7 +624,7 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | `scm_cookie_categories_lang` | per-language category name/description |
 | `scm_cookie_consent_record` | consent records (2.3.0): consent ID, time, action, granted category ids, banner version, and `choice_page` (2.4.0); no personal data |
 | `scm_cookie_banner_version` | banner and category texts per banner-version fingerprint, shop and language |
-| `scm_cookie_rate` | per-minute counters of the consent-record endpoint (keyed by a daily HMAC, no address stored) |
+| `scm_cookie_rate` | counters of the consent-record endpoint: minute buckets, and day buckets (new ids, per-id records), keyed by a daily HMAC, no address stored |
 
 ## Hooks
 
@@ -593,6 +638,8 @@ npx terser views/js/src/gcm_bootstrap.src.js -c -m   # paste the result into {li
 | `actionAuthentication` | marks a pending GA4 `login` event for the next page (only the event name is stored in the PrestaShop cookie) |
 | `actionCustomerAccountAdd` | marks a pending GA4 `sign_up` event for the next page (skipped for guest accounts); with the newsletter box ticked it also marks a pending `generate_lead` |
 | `actionNewsletterRegistrationAfter` | marks a pending GA4 `generate_lead` for a new newsletter subscription (footer or other form); already subscribed and invalid e-mails are not marked |
+| `actionDeleteGDPRCustomer` | removes the purchase-ledger rows of a customer deleted through the official *psgdpr* module |
+| `actionObjectCustomerDeleteAfter` | the same for a customer deleted through the core |
 
 The three banner-rendering hooks all call the same internal `renderBannerAndEcommerce()` method, which renders the banner (and the footer link) exactly once per page even if a theme fires more than one of them.
 

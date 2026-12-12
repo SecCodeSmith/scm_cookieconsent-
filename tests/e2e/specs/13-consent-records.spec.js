@@ -38,6 +38,9 @@ const DAILY_KEY_DAY = 'SCM_COOKIE_RATE_KEY_DAY';
 const FOUR_KEYS = [RETENTION_KEY, LAST_PURGE_KEY, DAILY_KEY, DAILY_KEY_DAY];
 const LONG_AGO = '2000-01-01 00:00:00';
 const CONSENT_ID_PATTERN = /^[0-9a-f]{32}$/;
+// harden-privacy-and-consent-register D5: the endpoint answers the signed wire form <id32>.<tag32>; the register stores the 32 hex.
+const SIGNED_ID_PATTERN = /^[0-9a-f]{32}.[0-9a-f]{32}$/;
+const idPart = (wireId) => wireId.slice(0, 32);
 const VERSION_PATTERN = /^[0-9a-f]{16}$/;
 const OPTIONAL_CATEGORY_IDS = [2, 3, 4, 5];
 const REQUIRED_CATEGORY_ID = 1;
@@ -45,6 +48,7 @@ const PER_CLIENT_LIMIT = 10;
 const GLOBAL_LIMIT = 600;
 const LATEST_SAFE_SECOND = 50;
 const PURGE_BATCH = 1000;
+const MAX_PURGE_BATCHES_PER_RUN = 2;
 const OLD_ROWS = 2500;
 const NEW_ROWS = 5;
 const ID_LABEL = 'Identyfikator zgody:';
@@ -327,7 +331,8 @@ test('First choice', async ({ page }) => {
   const consentId = await waitForConsentId(page);
   await expect.poll(() => recordsOf(consentId)).toEqual([['reject_optional', '', version]]);
   const stored = decodeURIComponent((await page.context().cookies()).find((cookie) => cookie.name === 'scm_consent').value);
-  expect(JSON.parse(stored).__id, 'the ID sits in the consent store next to the choice').toBe(consentId);
+  expect(JSON.parse(stored).__id, 'the signed id sits in the consent store next to the choice').toMatch(SIGNED_ID_PATTERN);
+  expect(idPart(JSON.parse(stored).__id), 'its first 32 characters are the id the register stores').toBe(consentId);
 });
 
 test('reject optional stores reject_optional with every optional category denied', async ({ page }) => {
@@ -534,18 +539,18 @@ test.describe('Consent record endpoint', () => {
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(['consent_id', 'status']);
     expect(body.status).toBe('ok');
-    expect(body.consent_id).toMatch(CONSENT_ID_PATTERN);
+    expect(body.consent_id).toMatch(SIGNED_ID_PATTERN);
     const headers = response.headers();
     expect(headers['cache-control']).toContain('no-store');
     expect(headers['x-robots-tag']).toContain('noindex');
     expect(headers['content-type']).toContain('application/json');
     Object.keys(headers).forEach((name) => expect(name, 'no CORS header is ever sent').not.toMatch(/^access-control-/));
-    expect(recordsOf(body.consent_id)).toEqual([['save_selection', '3', endpoint.version]]);
+    expect(recordsOf(idPart(body.consent_id))).toEqual([['save_selection', '3', endpoint.version]]);
 
     const echoed = await send(page, endpoint.url, { body: validBody(endpoint.version, { consent_id: body.consent_id, action: 'accept_all', granted: [2, 3, 4, 5] }) });
     expect(echoed.status()).toBe(200);
-    expect((await echoed.json()).consent_id, 'a well-formed ID is echoed back').toBe(body.consent_id);
-    expect(recordsOf(body.consent_id)).toHaveLength(2);
+    expect((await echoed.json()).consent_id, 'the signed form of the same ID is answered').toBe(body.consent_id);
+    expect(recordsOf(idPart(body.consent_id))).toHaveLength(2);
   });
 
   test('Flood from one client', async ({ page }) => {
@@ -595,7 +600,8 @@ test.describe('Consent record endpoint', () => {
   test('the client key changes after the daily rotation', async ({ page }) => {
     await waitForSafeSecond();
     expect((await send(page, endpoint.url, { body: validBody(endpoint.version) })).status()).toBe(200);
-    const clientKeys = () => sql(`SELECT bucket_key FROM ${RATE_TABLE} WHERE bucket_key <> '*' ORDER BY bucket_key`).map((row) => row[0]);
+    // Only the per-client minute keys (32 hex): the new-visitor global '*', the known ceiling and the day counters (day:, cid:, nid:) are not client keys.
+    const clientKeys = () => sql(`SELECT bucket_key FROM ${RATE_TABLE} WHERE bucket_key REGEXP '^[0-9a-f]{32}$' ORDER BY bucket_key`).map((row) => row[0]);
     const [firstClientKey] = clientKeys();
     expect(firstClientKey).toMatch(CONSENT_ID_PATTERN);
     const firstDailyKey = configValue(DAILY_KEY);
@@ -631,6 +637,8 @@ test('Record endpoint unavailable', async ({ page }) => {
   expect((await page.context().cookies()).some((cookie) => cookie.name === 'scm_consent'), 'the choice is stored').toBe(true);
 });
 
+// harden-privacy-and-consent-register D7: a record answered 429, 5xx or lost to a network error is retried (at +5 s and +65 s);
+// a page left meanwhile loses the retry, not the choice. The earlier version of this test counted exactly one attempt per record.
 test('a refused record (route aborted, then 429) still closes the banner, stores the choice and shows no error', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
@@ -641,7 +649,7 @@ test('a refused record (route aborted, then 429) still closes the banner, stores
   await page.route(/consentrecord/, (route) => { attempts.push('aborted'); return route.abort(); });
   await page.locator('#scm-btn-reject-all').click();
   await page.locator('#scm-cookie-banner').waitFor({ state: 'hidden' });
-  await expect.poll(() => attempts.length, { message: 'the first record was attempted' }).toBe(1);
+  await expect.poll(() => attempts.length, { message: 'the first record was attempted' }).toBeGreaterThanOrEqual(1);
   expect(await storedChoice(), 'the choice is stored although the record failed').toBeTruthy();
 
   await page.unroute(/consentrecord/);
@@ -649,8 +657,7 @@ test('a refused record (route aborted, then 429) still closes the banner, stores
     attempts.push('429');
     return route.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '60' }, body: '{"status":"error"}' });
   });
-  await saveSelection(page, [3]);
-  await expect.poll(() => attempts.length, { message: 'the second record was attempted' }).toBe(2);
+  await expect.poll(() => attempts.includes('429'), { message: 'the retry reached the refusing endpoint', timeout: 30000 }).toBe(true);
 
   await expect(page.locator('#scm-cookie-banner')).toBeHidden();
   expect(await consentIdOf(page), 'a refused record issues no ID').toBeNull();
@@ -659,6 +666,7 @@ test('a refused record (route aborted, then 429) still closes the banner, stores
   expect(recordCount()).toBe(0);
 
   await page.unroute(/consentrecord/);
+  await page.reload();
   await saveSelection(page, [3, 4]);
   const consentId = await waitForConsentId(page);
   await expect.poll(() => recordsOf(consentId).map(([action, granted]) => [action, granted])).toEqual([['save_selection', '3,4']]);
@@ -749,20 +757,24 @@ test.describe('Admin consent register', () => {
     await admin.waitForLoadState('load');
   }
 
-  /** The export form's own fields as a URL, with the dates replaced and the token optionally replaced or dropped. */
-  async function exportUrl(from, to, { token } = {}) {
+  /** The export form's action and its own fields, with the dates replaced and the token optionally replaced or dropped. */
+  async function exportForm(from, to, { token } = {}) {
     await openRecords();
     const form = await admin.locator('#scm-records-export-form').evaluate((el) => {
       const fields = {};
       el.querySelectorAll('input[name]').forEach((input) => { fields[input.name] = input.value; });
-      return { action: el.action, fields };
+      return { method: el.method, action: el.action, fields };
     });
-    const url = new URL(form.action);
-    url.search = '';
+    expect(form.method.toLowerCase()).toBe('post');
     const fields = { ...form.fields, scm_export_from: from, scm_export_to: to };
     if (token === null) { delete fields.scm_records_token; } else if (token !== undefined) { fields.scm_records_token = token; }
-    Object.entries(fields).forEach(([name, value]) => url.searchParams.set(name, value));
-    return url.toString();
+    return { action: form.action, fields };
+  }
+
+  /** The export submitted the way the form does: a POST of its fields to its action. */
+  async function postExport(from, to, options) {
+    const { action, fields } = await exportForm(from, to, options);
+    return admin.request.post(action, { form: fields, failOnStatusCode: false });
   }
 
   const csvLines = async (response) => (await response.text()).split('\r\n');
@@ -856,7 +868,7 @@ test.describe('Admin consent register', () => {
     insertRecord({ consentId: idFor(4), at: '2026-11-30 23:59:59', action: 'reject_optional', granted: '', version: ARRANGED_VERSION });
     insertRecord({ consentId: idFor(5), at: '2026-12-01 00:00:00', action: 'reject_optional', granted: '', version: ARRANGED_VERSION });
 
-    const response = await admin.request.get(await exportUrl('2026-11-01', '2026-11-30'));
+    const response = await postExport('2026-11-01', '2026-11-30');
 
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toBe('text/csv; charset=utf-8');
@@ -875,7 +887,7 @@ test.describe('Admin consent register', () => {
   test('export returns text/csv with the filename pattern and one row per record of the range', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-11-10 10:00:00', action: 'accept_all', granted: '2,3,4,5' });
     insertRecord({ consentId: idFor(2), at: '2026-11-11 10:00:00', action: 'reject_optional', granted: '' });
-    const response = await admin.request.get(await exportUrl('2026-11-01', '2026-11-30'));
+    const response = await postExport('2026-11-01', '2026-11-30');
     expect(response.headers()['content-type']).toMatch(/^text\/csv/);
     expect(response.headers()['content-disposition']).toMatch(/^attachment; filename="scm-consent-records-2026-11-01-2026-11-30\.csv"$/);
     expect((await csvLines(response)).filter(Boolean)).toHaveLength(1 + 2);
@@ -890,7 +902,7 @@ test.describe('Admin consent register', () => {
     insertRaw(2, "'+1'", "'-2'");
     insertRaw(3, "CONCAT(CHAR(9), '=3')", "CONCAT(CHAR(13), '@x')");
 
-    const response = await admin.request.get(await exportUrl('2026-11-01', '2026-11-30'));
+    const response = await postExport('2026-11-01', '2026-11-30');
     const lines = (await csvLines(response)).filter(Boolean);
 
     expect(lines).toEqual([
@@ -906,22 +918,38 @@ test.describe('Admin consent register', () => {
   test('export refuses more than 366 days and a bad or missing token', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-11-10 10:00:00' });
     const refused = [
-      [await exportUrl('2025-11-21', '2026-11-22'), MSG_EXPORT_RANGE],
-      [await exportUrl('2026-11-30', '2026-11-01'), MSG_EXPORT_RANGE],
-      [await exportUrl('01.11.2026', '30.11.2026'), MSG_EXPORT_RANGE],
-      [await exportUrl('2026-11-01', '2026-11-30', { token: 'wrong-token' }), MSG_BAD_TOKEN],
-      [await exportUrl('2026-11-01', '2026-11-30', { token: null }), MSG_BAD_TOKEN],
+      [['2025-11-21', '2026-11-22'], MSG_EXPORT_RANGE],
+      [['2026-11-30', '2026-11-01'], MSG_EXPORT_RANGE],
+      [['01.11.2026', '30.11.2026'], MSG_EXPORT_RANGE],
+      [['2026-11-01', '2026-11-30', { token: 'wrong-token' }], MSG_BAD_TOKEN],
+      [['2026-11-01', '2026-11-30', { token: null }], MSG_BAD_TOKEN],
     ];
-    for (const [url, message] of refused) {
-      const response = await admin.goto(url);
-      expect(response.headers()['content-type'], url).not.toMatch(/text\/csv/);
-      await expect(admin.locator('.alert-danger, .module_error').first(), url).toContainText(message);
+    for (const [args, message] of refused) {
+      const response = await postExport(...args);
+      const label = JSON.stringify(args);
+      expect(response.headers()['content-type'], label).not.toMatch(/text\/csv/);
+      const body = await response.text();
+      expect(body, label).toContain(message);
+      expect(body, label).not.toContain('consent_id,recorded_at');
     }
+  });
+
+  test('export is POST-only: a GET with a valid token returns no CSV', async () => {
+    insertRecord({ consentId: idFor(1), at: '2026-11-10 10:00:00' });
+    const { action, fields } = await exportForm('2026-11-01', '2026-11-30');
+    const url = new URL(action);
+    Object.entries(fields).forEach(([name, value]) => url.searchParams.set(name, value));
+    const response = await admin.request.get(url.toString(), { failOnStatusCode: false });
+    expect(response.headers()['content-type']).not.toMatch(/text\/csv/);
+    expect(response.headers()['content-disposition'] || '').not.toContain('scm-consent-records');
+    const body = await response.text();
+    expect(body).not.toContain('consent_id,recorded_at');
+    expect(body).not.toContain(idFor(1));
   });
 
   test('the 366-day inclusive range is allowed', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-01-10 10:00:00' });
-    const response = await admin.request.get(await exportUrl('2025-11-21', '2026-11-21'));
+    const response = await postExport('2025-11-21', '2026-11-21');
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toBe('text/csv; charset=utf-8');
     expect(response.headers()['content-disposition']).toContain('scm-consent-records-2025-11-21-2026-11-21.csv');
@@ -929,7 +957,7 @@ test.describe('Admin consent register', () => {
 
   test('Export protects against formula injection', async () => {
     insertRecord({ consentId: idFor(1), at: '2026-11-05 10:00:00', granted: '=cmd|x', version: '+1+1' });
-    const lines = (await csvLines(await admin.request.get(await exportUrl('2026-11-01', '2026-11-30')))).filter(Boolean);
+    const lines = (await csvLines(await postExport('2026-11-01', '2026-11-30'))).filter(Boolean);
     expect(lines[1]).toContain(",'=cmd|x,'+1+1");
   });
 
@@ -1062,7 +1090,8 @@ test('Old record purged', async ({ page }) => {
   expect(currentRows(), 'the newer record is kept').toBe(1);
 });
 
-test('the purge removes expired records in batches and keeps newer ones', async ({ page }) => {
+// harden-privacy-and-consent-register D11: one run deletes at most 2 batches of 1000; a later run drains the rest.
+test('the purge removes expired records in bounded batches over later runs and keeps newer ones', async ({ page }) => {
   setConfig(RETENTION_KEY, '24');
   insertManyRecords(0, OLD_ROWS, OLD_AT);
   insertManyRecords(OLD_ROWS, NEW_ROWS, 'NOW()');
@@ -1073,7 +1102,7 @@ test('the purge removes expired records in batches and keeps newer ones', async 
 
   await page.goto('/');
 
-  await expect.poll(expiredRows, { message: 'every expired record is gone', timeout: 30_000 }).toBe(0);
+  await expect.poll(expiredRows, { message: 'the first run deletes two batches', timeout: 30_000 }).toBe(OLD_ROWS - MAX_PURGE_BATCHES_PER_RUN * PURGE_BATCH);
   expect(currentRows(), 'the new records stay').toBe(NEW_ROWS);
   // The module writes the purge time with PHP date() in the shop time zone (PS_TIMEZONE); the database
   // clock may run in another zone (UTC on the stack), so "now" is taken in the shop zone here.
@@ -1082,7 +1111,16 @@ test('the purge removes expired records in batches and keeps newer ones', async 
   const [[lastPurge]] = sql(`SELECT value FROM ps_configuration WHERE name='${LAST_PURGE_KEY}'`);
   const asUtcMs = (dateTime) => Date.parse(`${dateTime.replace(' ', 'T')}Z`);
   const secondsSincePurge = (asUtcMs(shopNow) - asUtcMs(lastPurge)) / 1000;
-  expect(Math.abs(secondsSincePurge), 'the purge time is within a minute of now in the shop time zone').toBeLessThanOrEqual(60);
+  // D11: the run left a backlog, so the stored purge time is back-dated to now - 3600 + 60 and the next run is due after
+  // PURGE_CONTINUE_INTERVAL_SECONDS (60 s) instead of an hour.
+  const PURGE_INTERVAL = 3600;
+  const CONTINUE_INTERVAL = 60;
+  expect(Math.abs(secondsSincePurge - (PURGE_INTERVAL - CONTINUE_INTERVAL)), 'the next run is due within about 60 s').toBeLessThanOrEqual(60);
+
+  setConfig(LAST_PURGE_KEY, LONG_AGO);
+  await page.goto('/');
+  await expect.poll(expiredRows, { message: 'a later run drains the rest', timeout: 30_000 }).toBe(0);
+  expect(currentRows(), 'the new records still stay').toBe(NEW_ROWS);
 });
 
 test('the purge runs at most once an hour', async ({ page }) => {
@@ -1249,7 +1287,7 @@ test.describe('choice_page on the record', () => {
 
         expect(response.status()).toBe(200);
         const { consent_id: consentId } = await response.json();
-        expect(choicePagesOf(consentId)).toEqual([accepted]);
+        expect(choicePagesOf(idPart(consentId))).toEqual([accepted]);
       });
     }
 
@@ -1258,7 +1296,7 @@ test.describe('choice_page on the record', () => {
 
       expect(response.status()).toBe(200);
       const { consent_id: consentId } = await response.json();
-      expect(choicePagesOf(consentId), 'stored with an unknown page').toEqual(['NULL']);
+      expect(choicePagesOf(idPart(consentId)), 'stored with an unknown page').toEqual(['NULL']);
     });
   });
 });

@@ -44,9 +44,19 @@ final class ScmModuleConfigTest extends TestCase
         ];
     }
 
-    public function testTheModuleVersionIs241()
+    public function testTheModuleVersionIsSemverAndNotBehindTheNewestUpgradeScript()
     {
-        $this->assertMatchesRegularExpression('/\$this->version\s*=\s*\'2\.4\.1\'/', self::source('scm_cookieconsent.php'));
+        $this->assertSame(1, preg_match('/\$this->version\s*=\s*\'(\d+\.\d+\.\d+)\'/', self::source('scm_cookieconsent.php'), $declared), 'the module declares a semver version');
+
+        $newestUpgrade = '0.0.0';
+        foreach (glob(self::ROOT . '/upgrade/upgrade-*.php') as $script) {
+            if (preg_match('/upgrade-(\d+\.\d+\.\d+)\.php$/', $script, $match) && version_compare($match[1], $newestUpgrade, '>')) {
+                $newestUpgrade = $match[1];
+            }
+        }
+
+        $this->assertNotSame('0.0.0', $newestUpgrade, 'precondition: upgrade scripts found');
+        $this->assertGreaterThanOrEqual(0, version_compare($declared[1], $newestUpgrade), 'the version must not be older than the newest upgrade script');
     }
 
     /** @dataProvider regionFreeFilesProvider */

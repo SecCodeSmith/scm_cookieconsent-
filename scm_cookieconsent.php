@@ -25,6 +25,12 @@ require_once dirname(__FILE__) . '/classes/ScmClientKey.php';
 require_once dirname(__FILE__) . '/classes/ScmClientAddress.php';
 require_once dirname(__FILE__) . '/classes/ScmDailyRateKey.php';
 require_once dirname(__FILE__) . '/classes/ScmRateLimiter.php';
+require_once dirname(__FILE__) . '/classes/ScmNewIdBudget.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentIdSigner.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordDecision.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordOutcome.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordFlow.php';
+require_once dirname(__FILE__) . '/classes/ScmConsentRecordExportTooLarge.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentCsv.php';
 require_once dirname(__FILE__) . '/classes/ScmConsentRecordRequest.php';
 require_once dirname(__FILE__) . '/classes/ScmSameOriginPolicy.php';
@@ -35,6 +41,9 @@ require_once dirname(__FILE__) . '/classes/ScmCookielessNotice.php';
 require_once dirname(__FILE__) . '/classes/ScmPaymentStatusToken.php';
 require_once dirname(__FILE__) . '/classes/ScmPrestaShop9TokenCheck.php';
 require_once dirname(__FILE__) . '/classes/ScmAdminToken.php';
+require_once dirname(__FILE__) . '/classes/ScmPrivacyUrl.php';
+require_once dirname(__FILE__) . '/classes/ScmPurchaseEmission.php';
+require_once dirname(__FILE__) . '/classes/ScmPaymentStatusDecision.php';
 
 class Scm_Cookieconsent extends Module
 {
@@ -51,6 +60,7 @@ class Scm_Cookieconsent extends Module
     const PAYMENT_STATUS_SECRET_KEY = 'SCM_COOKIE_PAYMENT_STATUS_SECRET';
     const PAYMENT_STATUS_SECRET_BYTES = 32;
     const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
+    const INVALID_TOKEN_MESSAGE = 'Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.';
     const TABLE_CONSENT_RECORD = 'scm_cookie_consent_record';
     const TABLE_BANNER_VERSION = 'scm_cookie_banner_version';
     const TABLE_RATE = 'scm_cookie_rate';
@@ -59,6 +69,8 @@ class Scm_Cookieconsent extends Module
     /** Never rendered or exported: it keys the per-client rate buckets for one day. */
     const RATE_DAILY_KEY = 'SCM_COOKIE_RATE_KEY';
     const RATE_DAILY_KEY_DAY = 'SCM_COOKIE_RATE_KEY_DAY';
+    const CONSENT_ID_SECRET_KEY = ScmConsentIdSigner::SECRET_SETTING;
+    const CONSENT_ID_SIGNED_SINCE_KEY = ScmConsentIdSigner::SIGNED_SINCE_SETTING;
 
     /**
      * Guards renderBannerAndEcommerce() so the banner is emitted exactly once
@@ -114,7 +126,7 @@ class Scm_Cookieconsent extends Module
     {
         $this->name          = 'scm_cookieconsent';
         $this->tab           = 'front_office_features';
-        $this->version       = '2.4.1';
+        $this->version       = '2.4.2';
         $this->author        = 'SCM Jakub Berechowski';
         $this->need_instance = 0;
         $this->bootstrap     = true;
@@ -123,7 +135,7 @@ class Scm_Cookieconsent extends Module
 
         $this->displayName = $this->l('SCM Cookie Consent (RODO/GDPR + Consent Mode v2)');
         $this->description = $this->l('Profesjonalny baner zgody na pliki cookie zgodny z RODO i Google Consent Mode v2.');
-        $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => _PS_VERSION_];
+        $this->ps_versions_compliancy = ['min' => '8.1.0.0', 'max' => _PS_VERSION_];
     }
 
     /* ============================================================== */
@@ -265,6 +277,9 @@ class Scm_Cookieconsent extends Module
             && $this->registerHook('actionCustomerAccountAdd')
             // GA4 generate_lead for newsletter sign-ups (see hookActionNewsletterRegistrationAfter)
             && $this->registerHook('actionNewsletterRegistrationAfter')
+            // Customer deletion removes the purchase ledger rows (see hookActionDeleteGDPRCustomer)
+            && $this->registerHook('actionDeleteGDPRCustomer')
+            && $this->registerHook('actionObjectCustomerDeleteAfter')
             && $this->createTable()
             && $this->createPurchaseTable()
             && $this->createConsentTables()
@@ -300,11 +315,27 @@ class Scm_Cookieconsent extends Module
         }
     }
 
+    /**
+     * A module that stays installed keeps its data. Once it is unregistered, every step runs even when an earlier one
+     * failed, so a failed DROP never leaves the settings (and the secrets) behind.
+     */
     public function uninstall()
     {
-        return parent::uninstall()
-            && $this->dropTable()
-            && $this->uninstallConfig();
+        if (!parent::uninstall()) {
+            return false;
+        }
+        $steps = [
+            'tables'        => $this->dropTables(),
+            'configuration' => $this->uninstallConfig(),
+        ];
+        $failedSteps = array_keys(array_filter($steps, function ($succeeded) {
+            return !$succeeded;
+        }));
+        if ($failedSteps !== []) {
+            PrestaShopLogger::addLog('scm_cookieconsent: uninstall steps failed: ' . implode(', ', $failedSteps), 3);
+        }
+
+        return $failedSteps === [];
     }
 
     private function createTable()
@@ -414,21 +445,22 @@ class Scm_Cookieconsent extends Module
         return true;
     }
 
-    private function dropTable()
+    /** Drops every table of the module; a failing DROP does not stop the others. */
+    private function dropTables()
     {
-        return Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE . '`'
-        ) && Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_LANG . '`'
-        ) && Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_PURCHASE . '`'
-        ) && Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_CONSENT_RECORD . '`'
-        ) && Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_BANNER_VERSION . '`'
-        ) && Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_RATE . '`'
-        );
+        $allDropped = true;
+        foreach ([
+            self::TABLE,
+            self::TABLE_LANG,
+            self::TABLE_PURCHASE,
+            self::TABLE_CONSENT_RECORD,
+            self::TABLE_BANNER_VERSION,
+            self::TABLE_RATE,
+        ] as $table) {
+            $allDropped = Db::getInstance()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . $table . '`') && $allDropped;
+        }
+
+        return $allDropped;
     }
 
     /**
@@ -705,6 +737,10 @@ class Scm_Cookieconsent extends Module
             Configuration::updateValue(self::CONFIG_PREFIX . $key, $value, true);
         }
         Configuration::updateGlobalValue(self::PAYMENT_STATUS_SECRET_KEY, self::newPaymentStatusSecret());
+        Configuration::updateGlobalValue(self::CONSENT_ID_SECRET_KEY, ScmConsentIdSigner::newSecret());
+        if (!Configuration::getGlobalValue(self::CONSENT_ID_SIGNED_SINCE_KEY)) {
+            Configuration::updateGlobalValue(self::CONSENT_ID_SIGNED_SINCE_KEY, date(self::DATE_TIME_FORMAT));
+        }
 
         // Banner texts — stored per language (defaults: PL/EN/DE/FR, fallback EN)
         $languages = Language::getLanguages(false);
@@ -732,7 +768,7 @@ class Scm_Cookieconsent extends Module
         foreach ($keys as $key) {
             Configuration::deleteByName(self::CONFIG_PREFIX . $key);
         }
-        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
+        foreach ([self::PAYMENT_STATUS_SECRET_KEY, self::CONSENT_ID_SECRET_KEY, self::CONSENT_ID_SIGNED_SINCE_KEY, self::CONSENT_LAST_PURGE_KEY, self::RATE_DAILY_KEY, self::RATE_DAILY_KEY_DAY] as $name) {
             Configuration::deleteByName($name);
         }
 
@@ -823,7 +859,7 @@ class Scm_Cookieconsent extends Module
     {
         if ($this->requestAsksForStateChange()) {
             if (!$this->requestIsPost() || !$this->adminPageTokenIsValid()) {
-                return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+                return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
             }
 
             return $this->runStateChangingActions() . $this->handleRecordsActions();
@@ -959,7 +995,7 @@ class Scm_Cookieconsent extends Module
             return '';
         }
         if (!$this->recordsTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $months = $this->postedString(self::CONSENT_RETENTION_MONTHS_KEY);
@@ -979,7 +1015,7 @@ class Scm_Cookieconsent extends Module
             return '';
         }
         if (!$this->recordsTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $consentId = $this->postedString('scm_record_delete_id');
@@ -998,7 +1034,7 @@ class Scm_Cookieconsent extends Module
             return '';
         }
         if (!$this->recordsTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $consentId = $this->postedString('scm_record_lookup');
@@ -1072,7 +1108,7 @@ class Scm_Cookieconsent extends Module
             return '';
         }
         if (!$this->recordsTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $version   = $this->postedString('scm_banner_version');
@@ -1141,7 +1177,7 @@ class Scm_Cookieconsent extends Module
             return '';
         }
         if (!$this->recordsTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $from = $this->postedString('scm_counts_from');
@@ -1177,27 +1213,48 @@ class Scm_Cookieconsent extends Module
         return $rows;
     }
 
-    /** Sends the CSV and ends the request, or returns the error to show on the page. */
+    /**
+     * Sends the CSV and ends the request, or returns the error to show on the page. POST plus the records token, like every
+     * records action. The rows are spooled batch by batch into php://temp (memory up to 2 MB, then a temporary file), so a
+     * range over the row guard is refused before any byte of the file is sent.
+     */
     private function exportConsentRecords()
     {
         if (!Tools::getIsset('scm_records_export')) {
             return '';
         }
-        if (!$this->recordsTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+        if (!$this->requestIsPost() || !$this->recordsTokenIsValid()) {
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $from = $this->postedString('scm_export_from');
         $to   = $this->postedString('scm_export_to');
+        $csv  = fopen('php://temp', 'w+b');
+        if ($csv === false) {
+            return $this->displayError($this->l('Eksport nie jest teraz możliwy. Spróbuj ponownie później.'));
+        }
         try {
             if (preg_match(self::EXPORT_DATE_PATTERN, $from) !== 1 || preg_match(self::EXPORT_DATE_PATTERN, $to) !== 1) {
                 throw new InvalidArgumentException('Export dates must be Y-m-d.');
             }
-            $csv = ScmConsentCsv::render($this->consentRecordStore()->listBetween((int) $this->context->shop->id, $from, $to));
+            fwrite($csv, ScmConsentCsv::header());
+            $this->consentRecordStore()->streamBetween((int) $this->context->shop->id, $from, $to, function (array $batch) use ($csv) {
+                fwrite($csv, ScmConsentCsv::rows($batch));
+            });
         } catch (InvalidArgumentException $e) {
+            fclose($csv);
+
             return $this->displayError($this->l('Zakres eksportu musi mieć format RRRR-MM-DD i obejmować najwyżej 366 dni.'));
+        } catch (ScmConsentRecordExportTooLarge $e) {
+            fclose($csv);
+
+            return $this->displayError(sprintf(
+                $this->l('Zakres zawiera zbyt wiele rekordów na jeden plik. Pierwszy dzień, który się nie zmieścił: %s. Wybierz krótszy zakres.'),
+                $e->firstDateNotFitting()
+            ));
         }
 
+        rewind($csv);
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
@@ -1205,7 +1262,8 @@ class Scm_Cookieconsent extends Module
         header('Content-Disposition: attachment; filename="scm-consent-records-' . $from . '-' . $to . '.csv"');
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
-        echo $csv;
+        fpassthru($csv);
+        fclose($csv);
         exit;
     }
 
@@ -1237,7 +1295,7 @@ class Scm_Cookieconsent extends Module
             $errors[] = $this->l('Nieprawidłowy adres e-mail administratora danych.');
         }
 
-        if ($url !== '' && !Validate::isUrl($url) && !preg_match('#^/[^\s]*$#', $url)) {
+        if (!ScmPrivacyUrl::isAcceptable($url)) {
             $errors[] = $this->l('Nieprawidłowy adres URL polityki prywatności.');
         }
 
@@ -1287,7 +1345,7 @@ class Scm_Cookieconsent extends Module
     private function saveGcm()
     {
         if (!$this->adminPageTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $wait = (int) Tools::getValue(self::CONFIG_PREFIX . 'GCM_WAIT_MS');
@@ -1318,7 +1376,7 @@ class Scm_Cookieconsent extends Module
     private function saveConversions()
     {
         if (!$this->adminPageTokenIsValid()) {
-            return $this->displayError($this->l('Nieprawidłowy token. Odśwież stronę i spróbuj ponownie.'));
+            return $this->displayError($this->l(self::INVALID_TOKEN_MESSAGE));
         }
 
         $emitFrom = self::postedText(self::EMIT_FROM_KEY);
@@ -1900,7 +1958,7 @@ class Scm_Cookieconsent extends Module
             'scm_module_dir'    => $this->_path,
             'scm_categories'    => $categories,
             'scm_position'      => $cfg['POSITION'] ?: 'bottom',
-            'scm_privacy_url'   => $cfg['PRIVACY_URL'],
+            'scm_privacy_url'   => $this->acceptablePrivacyUrl($cfg['PRIVACY_URL']),
             'scm_company_name'  => $cfg['COMPANY_NAME'],
             'scm_company_addr'  => $cfg['COMPANY_ADDRESS'],
             'scm_company_email' => $cfg['COMPANY_EMAIL'],
@@ -1923,6 +1981,9 @@ class Scm_Cookieconsent extends Module
             'scm_txt_always_on' => $cfg['TXT_ALWAYS_ON'],
             'scm_txt_enabled'   => $cfg['TXT_ENABLED'],
             'scm_txt_disabled'  => $cfg['TXT_DISABLED'],
+            'scm_position_json' => $this->jsonForScript($cfg['POSITION'] ?: 'bottom'),
+            'scm_txt_enabled_json'  => $this->jsonForScript($cfg['TXT_ENABLED']),
+            'scm_txt_disabled_json' => $this->jsonForScript($cfg['TXT_DISABLED']),
             'scm_txt_privacy'   => $cfg['TXT_PRIVACY_LINK'],
             'scm_txt_controller'=> $cfg['TXT_CONTROLLER'],
             'scm_txt_close'     => $cfg['TXT_CLOSE'],
@@ -2001,19 +2062,28 @@ class Scm_Cookieconsent extends Module
             );
 
             return $version;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: banner version failed (' . get_class($e) . ')', 3);
 
             return '';
         }
     }
 
-    /** At most once an hour: the write comes first so a parallel request skips; never breaks the page. */
+    /**
+     * At most once an hour, or a minute after a run that left a backlog; the write comes first so a parallel request skips,
+     * and GET_LOCK makes a parallel run impossible. Bounded: two consent batches and the stale rate rows per run.
+     * Never breaks the page.
+     */
     private function purgeConsentRecordsWhenDue()
     {
+        $lockTaken = false;
         try {
             $lastPurge = (string) Configuration::get(self::CONSENT_LAST_PURGE_KEY);
             if (!ScmConsentRecordStore::purgeIsDue($lastPurge, time())) {
+                return;
+            }
+            $lockTaken = (int) Db::getInstance()->getValue("SELECT GET_LOCK('scm_cookie_purge', 0)", false) === 1;
+            if (!$lockTaken) {
                 return;
             }
             if (!Configuration::updateValue(self::CONSENT_LAST_PURGE_KEY, date(self::DATE_TIME_FORMAT))) {
@@ -2022,10 +2092,37 @@ class Scm_Cookieconsent extends Module
 
             $retention = Configuration::get(self::CONSENT_RETENTION_MONTHS_KEY);
             $months    = ScmConsentRecordStore::isValidRetention($retention) ? (int) $retention : ScmConsentRecordStore::DEFAULT_RETENTION_MONTHS;
-            $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
-        } catch (Exception $e) {
+            $deleted   = $this->consentRecordStore()->purgeExpired((int) $this->context->shop->id, $months);
+            $rateBacklog = $this->consentRateLimiter()->purgeStale();
+            $ledgerDeleted = $this->purchaseLedger()->purgeOlderThan(
+                date(self::DATE_TIME_FORMAT, time() - ScmPurchaseEmission::MAX_ORDER_AGE_DAYS * 86400)
+            );
+            if ($ledgerDeleted === false) {
+                PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger purge failed', 3);
+            }
+            if ($rateBacklog) {
+                $this->scheduleEarlyPurgeContinuation();
+            }
+            if (ScmConsentRecordStore::purgeBacklogRemains($deleted) || $ledgerDeleted === ScmPurchaseLedger::PURGE_BATCH_SIZE) {
+                $this->scheduleEarlyPurgeContinuation();
+            }
+        } catch (Throwable $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: consent purge failed (' . get_class($e) . ')', 3);
+        } finally {
+            if ($lockTaken) {
+                Db::getInstance()->getValue("SELECT RELEASE_LOCK('scm_cookie_purge')", false);
+            }
         }
+    }
+
+    /** Back-dates the last purge so the next run is due after PURGE_CONTINUE_INTERVAL_SECONDS instead of an hour. */
+    private function scheduleEarlyPurgeContinuation()
+    {
+        $dueIn = ScmConsentRecordStore::PURGE_CONTINUE_INTERVAL_SECONDS;
+        Configuration::updateValue(
+            self::CONSENT_LAST_PURGE_KEY,
+            date(self::DATE_TIME_FORMAT, time() - ScmConsentRecordStore::PURGE_INTERVAL_SECONDS + $dueIn)
+        );
     }
 
     public function consentRecordStore()
@@ -2041,6 +2138,16 @@ class Scm_Cookieconsent extends Module
     public function consentRateLimiter()
     {
         return new ScmRateLimiter(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_RATE, 'time');
+    }
+
+    public function newIdBudget()
+    {
+        return new ScmNewIdBudget(new ScmPrestaShopSqlExecutor(), _DB_PREFIX_ . self::TABLE_RATE, 'time');
+    }
+
+    public function consentIdSigner()
+    {
+        return ScmConsentIdSigner::fromSettings(new ScmPrestaShopSettings());
     }
 
     public function dailyRateKey()
@@ -2083,6 +2190,14 @@ class Scm_Cookieconsent extends Module
     /* ============================================================== */
     /*  GA4 ecommerce dataLayer (universal — replaces TagConcierge)    */
     /* ============================================================== */
+
+    /** The stored address is checked again at render: a javascript: value saved by an older version renders no link. */
+    private function acceptablePrivacyUrl($storedUrl)
+    {
+        $url = trim((string) $storedUrl);
+
+        return ScmPrivacyUrl::isAcceptable($url) ? $url : '';
+    }
 
     /**
      * JSON that is safe to print inside a <script> block. Visitor-controlled
@@ -2525,7 +2640,7 @@ class Scm_Cookieconsent extends Module
         return $withoutNumbers === null ? self::REDACTED : $withoutNumbers;
     }
 
-    /** Applied voucher codes (fallback: voucher names), comma-separated. */
+    /** Applied voucher codes, redacted and cut to 64 characters, comma-separated; a rule without a code adds nothing (a name is free text). */
     private function getCartCouponString()
     {
         $cart = $this->context->cart;
@@ -2534,9 +2649,9 @@ class Scm_Cookieconsent extends Module
         }
         $codes = [];
         foreach ((array) $cart->getCartRules() as $rule) {
-            $code = trim((string) (!empty($rule['code']) ? $rule['code'] : (isset($rule['name']) ? $rule['name'] : '')));
+            $code = trim((string) (!empty($rule['code']) ? $rule['code'] : ''));
             if ($code !== '') {
-                $codes[] = $code;
+                $codes[] = mb_substr(self::redactPersonalData($code), 0, 64);
             }
         }
 
@@ -2766,7 +2881,7 @@ class Scm_Cookieconsent extends Module
      */
     private function renderPaymentWait(Order $order)
     {
-        if (!$this->sendsPaymentCompleteConversion() || self::orderPredatesEmissionStart($order)) {
+        if (!$this->sendsPaymentCompleteConversion() || ScmPurchaseEmission::window((string) $order->date_add, $this->emissionStart(), date(self::DATE_TIME_FORMAT)) !== ScmPurchaseEmission::OK) {
             return '';
         }
 
@@ -2775,7 +2890,7 @@ class Scm_Cookieconsent extends Module
                 return '';
             }
             $token = $this->paymentStatusToken()->issue((int) $order->id);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: payment status token unavailable (' . get_class($e) . ')', 3);
 
             return '';
@@ -2812,6 +2927,12 @@ class Scm_Cookieconsent extends Module
         return bin2hex(random_bytes(self::PAYMENT_STATUS_SECRET_BYTES));
     }
 
+    /** For the upgrade script, next to newPaymentStatusSecret(). */
+    public static function newConsentIdSecret()
+    {
+        return ScmConsentIdSigner::newSecret();
+    }
+
     /**
      * Records the view, applies the emission start and state gate, and claims the order once.
      * Returns the purchase payload only for the single request that wins the claim.
@@ -2821,16 +2942,23 @@ class Scm_Cookieconsent extends Module
      */
     private function claimPurchase(Order $order)
     {
-        if (self::orderPredatesEmissionStart($order)) {
+        $now      = date(self::DATE_TIME_FORMAT);
+        $dateAdd  = (string) $order->date_add;
+        $emitFrom = $this->emissionStart();
+        // Outside the window no ledger row is written at all: the order never started emitting, or its row is already purged.
+        if (ScmPurchaseEmission::window($dateAdd, $emitFrom, $now) !== ScmPurchaseEmission::OK) {
             return null;
         }
 
         try {
-            $now    = date(self::DATE_TIME_FORMAT);
             $ledger = $this->purchaseLedger();
-            $ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now);
+            if (!$ledger->recordView((int) $order->id, (string) $order->reference, (int) $order->current_state, $now)) {
+                PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger view not recorded', 3);
 
-            if (!$this->purchaseStateGate()->allows((int) $order->current_state)) {
+                return null;
+            }
+
+            if (!ScmPurchaseEmission::allows($dateAdd, $emitFrom, $now, $this->purchaseStateGate(), (int) $order->current_state)) {
                 return null;
             }
 
@@ -2839,7 +2967,7 @@ class Scm_Cookieconsent extends Module
             $claimed  = $ledger->claim((int) $order->id, (int) $order->current_state, $basis, $purchase['value'], $now);
 
             return $claimed ? $purchase : null;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             PrestaShopLogger::addLog('scm_cookieconsent: purchase ledger failed (' . get_class($e) . ')', 3);
 
             return null;
@@ -2851,15 +2979,104 @@ class Scm_Cookieconsent extends Module
         return new ScmPurchaseStateGate(ScmPurchaseStateGate::parse(Configuration::get(self::PURCHASE_BLOCKED_STATES_KEY)));
     }
 
-    /** Fails closed: a missing or malformed start time sends nothing. */
-    public static function orderPredatesEmissionStart(Order $order)
+    /** The configured emission start; ScmPurchaseEmission fails closed on a missing or malformed value. */
+    public function emissionStart()
     {
-        $emitFrom = (string) Configuration::get(self::EMIT_FROM_KEY);
-        if (!self::isValidDateTime($emitFrom)) {
-            return true;
+        return (string) Configuration::get(self::EMIT_FROM_KEY);
+    }
+
+    /**
+     * Official GDPR module (psgdpr, CustomerService::deleteCustomerDataFromModules): Hook::exec('actionDeleteGDPRCustomer',
+     * [$data], $idModule) with $data a customer id as a string, ['email' => ...] or ['phone' => ...], so $params[0].
+     * The module holds no personal data of its own, only the ledger rows of the customer's orders; the answer is a JSON
+     * string, true or an error text, as the GDPR module expects.
+     */
+    public function hookActionDeleteGDPRCustomer($params)
+    {
+        try {
+            $request     = is_array($params) && array_key_exists(0, $params) ? $params[0] : null;
+            $customerIds = $this->customerIdsOfGdprRequest($request);
+            if ($customerIds === null) {
+                PrestaShopLogger::addLog('scm_cookieconsent: GDPR deletion request not recognised', 3);
+
+                return json_encode($this->l('Nie udało się usunąć danych zamówień z modułu SCM Cookie Consent.'));
+            }
+            if ($this->purchaseLedger()->deleteForOrders($this->orderIdsOfCustomers($customerIds))) {
+                return json_encode(true);
+            }
+        } catch (Throwable $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: GDPR deletion failed (' . get_class($e) . ')', 3);
+
+            return json_encode($this->l('Nie udało się usunąć danych zamówień z modułu SCM Cookie Consent.'));
+        }
+        PrestaShopLogger::addLog('scm_cookieconsent: GDPR deletion failed', 3);
+
+        return json_encode($this->l('Nie udało się usunąć danych zamówień z modułu SCM Cookie Consent.'));
+    }
+
+    /** Core ObjectModel hook: also fires when a customer is deleted without the GDPR module. */
+    public function hookActionObjectCustomerDeleteAfter($params)
+    {
+        $customer = is_array($params) && isset($params['object']) ? $params['object'] : null;
+        $customerId = $customer instanceof Customer ? (int) $customer->id : 0;
+        if ($customerId < 1) {
+            return;
         }
 
-        return strcmp((string) $order->date_add, $emitFrom) < 0;
+        try {
+            if (!$this->purchaseLedger()->deleteForOrders($this->orderIdsOfCustomers([$customerId]))) {
+                PrestaShopLogger::addLog('scm_cookieconsent: ledger rows of a deleted customer not removed', 3);
+            }
+        } catch (Throwable $e) {
+            PrestaShopLogger::addLog('scm_cookieconsent: ledger deletion for a deleted customer failed (' . get_class($e) . ')', 3);
+        }
+    }
+
+    /**
+     * @return int[]|null ids of the customers (guest accounts included) a GDPR deletion request names: a customer id string
+     *                    or ['email' => ...]. A phone request names no order (the module stores no phone number), so it
+     *                    names no customer ([]). Null for anything else: the caller must not report success for it.
+     */
+    private function customerIdsOfGdprRequest($request)
+    {
+        if (is_array($request) && isset($request['email']) && is_string($request['email'])) {
+            $email = trim($request['email']);
+
+            return Validate::isEmail($email) ? $this->customerIdsWithEmail($email) : null;
+        }
+        if (is_array($request) && array_key_exists('phone', $request)) {
+            return [];
+        }
+        if (is_string($request) && ctype_digit($request) && (int) $request > 0) {
+            return [(int) $request];
+        }
+
+        return null;
+    }
+
+    private function customerIdsWithEmail($email)
+    {
+        if (!Validate::isEmail($email)) {
+            return [];
+        }
+
+        return array_map('intval', array_column((array) Customer::getCustomersByEmail($email), 'id_customer'));
+    }
+
+    /** @return int[] */
+    private function orderIdsOfCustomers(array $customerIds)
+    {
+        $customerIds = array_filter(array_map('intval', $customerIds), function ($id) {
+            return $id > 0;
+        });
+        if ($customerIds === []) {
+            return [];
+        }
+        $rows = (array) Db::getInstance()->executeS(
+            'SELECT `id_order` FROM `' . _DB_PREFIX_ . 'orders` WHERE `id_customer` IN (' . implode(',', array_map('intval', $customerIds)) . ')'
+        );
+
+        return array_map('intval', array_column($rows, 'id_order'));
     }
 
     public function purchaseLedger()
@@ -2974,7 +3191,7 @@ class Scm_Cookieconsent extends Module
         return $purchase;
     }
 
-    /** Voucher codes used by the order (fallback: the name stored on the order). */
+    /** Voucher codes used by the order, redacted and cut to 64 characters; the name stored on the order is never sent. */
     private function getOrderCouponString(Order $order)
     {
         $codes = [];
@@ -2986,11 +3203,8 @@ class Scm_Cookieconsent extends Module
                     $code = trim((string) $rule->code);
                 }
             }
-            if ($code === '' && isset($row['name'])) {
-                $code = trim((string) $row['name']);
-            }
             if ($code !== '') {
-                $codes[] = $code;
+                $codes[] = mb_substr(self::redactPersonalData($code), 0, 64);
             }
         }
 

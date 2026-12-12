@@ -34,3 +34,10 @@ build/red-team/
 # PHP test tooling lives under tests/php so the module copy and the zip never carry it
 tests/php/vendor/
 tests/php/.phpunit.result.cache
+
+# graphify per-machine pointers (rewritten locally by graphify update)
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+
+# Local agent reports
+build/reports/

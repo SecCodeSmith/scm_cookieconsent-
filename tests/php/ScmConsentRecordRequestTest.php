@@ -348,4 +348,51 @@ final class ScmConsentRecordRequestTest extends TestCase
             'null' => [null, false],
         ];
     }
+
+    // ---- harden-privacy-and-consent-register D5: the signed wire form <id32>.<tag32> ----
+
+    const SIGNED_ID = '0123456789abcdef0123456789abcdef.fedcba9876543210fedcba9876543210';
+
+    public function testParseAcceptsTheSignedFormAndKeepsItWhole()
+    {
+        $request = ScmConsentRecordRequest::parse(self::body(['consent_id' => self::SIGNED_ID]));
+
+        $this->assertSame(self::SIGNED_ID, $request->consentId());
+    }
+
+    public function testParseStillAcceptsTheLegacyThirtyTwoHexId()
+    {
+        $this->assertSame(self::CONSENT_ID, ScmConsentRecordRequest::parse(self::body(['consent_id' => self::CONSENT_ID]))->consentId());
+    }
+
+    /** @dataProvider badSignedFormProvider */
+    public function testParseRejectsMalformedSignedForms($consentId)
+    {
+        $this->expectException(InvalidArgumentException::class);
+        ScmConsentRecordRequest::parse(self::body(['consent_id' => $consentId]));
+    }
+
+    public function badSignedFormProvider()
+    {
+        $tag = 'fedcba9876543210fedcba9876543210';
+
+        return [
+            '65 hex characters without a separator' => [self::CONSENT_ID . $tag . '0'],
+            '66 characters' => [self::SIGNED_ID . '0'],
+            'a long run of hex' => [str_repeat('a', 128)],
+            'dash instead of the dot' => [self::CONSENT_ID . '-' . $tag],
+            'colon instead of the dot' => [self::CONSENT_ID . ':' . $tag],
+            'underscore instead of the dot' => [self::CONSENT_ID . '_' . $tag],
+            'upper-case id part' => [strtoupper(self::CONSENT_ID) . '.' . $tag],
+            'upper-case tag part' => [self::CONSENT_ID . '.' . strtoupper($tag)],
+            'tag too short' => [self::CONSENT_ID . '.' . substr($tag, 0, 31)],
+            'tag too long' => [self::CONSENT_ID . '.' . $tag . '0'],
+            'empty tag' => [self::CONSENT_ID . '.'],
+            'empty id part' => [$tag . '.'],
+            'dot first' => ['.' . $tag],
+            'two segments after the id' => [self::SIGNED_ID . '.' . $tag],
+            'trailing line feed' => [self::SIGNED_ID . "\n"],
+            'tag not hex' => [self::CONSENT_ID . '.' . str_repeat('g', 32)],
+        ];
+    }
 }

@@ -161,4 +161,63 @@ final class ScmClientAddressTest extends TestCase
         $this->assertCount(self::CLOUDFLARE_RANGE_COUNT, ScmClientAddress::CLOUDFLARE_RANGES);
         $this->assertContains('104.16.0.0/13', ScmClientAddress::CLOUDFLARE_RANGES);
     }
+
+    // ---- harden-privacy-and-consent-register D10: the list is re-fetched, dated and format-checked ----
+
+    public function testEveryRangeIsACidrWithAValidPrefixAndTheListHas15Ipv4And7Ipv6Ranges()
+    {
+        $ipv4 = 0;
+        $ipv6 = 0;
+        foreach (ScmClientAddress::CLOUDFLARE_RANGES as $range) {
+            $this->assertMatchesRegularExpression('#^[0-9a-f:.]+/[0-9]{1,3}\z#', $range);
+            list($address, $prefix) = explode('/', $range);
+            $isV4 = filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            $isV6 = filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+            $this->assertTrue($isV4 xor $isV6, $range . ' must be one valid address family');
+            $this->assertLessThanOrEqual($isV4 ? 32 : 128, (int) $prefix, $range);
+            $this->assertGreaterThanOrEqual(1, (int) $prefix, $range);
+            $ipv4 += $isV4 ? 1 : 0;
+            $ipv6 += $isV6 ? 1 : 0;
+        }
+
+        $this->assertSame(15, $ipv4);
+        $this->assertSame(7, $ipv6);
+    }
+
+    public function testTheListCarriesTheDateItWasFetched()
+    {
+        $source = file_get_contents(__DIR__ . '/../../classes/ScmClientAddress.php');
+
+        $this->assertStringContainsString('fetched 2026-12-11', $source);
+        $this->assertStringNotContainsString('fetched 2026-11-22', $source);
+    }
+
+    /** @dataProvider addressesOutsideTheList */
+    public function testAnAddressOutsideEveryRangeIsNotTrusted($address)
+    {
+        $this->assertFalse(ScmClientAddress::cloudflare()->isTrusted($address));
+        $this->assertSame($address, ScmClientAddress::cloudflare()->resolve($address, '198.51.100.7'));
+    }
+
+    public function addressesOutsideTheList()
+    {
+        return [
+            'documentation range' => ['203.0.113.9'],
+            'private range' => ['10.1.2.3'],
+            'loopback' => ['127.0.0.1'],
+            'documentation IPv6' => ['2001:db8::7'],
+            'next to a Cloudflare IPv4 range' => ['104.28.0.1'],
+        ];
+    }
+
+    public function testXForwardedForIsNeverRead()
+    {
+        $address    = file_get_contents(__DIR__ . '/../../classes/ScmClientAddress.php');
+        $controller = file_get_contents(__DIR__ . '/../../controllers/front/consentrecord.php');
+        $module     = file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+
+        foreach ([$address, $controller, $module] as $source) {
+            $this->assertDoesNotMatchRegularExpression('/HTTP_X_FORWARDED|HTTP_FORWARDED|getallheaders|apache_request_headers/i', $source);
+        }
+    }
 }

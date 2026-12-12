@@ -22,7 +22,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { JSDOM } = require('jsdom');
+const { JSDOM, VirtualConsole } = require('jsdom');
 
 const MODULE_ROOT = path.resolve(__dirname, '..', '..', '..');
 const JS_DIR = path.join(MODULE_ROOT, 'views', 'js');
@@ -187,6 +187,19 @@ function consentCookieValue(opts, categories) {
   return null;
 }
 
+// A click on a link or a form submit makes jsdom report 'Not implemented: navigation'. The behaviour under test never needs
+// the navigation, so only that exact message is dropped; every other jsdom error still reaches the console.
+const NAVIGATION_NOT_IMPLEMENTED = /^Not implemented: navigation/;
+
+function quietNavigationConsole() {
+  const virtualConsole = new VirtualConsole().forwardTo(console, { jsdomErrors: 'none' });
+  virtualConsole.on('jsdomError', (error) => {
+    if (NAVIGATION_NOT_IMPLEMENTED.test(error.message)) { return; }
+    console.error(error.type === 'unhandled-exception' ? error.cause.stack : error.message);
+  });
+  return virtualConsole;
+}
+
 function loadStorefront(opts = {}) {
   const bootstrapKind = opts.bootstrap || 'source';
   const tags = Object.assign({}, DEFAULT_TAGS, opts.tags);
@@ -198,7 +211,7 @@ function loadStorefront(opts = {}) {
   const dom = new JSDOM(
     '<!doctype html><html><head><script data-scm-gcm="bootstrap"></script></head><body>' +
     (opts.html || '') + '</body></html>',
-    { url: opts.url || 'https://shop.test/', referrer: opts.referrer || undefined,runScripts: 'outside-only' }
+    { url: opts.url || 'https://shop.test/', referrer: opts.referrer || undefined, runScripts: 'outside-only', virtualConsole: quietNavigationConsole() }
   );
   const { window } = dom;
   const { document } = window;
@@ -220,6 +233,13 @@ function loadStorefront(opts = {}) {
   if (consentCookie !== null) {
     document.cookie = 'scm_consent=' + encodeURIComponent(consentCookie) + '; path=/';
   }
+  const warned = [];
+  // Recorded always; forwarded to the real console unless the test expects warnings, so an unexpected one stays visible.
+  const forwardWarn = window.console.warn.bind(window.console);
+  window.console.warn = (...args) => {
+    warned.push(args.join(' '));
+    if (!opts.expectWarnings) { forwardWarn(...args); }
+  };
   if (typeof opts.beforeLoad === 'function') { opts.beforeLoad(window); }
 
   window.eval(readBootstrap(bootstrapKind));
@@ -244,6 +264,14 @@ function loadStorefront(opts = {}) {
     injectedScripts() {
       return Array.from(document.querySelectorAll('script[src]')).map((s) => s.getAttribute('src'));
     },
+    // jsdom never fetches an injected script: a load failure is simulated by dispatching `error` on the first match.
+    failScript(srcSubstring) {
+      const script = Array.from(document.querySelectorAll('script[src]'))
+        .find((s) => s.getAttribute('src').includes(srcSubstring));
+      if (!script) { throw new Error('no <script src> includes ' + srcSubstring); }
+      script.dispatchEvent(new window.Event('error'));
+    },
+    warnings() { return warned.slice(); },
     emit(name, payload) { window.prestashop.emit(name, payload); },
     ready() {
       readyState = 'interactive';

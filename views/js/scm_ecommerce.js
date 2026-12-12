@@ -84,7 +84,7 @@
                 sessionStorage.setItem(key, '1');
                 return true;
             }
-        } catch (e) {}
+        } catch (e) { /* sessionStorage blocked: in-memory once-guard below */ }
         if (onceMem[key]) { return false; }
         onceMem[key] = true;
         return true;
@@ -97,7 +97,7 @@
             if (window.prestashop && prestashop.currency && prestashop.currency.iso_code) {
                 return prestashop.currency.iso_code;
             }
-        } catch (e) {}
+        } catch (e) { /* no prestashop currency object: server-side fallback below */ }
         return EC.currency || '';
     }
 
@@ -246,7 +246,7 @@
             lastViewedAttr = attr;
             var item = mapItem(p, 1);
             pushEvent('view_item', { currency: currency(), value: item.price, items: [item] });
-        } catch (e) {}
+        } catch (e) { /* a failing tracker must never break the product page */ }
     }
 
     /* ===== Checkout: add_payment_info ===== */
@@ -310,7 +310,7 @@
         try {
             var c = window.prestashop && prestashop.cart;
             if (!id && c) { id = c.id || c.id_cart; }
-        } catch (e) {}
+        } catch (e) { /* no prestashop cart object: server-side id below */ }
         return id ? String(id) : '';
     }
 
@@ -325,7 +325,7 @@
             }
         }
 
-        try { initList(); } catch (e) {}
+        try { initList(); } catch (e) { /* a failing list tracker must never break the page */ }
 
         // Cart-derived events use live client data so they survive AJAX cart edits.
         try {
@@ -339,25 +339,25 @@
                     pushEvent('begin_checkout', cartPayload({}), 'scm_begin_' + (cartId() || '0'));
                 }
             }
-        } catch (e) {}
+        } catch (e) { /* a failing checkout tracker must never break the checkout */ }
 
         try {
             if (EC.shipping && EC.shipping.key) {
                 pushEvent('add_shipping_info', cartPayload({ shipping_tier: EC.shipping.tier || '' }), 'scm_ship_' + EC.shipping.key);
             }
-        } catch (e) {}
+        } catch (e) { /* a failing shipping tracker must never break the checkout */ }
 
         try {
             if (EC.userEvent && EC.userEvent.name) {
                 pushUserEvent(EC.userEvent.name, { method: EC.userEvent.method || 'PrestaShop' }, 'scm_uevt_' + EC.userEvent.id);
             }
-        } catch (e) {}
+        } catch (e) { /* a failing user-event tracker must never break the page */ }
 
         if (EC.search) {
             pushUserEvent('search', { search_term: String(EC.search) });
         }
 
-        try { paymentPreselected(); } catch (e) {}
+        try { paymentPreselected(); } catch (e) { /* a failing payment tracker must never break the checkout */ }
     }
 
     /* ===== add_to_cart / remove_from_cart via prestashop 'updateCart' ===== */

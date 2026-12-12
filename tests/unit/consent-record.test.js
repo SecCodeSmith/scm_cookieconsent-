@@ -76,11 +76,12 @@ function bannerHtml(attributes) {
     + '<button type="button" id="scm-reopen-widget" hidden></button>';
 }
 
-function makeResponse(status, body) {
+function makeResponse(status, body, headers = {}) {
   const isText = typeof body === 'string';
   return {
     status,
     ok: status >= 200 && status < 300,
+    headers: { get: (name) => (Object.prototype.hasOwnProperty.call(headers, name.toLowerCase()) ? headers[name.toLowerCase()] : null) },
     json: () => (isText ? Promise.reject(new SyntaxError('bad json')) : Promise.resolve(body)),
     text: () => Promise.resolve(isText ? body : JSON.stringify(body)),
   };
@@ -116,7 +117,10 @@ function createFakeXhr(requests) {
       (this.listeners[name] || []).forEach((fn) => fn({ type: name }));
     }
 
-    respond(status, body) {
+    getResponseHeader(name) { const key = String(name).toLowerCase(); return this.responseHeaders && key in this.responseHeaders ? this.responseHeaders[key] : null; }
+
+    respond(status, body, headers) {
+      this.responseHeaders = headers || {};
       this.status = status;
       this.responseText = typeof body === 'string' ? body : JSON.stringify(body);
       this.readyState = 4;
@@ -144,7 +148,7 @@ function setup(opts = {}) {
     + (opts.version === null ? '' : ' data-banner-version="' + (opts.version === undefined ? VERSION : opts.version) + '"');
 
   const env = loadStorefront({
-    files: ['scm_cookieconsent.js'],
+    files: [opts.script || 'scm_cookieconsent.js'],
     html: bannerHtml(attributes),
     consent: opts.consent,
     referrer: opts.referrer,
@@ -154,13 +158,15 @@ function setup(opts = {}) {
         JSON.parse(JSON.stringify(CONFIG))
       );
       window.matchMedia = () => ({ matches: true });
+      // D36: the retry delay carries +/-20 % jitter; 0.5 is no jitter, so the exact-delay tests stay exact.
+      window.Math.random = () => (opts.random === undefined ? 0.5 : opts.random);
       window.addEventListener('error', (event) => { errors.push(event.message); });
       if (transport === 'fetch') {
         window.fetch = (url, options) => new Promise((resolve, reject) => {
           fetchCalls.push({
             url,
             options,
-            answer: (status, body) => resolve(makeResponse(status, body)),
+            answer: (status, body, headers) => resolve(makeResponse(status, body, headers)),
             fail: (error) => reject(error),
           });
         });
@@ -711,3 +717,419 @@ test('choice_page: the XMLHttpRequest fallback sends it too', async () => {
 
   assert.equal(JSON.parse(page.xhrRequests[0].body).choice_page, 'later');
 });
+
+// ---- change harden-privacy-and-consent-register: signed ids, display part, retry (D5, D7; contract U-R1..U-R7) ----
+// Red now: the banner accepts only 32 hex, shows and stores whatever it was answered, and drops a refused record at once.
+// The retry schedule is RETRY_DELAYS_MS = [5000, 65000]: first try, +5 s, +65 s after that (= +70 s from the first try).
+
+const TAG_ONE = 'fedcba9876543210fedcba9876543210';
+const TAG_TWO = '00112233445566778899aabbccddeeff';
+const SIGNED_ONE = ID_ONE + '.' + TAG_ONE;
+const SIGNED_TWO = ID_TWO + '.' + TAG_TWO;
+const FIRST_RETRY_MS = 5000;
+const SECOND_RETRY_MS = 65000;
+
+async function advance(page, ms) {
+  page.env.clock.tick(ms);
+  await settle();
+}
+
+test('U-R1 the signed id is stored whole in __id and sent whole with the next record', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+
+  assert.equal(page.storedChoice().__id, SIGNED_ONE);
+  assert.equal(page.cookieChoice().__id, SIGNED_ONE);
+
+  page.reopen();
+  page.click('scm-btn-reject-all');
+  await settle();
+  assert.equal(page.bodyOf(page.fetchCalls[1]).consent_id, SIGNED_ONE, 'the whole wire id goes back to the server');
+});
+
+test('U-R1 the settings screen and the public status show only the 32 hex, never the tag', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+  page.reopen();
+  page.openSettings();
+
+  assert.deepEqual(page.idBlock(), { hidden: false, text: 'Identyfikator zgody: ' + ID_ONE });
+  assert.equal(page.status().consentId, ID_ONE);
+  assert.equal(page.html().includes(TAG_ONE), false, 'the tag (a write capability) is nowhere in the DOM');
+  assert.equal(JSON.stringify(page.status()).includes(TAG_ONE), false);
+});
+
+test('U-R1 a returning visitor with a stored signed id sees the 32 hex and sends the whole id', async () => {
+  const page = setup({ consent: Object.assign({}, NO_ID_STORE, { __id: SIGNED_TWO }) });
+  assert.equal(page.status().consentId, ID_TWO);
+  page.reopen();
+  page.openSettings();
+  assert.deepEqual(page.idBlock(), { hidden: false, text: 'Identyfikator zgody: ' + ID_TWO });
+  page.click('scm-btn-reject-settings');
+
+  assert.equal(page.bodyOf(page.fetchCalls[0]).consent_id, SIGNED_TWO);
+});
+
+for (const [label, id] of [
+  ['upper-case tag', ID_ONE + '.' + TAG_ONE.toUpperCase()],
+  ['upper-case id part', ID_ONE.toUpperCase() + '.' + TAG_ONE],
+  ['short tag', ID_ONE + '.' + TAG_ONE.slice(0, 31)],
+  ['long tag', ID_ONE + '.' + TAG_ONE + '0'],
+  ['empty tag', ID_ONE + '.'],
+  ['a dash instead of the dot', ID_ONE + '-' + TAG_ONE],
+  ['65 hex characters and no dot', ID_ONE + TAG_ONE + '0'],
+  ['an extra segment', SIGNED_ONE + '.' + TAG_ONE],
+]) {
+  test('U-R7 a malformed signed answer is ignored: ' + label, async () => {
+    const page = setup();
+    page.click('scm-btn-accept-all');
+    const before = page.storedChoice();
+    page.fetchCalls[0].answer(200, { status: 'ok', consent_id: id });
+    await settle();
+
+    assert.deepEqual(page.storedChoice(), before);
+    assert.equal(page.status().consentId, null);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('U-R7 an invalid stored signed id is neither sent nor shown', async () => {
+  const page = setup({ consent: Object.assign({}, NO_ID_STORE, { __id: ID_ONE + '.' + TAG_ONE.toUpperCase() }) });
+  assert.equal(page.status().consentId, null);
+  page.reopen();
+  page.click('scm-btn-accept-all');
+
+  assert.equal('consent_id' in page.bodyOf(page.fetchCalls[0]), false);
+});
+
+test('U-R7 the legacy 32-hex answer is still accepted, stored as given and shown whole', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, { status: 'ok', consent_id: ID_ONE });
+  await settle();
+
+  assert.equal(page.storedChoice().__id, ID_ONE);
+  assert.equal(page.status().consentId, ID_ONE);
+});
+
+test('U-R2 429, 429, 200: sends at 0 s, +5 s and +70 s, and the third answer id is stored', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  assert.equal(page.fetchCalls.length, 1);
+  page.fetchCalls[0].answer(429, { status: 'error' });
+  await settle();
+
+  await advance(page, FIRST_RETRY_MS - 1);
+  assert.equal(page.fetchCalls.length, 1, 'not yet: the first retry waits the full 5 s');
+  await advance(page, 1);
+  assert.equal(page.fetchCalls.length, 2, 'the first retry is sent at +5 s');
+  assert.deepEqual(page.bodyOf(page.fetchCalls[1]), page.bodyOf(page.fetchCalls[0]), 'the retry carries the same record');
+
+  page.fetchCalls[1].answer(429, { status: 'error' });
+  await settle();
+  await advance(page, SECOND_RETRY_MS - 1);
+  assert.equal(page.fetchCalls.length, 2, 'not yet: the second retry waits 65 s after the first');
+  await advance(page, 1);
+  assert.equal(page.fetchCalls.length, 3, 'the second retry is sent at +70 s from the first try');
+
+  page.fetchCalls[2].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+  assert.equal(page.storedChoice().__id, SIGNED_ONE);
+  await advance(page, 10 * SECOND_RETRY_MS);
+  assert.equal(page.fetchCalls.length, 3, 'no further send after success');
+});
+
+test('U-R3 503 three times: exactly three sends, then silence, and the choice cookie exists from the first click', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  assert.notEqual(page.cookieChoice(), null, 'the choice does not wait for the register');
+  assert.equal(page.banner.hidden, true);
+
+  page.fetchCalls[0].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+  page.fetchCalls[1].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, SECOND_RETRY_MS);
+  assert.equal(page.fetchCalls.length, 3);
+  page.fetchCalls[2].answer(503, { status: 'error' });
+  await settle();
+
+  await advance(page, 24 * 60 * 60 * 1000);
+  assert.equal(page.fetchCalls.length, 3, 'a record is tried three times in total, never more');
+  assert.notEqual(page.cookieChoice(), null);
+  assert.deepEqual(page.errors, []);
+});
+
+for (const status of [400, 403, 413, 415]) {
+  test('U-R4 HTTP ' + status + ' is final: exactly one send', async () => {
+    const page = setup();
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(status, { status: 'error' });
+    await settle();
+
+    await advance(page, 24 * 60 * 60 * 1000);
+    assert.equal(page.fetchCalls.length, 1);
+  });
+}
+
+test('U-R4 an HTTP 200 whose body is not JSON is final too', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(200, 'not json');
+  await settle();
+
+  await advance(page, 24 * 60 * 60 * 1000);
+  assert.equal(page.fetchCalls.length, 1);
+});
+
+test('U-R5 a network error is retried like a 429', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].fail(new TypeError('network down'));
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+
+  assert.equal(page.fetchCalls.length, 2);
+  page.fetchCalls[1].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+  assert.equal(page.storedChoice().__id, SIGNED_ONE);
+});
+
+test('U-R5 the XMLHttpRequest fallback retries a 429 as well', async () => {
+  const page = setup({ transport: 'none' });
+  page.click('scm-btn-accept-all');
+  page.xhrRequests[0].respond(429, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+
+  assert.equal(page.xhrRequests.length, 2);
+  assert.equal(page.xhrRequests[1].body, page.xhrRequests[0].body);
+});
+
+test('U-R6 two queued records, the first retried: order kept and the second carries the id learned', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.reopen();
+  page.click('scm-btn-reject-all');
+  assert.equal(page.fetchCalls.length, 1, 'one request in flight, the second record waits');
+
+  page.fetchCalls[0].answer(429, { status: 'error' });
+  await settle();
+  assert.equal(page.fetchCalls.length, 1, 'the queued record does not overtake the one being retried');
+
+  await advance(page, FIRST_RETRY_MS);
+  assert.equal(page.fetchCalls.length, 2);
+  assert.equal(page.bodyOf(page.fetchCalls[1]).action, 'accept_all', 'the retry is the first record');
+  page.fetchCalls[1].answer(200, { status: 'ok', consent_id: SIGNED_ONE });
+  await settle();
+
+  assert.equal(page.fetchCalls.length, 3);
+  assert.deepEqual(page.bodyOf(page.fetchCalls[2]), {
+    consent_id: SIGNED_ONE, action: 'reject_optional', granted: [], banner_version: VERSION, choice_page: 'landing',
+  });
+});
+
+test('U-R6 a record that gave up after three tries does not block the next one', async () => {
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  page.fetchCalls[0].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+  page.fetchCalls[1].answer(503, { status: 'error' });
+  await settle();
+  await advance(page, SECOND_RETRY_MS);
+  page.fetchCalls[2].answer(503, { status: 'error' });
+  await settle();
+
+  page.reopen();
+  page.click('scm-btn-reject-all');
+  await settle();
+
+  assert.equal(page.fetchCalls.length, 4);
+  assert.equal(page.bodyOf(page.fetchCalls[3]).action, 'reject_optional');
+});
+
+test('U-R2 a retry never changes the stored choice or shows anything', async () => {
+  const reference = pendingReferenceHtml();
+  const page = setup();
+  page.click('scm-btn-accept-all');
+  const before = page.storedChoice();
+  page.fetchCalls[0].answer(429, { status: 'error' });
+  await settle();
+  await advance(page, FIRST_RETRY_MS);
+
+  assertChoiceMadeAndNothingShown(page, reference);
+  assert.deepEqual(page.storedChoice(), before);
+});
+
+test('the minified build knows the retry schedule', () => {
+  const minified = fs.readFileSync(path.join(MODULE_ROOT, 'views', 'js', 'scm_cookieconsent.min.js'), 'utf8');
+
+  assert.ok(minified.includes('65e3') || minified.includes('65000'), 'the 65 s retry delay is missing from scm_cookieconsent.min.js');
+});
+
+// ---- change harden-privacy-and-consent-register D36: the retry honours Retry-After, adds jitter, gives up on a daily cap ----
+// delay = the schedule step with +/-20 % jitter (Math.random 0 gives -20 %, 1 gives +20 %), but never less than Retry-After seconds;
+// a Retry-After above 300 s (a daily cap) means no retry at all. 5xx and network errors keep the plain schedule.
+
+const RETRY_SCRIPTS = ['scm_cookieconsent.js', 'scm_cookieconsent.min.js'];
+
+for (const script of RETRY_SCRIPTS) {
+  const tag = ' [' + script + ']';
+
+  test('D36 a 429 with Retry-After: 60 is not retried before 60 s, even with the lowest jitter' + tag, async () => {
+    const page = setup({ script, random: 0 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '60' });
+    await settle();
+
+    await advance(page, 59999);
+    assert.equal(page.fetchCalls.length, 1, 'not before the 60 s the server asked for');
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2, 'retried once the wait is over');
+  });
+
+  test('D36 a Retry-After of 300 s is still honoured, 301 s is a daily cap and is not retried' + tag, async () => {
+    const page = setup({ script, random: 0 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '300' });
+    await settle();
+    await advance(page, 299999);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2, '300 s is the longest wait that is retried');
+
+    const capped = setup({ script, random: 0 });
+    capped.click('scm-btn-accept-all');
+    capped.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '301' });
+    await settle();
+    await advance(capped, 24 * 60 * 60 * 1000);
+    assert.equal(capped.fetchCalls.length, 1, 'above 300 s the record is not retried');
+  });
+
+  test('D36 a 429 with Retry-After: 3600 (the daily cap) is not retried at all' + tag, async () => {
+    const page = setup({ script });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '3600' });
+    await settle();
+
+    await advance(page, 48 * 60 * 60 * 1000);
+    assert.equal(page.fetchCalls.length, 1);
+    assert.notEqual(page.cookieChoice(), null, 'the choice itself is unaffected');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('D36 Retry-After is also honoured on a 503, as a floor above the schedule step' + tag, async () => {
+    const page = setup({ script, random: 0 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(503, { status: 'error' }, { 'retry-after': '30' });
+    await settle();
+
+    await advance(page, 29999);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2);
+  });
+
+  test('D36 a Retry-After smaller than the step changes nothing' + tag, async () => {
+    const page = setup({ script, random: 0.5 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': '1' });
+    await settle();
+
+    await advance(page, FIRST_RETRY_MS - 1);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2);
+  });
+
+  for (const header of ['abc', '-5', '', '1.5e2', '60 seconds']) {
+    test('D36 an unusable Retry-After (' + JSON.stringify(header) + ') falls back to the plain schedule' + tag, async () => {
+      const page = setup({ script, random: 0.5 });
+      page.click('scm-btn-accept-all');
+      page.fetchCalls[0].answer(429, { status: 'error' }, { 'retry-after': header });
+      await settle();
+
+      await advance(page, FIRST_RETRY_MS);
+      assert.equal(page.fetchCalls.length, 2);
+    });
+  }
+
+  for (const [label, random, firstMs, secondMs] of [['the lowest', 0, 4000, 52000], ['the highest', 1, 6000, 78000]]) {
+    test('D36 jitter at ' + label + ' keeps each delay within +/-20 % of the step' + tag, async () => {
+      const page = setup({ script, random });
+      page.click('scm-btn-accept-all');
+      page.fetchCalls[0].answer(503, { status: 'error' });
+      await settle();
+
+      await advance(page, firstMs - 1);
+      assert.equal(page.fetchCalls.length, 1, 'first retry not before ' + firstMs + ' ms');
+      await advance(page, 1);
+      assert.equal(page.fetchCalls.length, 2, 'first retry exactly at ' + firstMs + ' ms');
+
+      page.fetchCalls[1].answer(503, { status: 'error' });
+      await settle();
+      await advance(page, secondMs - 1);
+      assert.equal(page.fetchCalls.length, 2, 'second retry not before ' + secondMs + ' ms');
+      await advance(page, 1);
+      assert.equal(page.fetchCalls.length, 3, 'second retry exactly at ' + secondMs + ' ms');
+    });
+  }
+
+  test('D36 a network error keeps the schedule (with jitter)' + tag, async () => {
+    const page = setup({ script, random: 1 });
+    page.click('scm-btn-accept-all');
+    page.fetchCalls[0].fail(new TypeError('network down'));
+    await settle();
+
+    await advance(page, 5999);
+    assert.equal(page.fetchCalls.length, 1);
+    await advance(page, 1);
+    assert.equal(page.fetchCalls.length, 2);
+  });
+
+  test('D36 the XMLHttpRequest fallback reads Retry-After too' + tag, async () => {
+    const page = setup({ script, transport: 'none', random: 0 });
+    page.click('scm-btn-accept-all');
+    page.xhrRequests[0].respond(429, { status: 'error' }, { 'retry-after': '3600' });
+    await settle();
+
+    await advance(page, 24 * 60 * 60 * 1000);
+    assert.equal(page.xhrRequests.length, 1);
+  });
+}
+
+// ---- audit K9, K16 (design D47): every 5xx and an XMLHttpRequest network error are retried, not only a 503 or a fetch error ----
+
+for (const script of RETRY_SCRIPTS) {
+  const tag = ' [' + script + ']';
+
+  for (const status of [500, 502, 504]) {
+    test('K9 an HTTP ' + status + ' is retried like a 503' + tag, async () => {
+      const page = setup({ script });
+      page.click('scm-btn-accept-all');
+      page.fetchCalls[0].answer(status, 'oops');
+      await settle();
+      await advance(page, FIRST_RETRY_MS);
+
+      assert.equal(page.fetchCalls.length, 2);
+      assert.deepEqual(page.bodyOf(page.fetchCalls[1]), page.bodyOf(page.fetchCalls[0]), 'the same record is sent again');
+    });
+  }
+
+  test('K16 an XMLHttpRequest network error is retried' + tag, async () => {
+    const page = setup({ script, transport: 'none' });
+    page.click('scm-btn-accept-all');
+    page.xhrRequests[0].fire('error');
+    await settle();
+    await advance(page, FIRST_RETRY_MS);
+
+    assert.equal(page.xhrRequests.length, 2);
+    assert.equal(page.xhrRequests[1].body, page.xhrRequests[0].body);
+  });
+}

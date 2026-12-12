@@ -52,6 +52,11 @@ final class ScmPrivacyUrlTest extends TestCase
             'host without scheme' => ['shop.test/p'],
             'scheme without host' => ['https:///p'],
             'only a scheme' => ['https://'],
+            'javascript scheme with a host' => ['javascript://example.com/%0Aalert(1)'],
+            'javascript upper case with a host' => ['JAVASCRIPT://example.com/x'],
+            'data scheme with a host' => ['data://x/y'],
+            'vbscript scheme with a host' => ['vbscript://x/y'],
+            'file scheme with a host' => ['file://host/etc/passwd'],
         ];
     }
 
@@ -73,6 +78,15 @@ final class ScmPrivacyUrlTest extends TestCase
 
         $this->assertStringContainsString('ScmPrivacyUrl::isAcceptable(', $source, 'the save and the render use the class');
         $this->assertDoesNotMatchRegularExpression('/Validate::isUrl\(\$url\)/', $source);
+    }
+
+    /** U11 (audit F6): the render path returns the stored address only when it is acceptable, else an empty string. */
+    public function testTheRenderedAddressIsTheStoredOneOnlyWhenAcceptable()
+    {
+        $source = (string) file_get_contents(__DIR__ . '/../../scm_cookieconsent.php');
+
+        $this->assertMatchesRegularExpression('/function acceptablePrivacyUrl\(\$storedUrl\)\s*\{\s*\$url = trim\(\(string\) \$storedUrl\);\s*return ScmPrivacyUrl::isAcceptable\(\$url\) \? \$url : \'\';/', $source);
+        $this->assertMatchesRegularExpression('/\'scm_privacy_url\'\s*=>\s*\$this->acceptablePrivacyUrl\(/', $source, 'the template value goes through the check');
     }
 
     public function testTheBannerRenderChecksTheStoredAddressAgain()

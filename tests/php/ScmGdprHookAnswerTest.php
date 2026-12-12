@@ -44,6 +44,7 @@ if (!class_exists('Customer', false)) {
         /** @var array e-mail => rows of ['id_customer' => n] */
         public static $byEmail = [];
         public static $emailLookups = [];
+        public $id = 0;
 
         public static function getCustomersByEmail($email)
         {
@@ -135,7 +136,7 @@ final class ScmGdprHookAnswerTest extends TestCase
         }
         $source = (string) file_get_contents(self::ROOT . '/scm_cookieconsent.php');
         $methods = '';
-        foreach (['hookActionDeleteGDPRCustomer', 'customerIdsOfGdprRequest', 'customerIdsWithEmail', 'orderIdsOfCustomers'] as $name) {
+        foreach (['hookActionDeleteGDPRCustomer', 'hookActionObjectCustomerDeleteAfter', 'customerIdsOfGdprRequest', 'customerIdsWithEmail', 'orderIdsOfCustomers'] as $name) {
             $methods .= self::methodSource($source, $name) . "\n";
         }
         eval('final class ' . self::HARNESS . " {\n"
@@ -196,6 +197,10 @@ final class ScmGdprHookAnswerTest extends TestCase
             'a bare integer' => [[5]],
             'a negative id string' => [['-5']],
             'a non numeric string' => [['abc']],
+            'customer id zero' => [['0']],
+            'customer id with leading zeros only' => [['000']],
+            'an e-mail that is not valid' => [[['email' => 'not-an-email']]],
+            'an empty e-mail' => [[['email' => '']]],
             'an e-mail key that is not a string' => [[['email' => ['jan@example.com']]]],
             'params that are not an array' => ['5'],
         ];
@@ -214,6 +219,48 @@ final class ScmGdprHookAnswerTest extends TestCase
         $this->assertIsTheErrorAnswer($answer);
         $this->assertSame([], $this->deletes(), 'nothing is deleted');
         $this->assertSame([], Db::getInstance()->queries, 'no order lookup for an argument that names no customer');
+    }
+
+    public function testAnInvalidEmailIsNotLookedUp()
+    {
+        $this->module->hookActionDeleteGDPRCustomer([['email' => 'not-an-email']]);
+
+        $this->assertSame([], Customer::$emailLookups, 'no customer lookup for an address that is not an e-mail');
+    }
+
+    public function testTheCoreDeleteHookDeletesTheOrdersOfTheDeletedCustomer()
+    {
+        $customer = new Customer();
+        $customer->id = 7;
+        Db::getInstance()->orderRows = [['id_order' => '31']];
+
+        $this->module->hookActionObjectCustomerDeleteAfter(['object' => $customer]);
+
+        $this->assertCount(1, $this->deletes());
+        $this->assertStringContainsString('IN (31)', $this->deletes()[0]);
+        $this->assertMatchesRegularExpression('/id_customer` IN \(7\)/', Db::getInstance()->queries[0]);
+    }
+
+    public function coreHookWithoutACustomerProvider()
+    {
+        return [
+            'no object key' => [[]],
+            'object is not a customer' => [['object' => new stdClass()]],
+            'object is null' => [['object' => null]],
+            'customer without an id' => [['object' => new Customer()]],
+            'params not an array' => ['x'],
+        ];
+    }
+
+    /**
+     * @dataProvider coreHookWithoutACustomerProvider
+     */
+    public function testTheCoreDeleteHookDoesNothingWithoutACustomerWithAnId($params)
+    {
+        $this->module->hookActionObjectCustomerDeleteAfter($params);
+
+        $this->assertSame([], Db::getInstance()->queries);
+        $this->assertSame([], $this->deletes());
     }
 
     public function testACustomerIdStringDeletesTheLedgerRowsOfThatCustomersOrders()

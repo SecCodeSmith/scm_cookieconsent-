@@ -1228,6 +1228,9 @@ class Scm_Cookieconsent extends Module
         $from = $this->postedString('scm_export_from');
         $to   = $this->postedString('scm_export_to');
         $csv  = fopen('php://temp', 'w+b');
+        if ($csv === false) {
+            return $this->displayError($this->l('Eksport nie jest teraz możliwy. Spróbuj ponownie później.'));
+        }
         try {
             if (preg_match(self::EXPORT_DATE_PATTERN, $from) !== 1 || preg_match(self::EXPORT_DATE_PATTERN, $to) !== 1) {
                 throw new InvalidArgumentException('Export dates must be Y-m-d.');

@@ -129,6 +129,8 @@ final class ScmConsentRecordDecisionTest extends TestCase
             'known, a stored record at the full ceiling is refused' => [429, $known + ['knownGlobalAllowed' => false, 'duplicateRecord' => false]],
             'known, the per-id cap and the full ceiling together' => [429, $known + ['perIdAllowed' => false, 'knownGlobalAllowed' => false]],
             'new, a duplicate flag changes nothing' => [null, ['duplicateRecord' => true]],
+            'new, a duplicate flag does not bypass the per-client new-id cap' => [429, ['duplicateRecord' => true, 'clientNewIdAllowed' => false]],
+            'new, a duplicate flag does not bypass the daily budget' => [429, ['duplicateRecord' => true, 'dailyBudgetAllowed' => false]],
             'new, the per-client new-id cap is spent' => [429, ['clientNewIdAllowed' => false]],
             'known, the per-client new-id cap is irrelevant' => [null, $known + ['clientNewIdAllowed' => false]],
             'new, the per-client cap is spent and the shop budget too' => [429, ['clientNewIdAllowed' => false, 'dailyBudgetAllowed' => false]],
@@ -142,13 +144,13 @@ final class ScmConsentRecordDecisionTest extends TestCase
         $this->assertNull(ScmConsentRecordDecision::refusalStatus(self::facts()));
 
         foreach ([
-            'clientAllowed' => false,
-            'globalAllowed' => false,
-            'dailyBudgetAllowed' => false,
-            'grantedKeysWhitelisted' => false,
-            'bannerVersionKnown' => false,
-        ] as $fact => $value) {
-            $this->assertNotNull(ScmConsentRecordDecision::refusalStatus(self::facts([$fact => $value])), $fact . ' must refuse');
+            'clientAllowed' => 429,
+            'globalAllowed' => 429,
+            'dailyBudgetAllowed' => 429,
+            'grantedKeysWhitelisted' => 400,
+            'bannerVersionKnown' => 400,
+        ] as $fact => $status) {
+            $this->assertSame($status, ScmConsentRecordDecision::refusalStatus(self::facts([$fact => false])), $fact . ' must refuse with its own status');
         }
         $this->assertSame(400, ScmConsentRecordDecision::refusalStatus(self::facts(['action' => 'reject_optional', 'grantedKeys' => [4]])));
     }

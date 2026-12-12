@@ -1103,3 +1103,33 @@ for (const script of RETRY_SCRIPTS) {
     assert.equal(page.xhrRequests.length, 1);
   });
 }
+
+// ---- audit K9, K16 (design D47): every 5xx and an XMLHttpRequest network error are retried, not only a 503 or a fetch error ----
+
+for (const script of RETRY_SCRIPTS) {
+  const tag = ' [' + script + ']';
+
+  for (const status of [500, 502, 504]) {
+    test('K9 an HTTP ' + status + ' is retried like a 503' + tag, async () => {
+      const page = setup({ script });
+      page.click('scm-btn-accept-all');
+      page.fetchCalls[0].answer(status, 'oops');
+      await settle();
+      await advance(page, FIRST_RETRY_MS);
+
+      assert.equal(page.fetchCalls.length, 2);
+      assert.deepEqual(page.bodyOf(page.fetchCalls[1]), page.bodyOf(page.fetchCalls[0]), 'the same record is sent again');
+    });
+  }
+
+  test('K16 an XMLHttpRequest network error is retried' + tag, async () => {
+    const page = setup({ script, transport: 'none' });
+    page.click('scm-btn-accept-all');
+    page.xhrRequests[0].fire('error');
+    await settle();
+    await advance(page, FIRST_RETRY_MS);
+
+    assert.equal(page.xhrRequests.length, 2);
+    assert.equal(page.xhrRequests[1].body, page.xhrRequests[0].body);
+  });
+}
